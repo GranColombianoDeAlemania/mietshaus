@@ -74,7 +74,18 @@ arbeiten“ zeigt sie weiter, aber ohne Abgleich).
 3. **Paket mit Mac-App speichern…** – eine ZIP-Datei mit Mietshaus, einer persönlichen Anleitung und einem
    „Mit Mietshaus verbinden“-Link. Weitergeben z. B. per AirDrop. Die Person legt ihr Passwort selbst fest; der Link gilt
    14 Tage und nur einmal. Ohne Mac: **Nur Anleitung speichern** oder **Link kopieren**.
-4. Passwort vergessen? In der Liste **Passwort-Link** – derselbe Weg mit einem neuen Link.
+4. Passwort vergessen? Auf der Anmeldeseite **Passwort vergessen?**: Mit einer E-Mail-Adresse unter
+   **Einstellungen → Benutzer → Mein Zugang** (und eingerichtetem E-Mail-Versand, 7b) kommt ein Link, der zwei Stunden gilt;
+   sonst bekommen die Verwalter eine Nachricht und erstellen in der Liste einen **Passwort-Link**.
+   Das eigene Passwort ändert jeder unter **Mein Zugang → Passwort ändern** (mit dem bisherigen Passwort).
+5. Notfall – du bist der einzige Verwalter, hast keine E-Mail hinterlegt und keinen Passkey: auf dem NAS
+
+   ```
+   sudo docker exec mietshaus node server/server.cjs passwort-link <benutzername>
+   ```
+
+   Das zeigt einen Link `https://<Adresse des Servers>/?einladung=…`; den Platzhalter durch die Adresse ersetzen,
+   unter der du Mietshaus öffnest (z. B. die Tailscale-Adresse), im Browser öffnen und ein neues Passwort festlegen.
 
 ## 7. Claude
 In der Mac-App (mit Server verbunden): **Einstellungen → Claude Desktop → Verbindung erneuern**. Die App holt für

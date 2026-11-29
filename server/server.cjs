@@ -37,7 +37,7 @@ const ABGESCHOTTET = "sandbox; default-src 'none'; style-src 'unsafe-inline'; im
 const MAX_UPLOAD = 300 * 1024 * 1024;
 // Functions answered by the server itself, not by the database API.
 const MEINE = new Set(['mitteilungen', 'mitteilungenUngelesen', 'mitteilungGelesen', 'alleMitteilungenGelesen', 'aufgabenListe', 'vorgangStatus', 'vorgangKommentieren']);
-const NUR_SERVER = new Set(['bildsucheStatus', 'bildsucheEinschalten', 'bildsucheAusschalten', 'benutzerListe', 'benutzerAnlegen', 'benutzerAendern', 'claudeToken', 'meineAufgaben', 'passkeyListe', 'passkeyLoeschen', 'personEinladen', 'einladungErneuern', 'kalenderAbo']);
+const NUR_SERVER = new Set(['bildsucheStatus', 'bildsucheEinschalten', 'bildsucheAusschalten', 'benutzerListe', 'benutzerAnlegen', 'benutzerAendern', 'claudeToken', 'meineAufgaben', 'passkeyListe', 'passkeyLoeschen', 'personEinladen', 'einladungErneuern', 'kalenderAbo', 'passwortAendern', 'emailSetzen']);
 
 class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
 const dbDatei = (daten) => path.join(daten, 'mietshaus.sqlite');
@@ -281,6 +281,12 @@ async function starten(o) {
   const tokenGleich = (a, b) => !!a && !!b && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
   // Who is asking: { benutzer } for a session, { lokal: true } for the Mac app's token, { claude } for a Claude token.
+  // The address password links in e-mails point to: the one a Verwalter last logged in at (from the browser's Origin,
+  // after a correct password or passkey) – not taken from whoever asks for a link.
+  function adresseMerken(req, b) {
+    const origin = String(req.headers.origin ?? '');
+    if (b?.verwalter && /^https?:\/\/[a-z0-9.:[\]-]+$/i.test(origin) && dbSystem.einstellungen().server_adresse !== origin) dbSystem.setzeEinstellungen({ server_adresse: origin });
+  }
   function wer(req) {
     const c = cookies(req);
     const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
@@ -490,6 +496,30 @@ async function starten(o) {
       const id = fachlich(() => auth.anlegen({ login, name, passwort: pw }));
       return json(res, 200, { ok: true }, { 'Set-Cookie': cookie(req, 'mietshaus', auth.sitzungAnlegen(id, req.headers['user-agent']), 30) });
     }
+    // „Passwort vergessen?“: with an own e-mail address (and e-mail sending set up) a two-hour link goes there;
+    // otherwise the Verwalter are told and create a password link. The answer never says whether the login exists.
+    if (o.modus === 'server' && post && p === '/api/passwort-vergessen') {
+      const schluessel = `${ip(req)}|vergessen`;
+      const warten = auth.bremse.gesperrt(schluessel);
+      if (warten) throw new Fehler(429, `Zu viele Anfragen. Bitte in ${warten} Sekunden noch einmal.`);
+      auth.bremse.fehler(schluessel); // every request counts: five, then a pause
+      const { login } = await jsonLesen(req);
+      const e = dbSystem.einstellungen();
+      const mailGeht = !!(e.smtp_server && e.server_adresse);
+      let r = auth.vergessen(login, mailGeht);
+      if (r?.token) {
+        try {
+          await versand.systemMail({ an: r.email, betreff: 'Mietshaus: neues Passwort festlegen',
+            text: `Hallo ${r.benutzer.name},\n\nfür deinen Mietshaus-Zugang (${r.benutzer.login}) wurde ein neues Passwort angefordert. Mit diesem Link legst du es fest – er gilt einmal und zwei Stunden lang:\n\n${e.server_adresse}/?einladung=${encodeURIComponent(r.token)}\n\nWarst du das nicht, ignoriere diese E-Mail; dein bisheriges Passwort bleibt gültig.` });
+        } catch (err) {
+          console.error('Passwort-Mail', err?.message ?? err);
+          r = auth.vergessen(login, false);
+        }
+      }
+      if (r && !r.token) for (const id of auth.verwalterIds()) benachrichtigen({ art: 'zugang', benutzer: id, titel: 'Passwort vergessen',
+        text: `${r.benutzer.name} (${r.benutzer.login}) bittet um einen neuen Passwort-Link: Einstellungen → Benutzer → „Passwort-Link“.`, ziel: { seite: 'einstellungen' } });
+      return json(res, 200, { ok: true });
+    }
     if (o.modus === 'server' && post && p === '/api/anmelden') {
       const { login, passwort: pw } = await jsonLesen(req);
       // Wrong passwords slow down this login from this address only.
@@ -499,6 +529,7 @@ async function starten(o) {
       const b = auth.anmelden(login, pw);
       if (!b) { auth.bremse.fehler(schluessel); throw new Fehler(401, 'Login oder Passwort falsch.'); }
       auth.bremse.erfolg(schluessel);
+      adresseMerken(req, b);
       return json(res, 200, { benutzer: b }, { 'Set-Cookie': cookie(req, 'mietshaus', auth.sitzungAnlegen(b.id, req.headers['user-agent']), 30) });
     }
     // Invitation: who is invited (shown on the page), then the password the person chooses.
@@ -528,6 +559,7 @@ async function starten(o) {
       try { id = await passkeys.anmelden(req, vorgang, antwort); } catch (e) { auth.bremse.fehler(schluessel); throw new Fehler(401, e.message); }
       auth.bremse.erfolg(schluessel);
       const b = auth.benutzer(id);
+      adresseMerken(req, b);
       return json(res, 200, { benutzer: b }, { 'Set-Cookie': cookie(req, 'mietshaus', auth.sitzungAnlegen(id, req.headers['user-agent']), 30) });
     }
     if (!p.startsWith('/api/') && !p.startsWith('/dateien/') && p !== '/mcp') return statisch(req, res, p);
@@ -841,9 +873,13 @@ async function starten(o) {
     if (fn === 'benutzerAnlegen') { nurVerwalter(); return auth.anlegen(args[0] ?? {}); }
     if (fn === 'benutzerAendern') {
       const { name, passwort, aktiv, verwalter } = args[1] ?? {};
-      nurVerwalter(aktiv === undefined && verwalter === undefined ? args[0] : null);
+      // One's own password only with the current one (passwortAendern).
+      if (passwort !== undefined && Number(args[0]) === w.benutzer?.id) throw new Fehler(400, 'Dein eigenes Passwort änderst du mit „Passwort ändern“ und dem bisherigen Passwort.');
+      nurVerwalter(aktiv === undefined && verwalter === undefined && passwort === undefined ? args[0] : null);
       return auth.aendern(Number(args[0]), { name, passwort, aktiv, verwalter });
     }
+    if (fn === 'passwortAendern') return auth.passwortAendern(w.benutzer.id, args[0], args[1], w.token);
+    if (fn === 'emailSetzen') { nurVerwalter(args[0]); return auth.emailSetzen(Number(args[0]), args[1]); }
     if (fn === 'claudeToken') return auth.claudeToken(w.benutzer.id);
     if (fn === 'passkeyListe') return passkeys.liste(w.benutzer.id);
     if (fn === 'personEinladen') { nurVerwalter(); return auth.einladen(args[0] ?? {}); }

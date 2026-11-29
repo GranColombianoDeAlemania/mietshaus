@@ -463,6 +463,58 @@ function Wiederherstellen(props: { schliessen: () => void }) {
   );
 }
 
+// The own account: e-mail address for „Passwort vergessen?“ links and changing the password with the current one.
+function MeinZugang(props: { selbst: Row; neu: () => void }) {
+  const [email, setEmail] = useState<string>(props.selbst.email ?? '');
+  const [offen, setOffen] = useState(false);
+  const [alt, setAlt] = useState('');
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [meldung, setMeldung] = useState('');
+  const [fehlertext, setFehlertext] = useState('');
+  useEffect(() => setEmail(props.selbst.email ?? ''), [props.selbst.email]);
+  const aendern = async () => {
+    setFehlertext('');
+    if (pw !== pw2) return setFehlertext('Die neuen Passwörter stimmen nicht überein.');
+    try {
+      await call('passwortAendern', alt, pw);
+      setOffen(false); setAlt(''); setPw(''); setPw2('');
+      setMeldung('Passwort geändert. Andere angemeldete Geräte müssen sich neu anmelden.');
+    } catch (e) { setFehlertext((e as Error).message); }
+  };
+  return (
+    <div className="panel">
+      <b>Mein Zugang ({props.selbst.login})</b>
+      <div className="maske">
+        <label className="breit">E-Mail für „Passwort vergessen?“
+          <input type="email" value={email} placeholder="z. B. name@example.de" onChange={(e) => setEmail(e.target.value)} /></label>
+      </div>
+      <p className="klein hinweis">Dorthin schickt Mietshaus einen Link (zwei Stunden gültig), wenn du auf der Anmeldeseite „Passwort vergessen?“ wählst –
+        vorausgesetzt, der E-Mail-Versand ist eingerichtet. Ohne Adresse geht die Bitte an die Verwalter.</p>
+      <div className="buttons">
+        {meldung && <span className="meldung">{meldung}</span>}<span className="spacer" />
+        <button onClick={() => setOffen(!offen)}>Passwort ändern…</button>
+        <button disabled={email.trim() === (props.selbst.email ?? '')} onClick={async () => {
+          try { await call('emailSetzen', props.selbst.id, email.trim()); setMeldung(email.trim() ? 'E-Mail-Adresse gespeichert.' : 'E-Mail-Adresse entfernt.'); props.neu(); } catch (e) { fehler(e); }
+        }}>E-Mail speichern</button>
+      </div>
+      {offen && (
+        <form className="maske" onSubmit={(e) => { e.preventDefault(); aendern(); }}>
+          <input type="text" autoComplete="username" value={props.selbst.login} readOnly hidden />
+          <label className="breit">Bisheriges Passwort<input type="password" autoComplete="current-password" value={alt} onChange={(e) => setAlt(e.target.value)} /></label>
+          <label>Neues Passwort<input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
+          <label>Neues Passwort wiederholen<input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></label>
+          <p className="klein hinweis breit">Mindestens 10 Zeichen. Danach bleibst du hier angemeldet; andere Geräte melden sich neu an.</p>
+          {fehlertext && <p className="fehlertext breit">{fehlertext}</p>}
+          <div className="buttons breit"><span className="spacer" />
+            <button type="button" onClick={() => { setOffen(false); setFehlertext(''); }}>Abbrechen</button>
+            <button type="submit" className="primary" disabled={!alt || !pw}>Passwort ändern</button></div>
+        </form>
+      )}
+    </div>
+  );
+}
+
 // Users of the server: all see and edit the same data; a Verwalter invites, locks and makes password links, everyone else
 // only a password link for themselves. A new password ends that user's sessions.
 function Benutzer() {
@@ -490,7 +542,8 @@ function Benutzer() {
         <thead><tr><th>Name</th><th>Benutzername</th><th>Status</th><th /></tr></thead>
         <tbody>{liste?.map((b) => (
           <tr key={b.id}><td>{b.name}</td><td>{b.login}</td>
-            <td>{!b.aktiv ? 'gesperrt' : b.eingeladen ? `eingeladen${b.einladung_bis ? ` (bis ${new Date(b.einladung_bis).toLocaleDateString('de-DE')})` : ''}` : 'aktiv'}{b.verwalter ? ' · Verwalter' : ''}{b.claude ? ' · Claude verbunden' : ''}</td>
+            <td>{!b.aktiv ? 'gesperrt' : b.eingeladen ? `eingeladen${b.einladung_bis ? ` (bis ${new Date(b.einladung_bis).toLocaleDateString('de-DE')})` : ''}` : 'aktiv'}{b.verwalter ? ' · Verwalter' : ''}{b.claude ? ' · Claude verbunden' : ''}
+              {b.passwort_anfrage && b.aktiv && <> <span className="chip gelb" title={`angefragt am ${new Date(b.passwort_anfrage).toLocaleString('de-DE')}`}>bittet um neues Passwort</span></>}</td>
             <td className="aktionen">
               {(verwalter || b.id === selbst?.id) && <button title="Neuer Einladungs-Link, z. B. bei vergessenem Passwort" onClick={() => tun(async () => zeigen(b, await call('einladungErneuern', b.id)), '')}>{b.eingeladen ? 'Einladung erneuern' : 'Passwort-Link'}</button>}
               {verwalter && <button onClick={() => tun(() => call('benutzerAendern', b.id, { aktiv: !b.aktiv }), b.aktiv ? 'Gesperrt.' : 'Wieder aktiv.')}>{b.aktiv ? 'Sperren' : 'Entsperren'}</button>}
@@ -517,6 +570,7 @@ function Benutzer() {
           </div>
         </div>
       )}
+      {selbst && <MeinZugang selbst={(liste ?? []).find((b) => b.id === selbst.id) ?? selbst} neu={reload} />}
       <Passkeys />
       <div className="buttons">
         <button onClick={() => abmelden().then(() => location.reload())}>Abmelden</button>

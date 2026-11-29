@@ -59,5 +59,11 @@ module.exports = function versand({ db, passwort, dokumentOrdner, importieren })
     }
   }
 
-  return { senden, testen };
+  // A mail of the program itself (password link): not kept in the archive, it carries a one-time key.
+  async function systemMail({ an, betreff, text }) {
+    const k = konfig();
+    await nodemailer.createTransport(k.transport).sendMail({ from: k.absender, to: an, subject: betreff, text });
+  }
+
+  return { senden, testen, systemMail };
 };

@@ -29,7 +29,7 @@ module.exports = function push({ daten, raw, senden }) {
     benachrichtigen: async (n) => {
       senden('benachrichtigung', { art: n.art, titel: n.titel, text: n.text, url: n.url ?? '/', benutzer: n.benutzer ?? null });
       // A test goes to every device of the user, whatever kinds it chose.
-      const abos = db().prepare(`SELECT * FROM push_abos WHERE (?1 IS NULL OR benutzer_id = ?1) AND (?2 = 'test' OR (',' || arten || ',') LIKE '%,' || ?2 || ',%')`).all(n.benutzer ?? null, n.art);
+      const abos = db().prepare(`SELECT * FROM push_abos WHERE (?1 IS NULL OR benutzer_id = ?1) AND (?2 IN ('test', 'zugang') OR (',' || arten || ',') LIKE '%,' || ?2 || ',%')`).all(n.benutzer ?? null, n.art);
       let gesendet = 0;
       for (const a of abos) {
         try {

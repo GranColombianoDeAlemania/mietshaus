@@ -162,6 +162,42 @@ function client(adresse) {
     pruefe('Neuer Link ersetzt den alten', (await fremd.anfrage(`/api/einladung?token=${e2.token}`)).status === 404 && (await (await fremd.anfrage(`/api/einladung?token=${e3.token}`)).json()).neu === false);
     pruefe('Zurückgesetzt: alte Sitzung beendet', (await clara.anfrage('/api/einladung', { methode: 'POST', json: { token: e3.token, passwort: 'neues-passwort-22' } })).ok);
     pruefe('Zu kurzes Passwort abgelehnt', (await fremd.anfrage('/api/einladung', { methode: 'POST', json: { token: 'x', passwort: 'kurz' } })).status === 400);
+
+    // Changing one's own password needs the current one; other devices of the user are logged out, this one stays.
+    const claraZwei = client(s.url);
+    await claraZwei.anfrage('/api/anmelden', { methode: 'POST', json: { login: 'clara', passwort: 'neues-passwort-22' } });
+    pruefe('Eigenes Passwort nicht ohne das bisherige', await clara.call('benutzerAendern', e1.id, { passwort: 'ohne-altes-12345' }).then(() => false, (e) => /bisherigen Passwort/.test(e.message)));
+    pruefe('Falsches bisheriges Passwort abgelehnt', await clara.call('passwortAendern', 'falsch-falsch', 'ganz-neues-pw-33').then(() => false, (e) => /stimmt nicht/.test(e.message)));
+    await clara.call('passwortAendern', 'neues-passwort-22', 'ganz-neues-pw-33');
+    pruefe('Passwort geändert: dieses Gerät bleibt, das andere ist abgemeldet', Array.isArray(await clara.call('objekte', 'miete'))
+      && (await claraZwei.anfrage('/api/call', { methode: 'POST', json: { fn: 'objekte', args: ['miete'] } })).status === 401);
+    pruefe('Neues Passwort gilt', (await client(s.url).anfrage('/api/anmelden', { methode: 'POST', json: { login: 'clara', passwort: 'ganz-neues-pw-33' } })).ok);
+    // E-mail for password links: own or by a Verwalter, not by others.
+    pruefe('Ungültige E-Mail abgelehnt', await clara.call('emailSetzen', e1.id, 'keine-mail').then(() => false, (e) => /gültige/.test(e.message)));
+    await clara.call('emailSetzen', e1.id, 'clara@example.de');
+    pruefe('Ben setzt keine fremde E-Mail', await ben.call('emailSetzen', e1.id, 'ben@example.de').then(() => false, (e) => e.status === 403));
+    // „Passwort vergessen?“ without e-mail sending: the Verwalter are asked; the answer is the same for unknown logins.
+    const vergessen = (login) => fremd.anfrage('/api/passwort-vergessen', { methode: 'POST', json: { login } });
+    const v1 = await vergessen('clara'), v2 = await vergessen('gibt-es-nicht');
+    pruefe('Passwort vergessen: gleiche Antwort, ob es den Login gibt oder nicht', v1.status === 200 && v2.status === 200 && JSON.stringify(await v1.json()) === JSON.stringify(await v2.json()));
+    const anfrage = () => anna.call('benutzerListe').then((l) => l.find((b) => b.login === 'clara').passwort_anfrage);
+    pruefe('Bitte steht beim Benutzer (für den Verwalter)', !!await anfrage());
+    // Sending fails (no mail server there): the Verwalter are asked instead, the link is not handed out.
+    await anna.call('setzeEinstellungen', { smtp_server: '127.0.0.1', smtp_port: '1', smtp_ssl: 'kein', server_adresse: 'https://haus.example.ts.net' });
+    await anna.call('einladungErneuern', e1.id);
+    pruefe('Passwort-Link erledigt die Bitte', !await anfrage());
+    pruefe('Mailversand scheitert: Bitte an die Verwalter', (await vergessen('clara')).status === 200 && !!await anfrage());
+    await anna.call('setzeEinstellungen', { smtp_server: null, smtp_port: null, smtp_ssl: null });
+    await vergessen('clara'); await vergessen('clara');
+    pruefe('Passwort vergessen: nach fünf Anfragen Pause', (await vergessen('clara')).status === 429);
+    // The address for links comes from a Verwalter's login (the browser's Origin), not from who asks.
+    // (Anna's login is still slowed down by the wrong tries above, so Ben is Verwalter for a moment.)
+    await client(s.url).anfrage('/api/anmelden', { methode: 'POST', json: { login: 'ben', passwort: 'auch-geheim-22' }, kopf: { Origin: 'https://boese.example' } });
+    pruefe('Login ohne Verwalter-Recht ändert die Link-Adresse nicht', (await anna.call('einstellungen')).server_adresse === 'https://haus.example.ts.net');
+    await anna.call('benutzerAendern', benId, { verwalter: true });
+    await client(s.url).anfrage('/api/anmelden', { methode: 'POST', json: { login: 'ben', passwort: 'auch-geheim-22' }, kopf: { Origin: 'https://mietshaus.example.ts.net' } });
+    await anna.call('benutzerAendern', benId, { verwalter: false });
+    pruefe('Link-Adresse vom Login des Verwalters', (await anna.call('einstellungen')).server_adresse === 'https://mietshaus.example.ts.net');
     await anna.call('benutzerAendern', e1.id, { aktiv: false });
   }
 

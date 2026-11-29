@@ -1,7 +1,7 @@
 // Start screen of the server: set up the first user, or log in. The Mac app in local mode never sees it.
 import { useEffect, useState, type ReactNode } from 'react';
 import * as I from 'lucide-react';
-import { anmelden, einrichten, passkeyAnmelden, passkeyMoeglich, status } from '../bruecke';
+import { anmelden, einrichten, passkeyAnmelden, passkeyMoeglich, passwortVergessen, status } from '../bruecke';
 
 type Status = Awaited<ReturnType<typeof status>>;
 
@@ -42,6 +42,13 @@ function Anmelden(props: { einrichtung: boolean; fertig: () => void }) {
   const [pw2, setPw2] = useState('');
   const [fehler, setFehler] = useState('');
   const [laeuft, setLaeuft] = useState(false);
+  const [vergessen, setVergessen] = useState(false);
+  const [angefragt, setAngefragt] = useState(false);
+  const anfragen = async () => {
+    setFehler('');
+    setLaeuft(true);
+    try { await passwortVergessen(login.trim()); setAngefragt(true); } catch (e) { setFehler(String((e as Error).message)); } finally { setLaeuft(false); }
+  };
   const los = async () => {
     setFehler('');
     if (props.einrichtung && pw !== pw2) return setFehler('Die Passwörter stimmen nicht überein.');
@@ -52,6 +59,24 @@ function Anmelden(props: { einrichtung: boolean; fertig: () => void }) {
       props.fertig();
     } catch (e) { setFehler(String((e as Error).message)); } finally { setLaeuft(false); }
   };
+  if (vergessen) return (
+    <Rahmen>
+      <h2>Passwort vergessen</h2>
+      {angefragt ? <>
+        <p className="hinweis">Anfrage verschickt. Ist bei deinem Zugang eine E-Mail-Adresse hinterlegt, kommt dorthin ein Link (zwei Stunden gültig) –
+          sieh auch im Spam-Ordner nach. Sonst bekommen die Verwalter eine Nachricht und schicken dir einen Passwort-Link.</p>
+        <button type="button" className="primary" onClick={() => { setVergessen(false); setAngefragt(false); }}>Zurück zur Anmeldung</button>
+      </> : <>
+        <p className="hinweis">Gib deinen Benutzernamen ein. Mit hinterlegter E-Mail-Adresse kommt ein Link zum neuen Passwort, sonst geht die Bitte an die Verwalter.</p>
+        <label>Benutzername<input autoFocus autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} /></label>
+        {fehler && <p className="fehlertext">{fehler}</p>}
+        <button type="submit" className="primary" disabled={laeuft || !login.trim()} onClick={anfragen}>Neues Passwort anfordern</button>
+        <button type="button" className="link" onClick={() => { setVergessen(false); setFehler(''); }}>Zurück zur Anmeldung</button>
+        <p className="klein hinweis">Du bist der einzige Verwalter und hast keine E-Mail hinterlegt? Dann auf dem NAS:
+          <code> sudo docker exec mietshaus node server/server.cjs passwort-link {login.trim() || '<benutzername>'}</code> – das zeigt einen Link für ein neues Passwort.</p>
+      </>}
+    </Rahmen>
+  );
   return (
     <Rahmen>
       <h2>{props.einrichtung ? 'Ersten Benutzer anlegen' : 'Anmelden'}</h2>
@@ -75,6 +100,7 @@ function Anmelden(props: { einrichtung: boolean; fertig: () => void }) {
           } finally { setLaeuft(false); }
         }}>Mit Passkey anmelden (Touch ID / Face ID)</button>
       )}
+      {!props.einrichtung && <button type="button" className="link" onClick={() => { setVergessen(true); setFehler(''); }}>Passwort vergessen?</button>}
     </Rahmen>
   );
 }

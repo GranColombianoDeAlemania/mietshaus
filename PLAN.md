@@ -392,6 +392,13 @@ How the depth was found: the installer of a personal finance program the user ow
 - Private finances: „Differenz ausbuchen“ (reconciliation), payment history of a contract, price history of a security.
 - Inbox on the phone: 44 px tap areas for boxes and bin, own hint text. Tasks: delete in the embedded task sheet.
 
+### 0.31.0 – passwords: change and forgot
+
+- Every user changes their own password under Settings → Users → „Mein Zugang“, with the current one; the other devices of the user are logged out, this one stays. One's own password can no longer be set without the current one.
+- „Passwort vergessen?“ on the login page: with an own e-mail address (Mein Zugang) and e-mail sending set up, a one-time link valid for two hours goes there (not kept in the archive); otherwise – or when sending fails – every Verwalter gets a notification (bell and push) and the user list shows „bittet um neues Passwort“ until a password link is made. The answer never tells whether the login exists; five requests per address, then a pause.
+- The address in the e-mail link is the one a Verwalter last logged in at, never taken from the request.
+- The emergency command for the only Verwalter (passwort-link) is named on the page and in the NAS guide.
+
 ### 0.30.0 – service charges: the gaps from the literature
 
 - The statement runs in steps like the professional programs: period and kind → hot water (own heating billing) → fuel and CO₂ → calculate.
