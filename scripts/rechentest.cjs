@@ -520,7 +520,8 @@ const wa = db.wegAbrechnung(w, '2025-01-01', '2025-12-31');
 // The charges used to appear only with the next hourly run, so the payment counted as credit. Relative to the
 // current month so it holds whenever the test runs: the automation started last month.
 {
-  const t = api(open(':memory:'));
+  const rohDb = open(':memory:');
+  const t = api(rohDb);
   const HEUTE = new Date().toISOString().slice(0, 10);
   const monatPlus = (m, n) => { const [y, mm] = m.split('-').map(Number); return new Date(Date.UTC(y, mm - 1 + n, 1)).toISOString().slice(0, 7); };
   const M = HEUTE.slice(0, 7), VM = monatPlus(M, -1), VVM = monatPlus(M, -2), NM = monatPlus(M, 1);
@@ -580,7 +581,8 @@ const wa = db.wegAbrechnung(w, '2025-01-01', '2025-12-31');
   t.setzeEinstellungen({ festgeschrieben_bis: letzterTag(VVM) });
   t.sollAbgleich('miete', vt, { anwenden: true });
   gleich('Festgeschriebener Monat bleibt unverändert', [t.sollAbgleich('miete', vt).aenderungen.map((a) => [a.monat, a.gesperrt]), soll(vt)[VVM]], [[[VVM, true]], 90000]);
-  t.setzeEinstellungen({ festgeschrieben_bis: null });
+  // Lifting the lock is only possible by maintenance directly in the database (the API refuses it, F-003).
+  rohDb.prepare(`DELETE FROM einstellungen WHERE schluessel = 'festgeschrieben_bis'`).run();
   t.sollAbgleich('miete', vt, { anwenden: true });
   gleich('... nach Aufheben der Sperre angepasst', [soll(vt)[VVM], t.sollAbgleich('miete', vt).aenderungen.length], [80000, 0]);
 

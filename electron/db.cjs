@@ -1211,8 +1211,10 @@ const MIGRATIONS = [
    UPDATE buchungen SET journal_nr = (SELECT substr(b.datum, 1, 4) || '-' || printf('%05d', (SELECT count(*) FROM buchungen x
        WHERE x.objekt_id = b.objekt_id AND substr(x.datum, 1, 4) = substr(b.datum, 1, 4) AND (x.gruppe IS NULL OR x.gruppe = x.id) AND x.id <= b.id))
      FROM buchungen b WHERE b.id = coalesce(buchungen.gruppe, buchungen.id));
+   -- The recreated lock also refuses moving an open posting into the closed period (F-002).
    CREATE TRIGGER buchungen_festschreibung_update BEFORE UPDATE ON buchungen
      WHEN OLD.datum <= coalesce((SELECT wert FROM einstellungen WHERE schluessel = 'festgeschrieben_bis'), '0000-00-00')
+       OR NEW.datum <= coalesce((SELECT wert FROM einstellungen WHERE schluessel = 'festgeschrieben_bis'), '0000-00-00')
    BEGIN SELECT RAISE(ABORT, 'Diese Buchung liegt in einem festgeschriebenen Zeitraum und kann nur storniert werden.'); END;
    CREATE INDEX buchungen_journal ON buchungen (objekt_id, journal_nr);
    CREATE TRIGGER buchungen_journal AFTER INSERT ON buchungen WHEN NEW.journal_nr IS NULL BEGIN
@@ -1706,6 +1708,13 @@ function api(db) {
   const basis = {
     einstellungen: () => Object.fromEntries(all('SELECT schluessel, wert FROM einstellungen').map((r) => [r.schluessel, r.wert])),
     setzeEinstellungen: (werte) => tx(() => {
+      // The lock (GoBD) only moves forward: it cannot be taken back or removed (F-003).
+      if (werte && 'festgeschrieben_bis' in werte) {
+        const bisher = get(`SELECT wert FROM einstellungen WHERE schluessel = 'festgeschrieben_bis'`)?.wert || null;
+        const neu = werte.festgeschrieben_bis ? String(werte.festgeschrieben_bis) : null;
+        if (neu && !/^\d{4}-\d{2}-\d{2}$/.test(neu)) throw new Error('Bitte ein gültiges Datum für die Festschreibung angeben.');
+        if (bisher && (!neu || neu < bisher)) throw new Error('Eine Festschreibung kann nicht zurückgenommen werden.');
+      }
       const st = db.prepare(`INSERT INTO einstellungen (schluessel, wert) VALUES (?, ?)
         ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert`);
       for (const [k, v] of Object.entries(werte)) st.run(k, v == null ? null : String(v));

@@ -8,3 +8,19 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Reproduktion:** `npm audit` (2026-12-02): 7 Funde (1 kritisch, 5 mittel, 1 niedrig), u. a. cross-spawn (kritisch), fast-xml-parser, hono/@hono/node-server, glob, minimatch.
 - **Bewertung:** Die CI bricht nur bei „high“ in Laufzeit-Abhängigkeiten ab (`npm audit --omit=dev --audit-level=high`); der kritische Fund betrifft eine Entwicklungsabhängigkeit. Laufzeit-Funde (mittel/niedrig) sind im Server erreichbar, wenn die betroffenen Pakete Eingaben von außen verarbeiten (fast-xml-parser: E-Rechnungen; hono: MCP-SDK).
 - **Status:** offen (Paket-Updates nicht eigenmächtig – Risiko für Laufzeitverhalten; Empfehlung im Bericht).
+
+## F-002 · Sperre der Festschreibung prüfte beim Ändern nur das alte Datum
+- **Schwere:** niedrig · **Typ:** RISIKO
+- **Ort:** electron/db.cjs, Trigger `buchungen_festschreibung_update` (Migration 25 und 53)
+- **Reproduktion:** offene Buchung (2026) per UPDATE auf ein Datum im festgeschriebenen Zeitraum (2025) setzen. Abgelehnt wurde das nur zufällig, weil der Änderungsstempel-Trigger die Zeile ein zweites Mal ändert – ohne diesen (andere Verbindung, Wartung) ginge es durch.
+- **Erwartet:** Eine Buchung kann weder aus noch in einen festgeschriebenen Zeitraum verschoben werden.
+- **Rechtsgrundlage:** GoBD Rz. 58 ff. (Unveränderbarkeit), Prüfdatum 2026-12-02.
+- **Status:** behoben – Trigger prüft OLD.datum und NEW.datum (Migration 53, noch unveröffentlicht). Test B-01 in scripts/testlauf.cjs.
+
+## F-003 · Festschreibung ließ sich über die Schnittstelle zurücknehmen
+- **Schwere:** hoch · **Typ:** BUG
+- **Ort:** electron/db.cjs `setzeEinstellungen`
+- **Reproduktion:** `setzeEinstellungen({ festgeschrieben_bis: '2025-12-31' })`, danach `setzeEinstellungen({ festgeschrieben_bis: null })` oder ein früheres Datum – ging durch; jeder angemeldete Benutzer kann so über `/api/call` die Sperre aufheben und festgeschriebene Buchungen ändern oder löschen.
+- **Erwartet:** wie in der Oberfläche („Eine Festschreibung kann nicht zurückgenommen werden.“) – nur nach vorn verschiebbar.
+- **Rechtsgrundlage:** GoBD Rz. 58 ff., § 146 Abs. 4 AO (keine Veränderung, die den ursprünglichen Inhalt nicht mehr feststellen lässt), Prüfdatum 2026-12-02.
+- **Status:** behoben – Prüfung in `setzeEinstellungen`. Der Rechentest hob die Sperre über die API auf; er hebt sie jetzt per direktem Datenbankzugriff auf (Prüfaussage unverändert).
