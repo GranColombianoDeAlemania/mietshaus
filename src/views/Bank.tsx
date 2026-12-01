@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { betrag, call, datum, euro, fehler, fehlerText, heute, inTagen, personName, type Modus, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
-import { KontoSelect, Tabs } from '../ui';
+import { Dialog, KontoSelect, Tabs } from '../ui';
 import { ibanGueltig, leseKontoauszug, painLastschrift, type Umsatz } from '../bankformate';
 import { BankAbruf } from './Bankzugang';
 
-type Zeile = Umsatz & { konto_id: number | '' | null; doppelt: boolean; vermutlich_doppelt?: string | null; an: boolean; lernen: boolean; ampel?: string; grund?: string };
+type Zeile = Umsatz & { konto_id: number | '' | null; doppelt: boolean; vermutlich_doppelt?: string | null; an: boolean; lernen: boolean; ampel?: string; grund?: string; zuordnung?: { posten_id: number; betrag_ct: number }[]; dauerausgabe_id?: number; teile?: { konto_id: number; betrag_ct: number }[] };
 const AMPEL_LABEL: Record<string, string> = { gruen: 'sicher', gelb: 'prüfen', rot: 'offen', grau: 'gebucht' };
 
 export function Bank(props: { objekt: Row; modus: Modus }) {
@@ -68,6 +68,7 @@ function Import(props: { objekt: Row }) {
   }
 
   const set = (i: number, z: Partial<Zeile>) => setZeilen(zeilen.map((x, j) => (j === i ? { ...x, ...z } : x)));
+  const [aufteilen, setAufteilen] = useState<number | null>(null);
   const anzahl = zeilen.filter((z) => z.an && z.konto_id && !z.doppelt).length;
   const gruen = zeilen.filter((z) => z.ampel === 'gruen' && z.konto_id && !z.doppelt).length;
 
@@ -102,7 +103,9 @@ function Import(props: { objekt: Row }) {
                 <td className="num"><span className={z.betrag_ct < 0 ? 'negativ' : ''}>{betrag(z.betrag_ct)}</span></td>
                 <td>
                   <KontoSelect konten={konten} klassen={z.betrag_ct > 0 ? ['person', 'einnahme', 'geld', 'kosten', 'darlehen'] : ['kosten', 'darlehen', 'person', 'geld', 'ruecklage']}
-                    value={z.konto_id ?? ''} onChange={(id) => set(i, { konto_id: id, an: !!id, ...(z.ampel === 'rot' && !z.vermutlich_doppelt && id ? { ampel: 'gelb', grund: 'Von Hand zugeordnet' } : {}) })} leer="– nicht buchen –" />
+                    value={z.konto_id ?? ''} onChange={(id) => set(i, { konto_id: id, an: !!id, ...(id !== z.konto_id ? { zuordnung: undefined, dauerausgabe_id: undefined, teile: undefined } as Partial<Zeile> : {}), ...(z.ampel === 'rot' && !z.vermutlich_doppelt && id ? { ampel: 'gelb', grund: 'Von Hand zugeordnet' } : {}) })} leer="– nicht buchen –" />
+                  {z.teile && z.teile.length > 1 && <div className="klein">aufgeteilt: {z.teile.map((t) => `${konten.find((k) => k.id === t.konto_id)?.bezeichnung ?? '?'} ${betrag(t.betrag_ct)}`).join(' · ')}</div>}
+                  {!z.doppelt && <button className="link klein" onClick={() => setAufteilen(i)}>{z.teile && z.teile.length > 1 ? 'Aufteilung ändern…' : 'Aufteilen…'}</button>}
                 </td>
                 <td><input type="checkbox" checked={z.lernen} onChange={(e) => set(i, { lernen: e.target.checked })} /></td>
               </tr>
@@ -110,7 +113,38 @@ function Import(props: { objekt: Row }) {
           </tbody>
         </table>
       )}
+      {aufteilen !== null && konten && zeilen[aufteilen] && <Aufteilen zeile={zeilen[aufteilen]} konten={konten}
+        onClose={(teile) => { if (teile) set(aufteilen, teile.length > 1 ? { teile, konto_id: teile[0].konto_id, an: true, zuordnung: undefined } : { teile: undefined, konto_id: teile[0]?.konto_id ?? zeilen[aufteilen].konto_id }); setAufteilen(null); }} />}
     </>
+  );
+}
+
+// One payment over several accounts: a tenant pays flat and garage together, an owner house money and a special levy,
+// an invoice covers two cost types. The parts must add up to the payment.
+function Aufteilen(props: { zeile: Zeile; konten: Row[]; onClose: (teile: { konto_id: number; betrag_ct: number }[] | null) => void }) {
+  const gesamt = Math.abs(props.zeile.betrag_ct);
+  const start = props.zeile.teile?.length ? props.zeile.teile : [{ konto_id: Number(props.zeile.konto_id) || 0, betrag_ct: gesamt }, { konto_id: 0, betrag_ct: 0 }];
+  const [teile, setTeile] = useState(start.map((t) => ({ konto_id: t.konto_id, text: t.betrag_ct ? (t.betrag_ct / 100).toFixed(2).replace('.', ',') : '' })));
+  const ct = (x: string) => Math.round(Number(x.replace(/\./g, '').replace(',', '.')) * 100) || 0;
+  const summe = teile.reduce((s, t) => s + ct(t.text), 0);
+  const ok = summe === gesamt && teile.every((t) => !ct(t.text) || t.konto_id);
+  const klassen = props.zeile.betrag_ct > 0 ? ['person', 'einnahme', 'kosten', 'darlehen'] : ['kosten', 'darlehen', 'person', 'ruecklage'];
+  return (
+    <Dialog titel="Zahlung aufteilen" onClose={() => props.onClose(null)} aktionen={<button className="primary" disabled={!ok}
+      onClick={() => props.onClose(teile.filter((t) => ct(t.text) > 0).map((t) => ({ konto_id: t.konto_id, betrag_ct: ct(t.text) })))}>Übernehmen</button>}>
+      <p className="hinweis">{props.zeile.name} – {betrag(props.zeile.betrag_ct)}. Jeder Teil wird auf sein Konto gebucht; zusammen ergeben sie den Betrag der Zahlung.
+        Mit „merken“ wird die Aufteilung für gleiche Zahlungen dieses Absenders vorgeschlagen.</p>
+      <table><tbody>{teile.map((t, i) => (
+        <tr key={i}>
+          <td><KontoSelect konten={props.konten} klassen={klassen} value={t.konto_id || ''} onChange={(id) => setTeile(teile.map((x, j) => (j === i ? { ...x, konto_id: Number(id) || 0 } : x)))} leer="– Konto wählen –" /></td>
+          <td><input className="num kurz" inputMode="decimal" aria-label="Betrag" value={t.text} onChange={(e) => setTeile(teile.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
+            onFocus={() => { if (!t.text && summe < gesamt) setTeile(teile.map((x, j) => (j === i ? { ...x, text: ((gesamt - summe) / 100).toFixed(2).replace('.', ',') } : x))); }} /></td>
+        </tr>
+      ))}</tbody>
+        <tfoot><tr><td><button className="link klein" onClick={() => setTeile([...teile, { konto_id: 0, text: '' }])}>+ weiterer Teil</button></td>
+          <td className={`num ${summe !== gesamt ? 'negativ' : ''}`}>{betrag(summe)} von {betrag(gesamt)}</td></tr></tfoot>
+      </table>
+    </Dialog>
   );
 }
 

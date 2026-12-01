@@ -61,6 +61,8 @@ const Kautionen = ansicht(vMieteExtras, 'Kautionen');
 const Mietanpassung = ansicht(vMieteExtras, 'Mietanpassung');
 const Schluesselverwaltung = ansicht(vMieteExtras, 'Schluesselverwaltung');
 const Versicherungen = ansicht(vMieteExtras, 'Versicherungen');
+const vDauerausgaben = () => import('./views/Dauerausgaben');
+const Dauerausgaben = ansicht(vDauerausgaben, 'Dauerausgaben');
 const vPflichten = () => import('./views/Pflichten');
 const vInventar = () => import('./views/Inventar');
 const vBegehung = () => import('./views/Begehung');
@@ -137,7 +139,7 @@ const ICON: Record<string, I.LucideIcon> = {
   uebersicht: I.Gauge, pcockpit: I.Gauge, aufgaben: I.SquareKanban, projekte: I.FolderKanban, zeitplan: I.CalendarRange, pkosten: I.HandCoins, pdok: I.Image, einkauf: I.ShoppingCart,
   objekte: I.Building2, steckbrief: I.House, einheiten: I.LayoutGrid, vertraege: I.Users, zaehler: I.Gauge, schluessel: I.Scale, personen: I.Contact,
   postfach: I.Inbox, vorschlaege: I.Sparkles, archiv: I.Archive, rechnungen: I.Receipt,
-  buchen: I.BookOpen, konten: I.Landmark, soll: I.Repeat, op: I.BadgeEuro, bank: I.Wallet, darlehen: I.PiggyBank,
+  buchen: I.BookOpen, konten: I.Landmark, soll: I.Repeat, op: I.BadgeEuro, bank: I.Wallet, darlehen: I.PiggyBank, dauerausgaben: I.Repeat,
   nk: I.Calculator, wegabr: I.Calculator, wipl: I.ClipboardList, ruecklagen: I.PiggyBank, auswertung: I.ChartColumn,
   kaution: I.Shield, anpassung: I.TrendingUp, vermietung: I.UserPlus, uebergabe: I.ClipboardCheck, versammlungen: I.Gavel, beschluesse: I.ScrollText,
   kontakte: I.Phone, schluesselv: I.KeyRound, versicherungen: I.Umbrella, pflichten: I.ClipboardCheck, inventar: I.WashingMachine, begehungen: I.SearchCheck,
@@ -191,6 +193,7 @@ const SEITEN: Seite[] = [
   { id: 'konten', label: 'Konten', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Konten key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} /> },
   { id: 'soll', label: 'Sollstellung', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Sollstellung key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} /> },
   { id: 'op', label: 'Offene Posten', gruppe: 'Buchhaltung', objekt: true, render: (c) => <OffenePosten key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} /> },
+  { id: 'dauerausgaben', label: 'Wiederkehrende Ausgaben', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Dauerausgaben key={c.objekt.id} objekt={c.objekt} /> },
   { id: 'darlehen', label: 'Darlehen', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Darlehen key={c.objekt.id} objekt={c.objekt} /> },
   { id: 'bank', label: 'Bank & SEPA', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Bank key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} /> },
   { id: 'nk', label: 'Betriebskosten', gruppe: 'Abrechnung', objekt: true, modi: ['miete'], render: (c) => <NkAbrechnung key={c.objekt.id} objekt={c.objekt} /> },

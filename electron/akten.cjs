@@ -42,6 +42,51 @@ module.exports = function akten({ db, all, get, PERSON_NAME, bh }) {
     };
   }
 
+  // The history adds two things to the events: notes (with who wrote them) and changes from the change log – who
+  // changed which fields of the record, from where (app, Claude, import).
+  const FELD = { kaltmiete_ct: 'Kaltmiete', bk_vz_ct: 'BK-Vorauszahlung', hk_vz_ct: 'HK-Vorauszahlung', sonstiges_ct: 'Sonstiges', hausgeld_ct: 'Hausgeld',
+    ruecklage_ct: 'Rücklage', kaution_ct: 'Kaution', beginn: 'Beginn', ende: 'Ende', notiz: 'Notiz', iban: 'IBAN', bic: 'BIC', email: 'E-Mail', telefon: 'Telefon',
+    mobil: 'Mobil', strasse: 'Straße', plz: 'PLZ', ort: 'Ort', vorname: 'Vorname', nachname: 'Nachname', firma: 'Firma', wohnflaeche: 'Wohnfläche',
+    bezeichnung: 'Bezeichnung', lastschrift: 'Lastschrift', sepa_mandat: 'SEPA-Mandat', person_id: 'Vertragspartner', person2_id: '2. Vertragspartner',
+    faelligkeitstag: 'Fälligkeitstag', personen_anzahl: 'Personen', zusatz: 'Zusatzfelder', gueltig_ab: 'gültig ab', grund: 'Grund', mea: 'MEA', zimmer: 'Zimmer' };
+  const TABELLE = { personen: 'Person', einheiten: 'Einheit', mietverhaeltnisse: 'Mietvertrag', eigentum: 'Eigentum', anpassungen: 'Anpassung', objekte: 'Haus' };
+  function aenderungen(paare) {
+    if (!paare.length) return [];
+    const json = (s) => { try { return s ? JSON.parse(s) : {}; } catch { return {}; } };
+    return all(`SELECT p.*, b.name AS wer FROM protokoll p LEFT JOIN benutzer b ON b.id = p.benutzer
+        WHERE ${paare.map(() => '(p.tabelle = ? AND p.datensatz = ?)').join(' OR ')} ORDER BY p.id DESC LIMIT 60`, ...paare.flat())
+      .map((p) => {
+        const alt = json(p.alt), neu = json(p.neu);
+        const felder = [...new Set([...Object.keys(alt), ...Object.keys(neu)])].filter((k) => !/^geaendert|^id$|_id$/.test(k) || k === 'person_id' || k === 'person2_id')
+          .filter((k) => JSON.stringify(alt[k] ?? null) !== JSON.stringify(neu[k] ?? null));
+        if (p.aktion === 'geändert' && !felder.length) return null;
+        const was = TABELLE[p.tabelle] ?? p.tabelle;
+        return { datum: p.zeit, art: 'aenderung', wer: p.quelle === 'claude' ? `Claude${p.wer ? ` für ${p.wer}` : ''}` : p.wer ?? (p.quelle === 'app' ? null : p.quelle),
+          text: p.aktion === 'angelegt' ? `${was} angelegt` : p.aktion === 'gelöscht' ? `${was} gelöscht`
+            : `${was} geändert: ${felder.slice(0, 6).map((k) => FELD[k] ?? k).join(', ')}${felder.length > 6 ? ' …' : ''}` };
+      }).filter(Boolean);
+  }
+  const notizen = (typ, id) => all(`SELECT n.id, n.erstellt AS datum, n.text, n.benutzer_id, b.name AS wer, 'notiz' AS art FROM notizen n
+    LEFT JOIN benutzer b ON b.id = n.benutzer_id WHERE n.ziel_typ = ? AND n.ziel_id = ? ORDER BY n.id DESC LIMIT 100`, typ, id);
+  const mischen = (...listen) => listen.flat().filter((z) => z.datum).sort((a, b) => String(b.datum).localeCompare(String(a.datum))).slice(0, 200);
+
+  function zeitleisteVertrag(typ, v) {
+    const tab = typ === 'weg' ? 'eigentum' : 'mietverhaeltnisse';
+    const anp = all('SELECT id, gueltig_ab, grund FROM anpassungen WHERE vertrag_typ = ? AND vertrag_id = ?', typ, v.id);
+    const basis = all(`
+      SELECT ?2 AS datum, ?4 AS text, 'vertrag' AS art
+      UNION ALL SELECT ?3, ?5, 'vertrag' WHERE ?3 IS NOT NULL AND ?3 <> ''
+      UNION ALL SELECT u.datum, CASE u.art WHEN 'einzug' THEN 'Übergabe beim Einzug' ELSE 'Übergabe beim Auszug' END, 'uebergabe' FROM uebergaben u WHERE u.vertrag_id = ?1
+      UNION ALL SELECT mh.datum, 'Mahnung Stufe ' || mh.stufe, 'mahnung' FROM mahnungen mh JOIN konten k ON k.id = mh.konto_id WHERE k.vertrag_typ = ?6 AND k.vertrag_id = ?1
+      UNION ALL SELECT coalesce(d.datum, d.erfasst), coalesce(d.typ, 'Dokument') || ': ' || d.titel, 'dokument' FROM dokumente d
+        WHERE d.person_id = ?7 AND (d.einheit_id IS NULL OR d.einheit_id = ?8) AND d.status = 'abgelegt'
+      UNION ALL SELECT x.erstellt, 'Vorgang: ' || x.titel || CASE WHEN x.status = 'erledigt' THEN ' (erledigt)' ELSE '' END, 'vorgang' FROM vorgaenge x
+        WHERE x.person_id = ?7 OR (x.einheit_id = ?8 AND x.erstellt >= ?2)`,
+      v.id, v.beginn, v.ende ?? null, typ === 'weg' ? 'Eigentum beginnt' : 'Mietbeginn', typ === 'weg' ? 'Eigentum endet' : 'Mietende', typ, v.person_id, v.einheit_id);
+    const anpassungText = anp.map((a) => ({ datum: a.gueltig_ab, text: `Anpassung (${a.grund ?? 'manuell'})`, art: 'vertrag' }));
+    return mischen(basis, anpassungText, notizen(typ, v.id), aenderungen([[tab, v.id], ...anp.map((a) => ['anpassungen', a.id])]));
+  }
+
   function zeitleisteEinheit(einheitId) {
     return all(`
       SELECT m.beginn AS datum, 'Einzug ' || ${PERSON_NAME} AS text, 'vertrag' AS art FROM mietverhaeltnisse m JOIN personen p ON p.id = m.person_id WHERE m.einheit_id = ?1
@@ -188,7 +233,7 @@ module.exports = function akten({ db, all, get, PERSON_NAME, bh }) {
         anpassungen: mieter.find((v) => v.aktuell) ? all(`SELECT * FROM anpassungen WHERE vertrag_typ = 'miete' AND vertrag_id = ? ORDER BY gueltig_ab`, mieter.find((v) => v.aktuell).id) : [],
         interessenten: all(`SELECT id, name, status, bewertung FROM interessenten WHERE einheit_id = ? AND status NOT IN ('absage', 'vermietet') ORDER BY bewertung DESC, id`, einheitId),
         angebot: get('SELECT * FROM angebote WHERE einheit_id = ? AND aktiv = 1', einheitId) ?? null,
-        zeitleiste: zeitleisteEinheit(einheitId),
+        zeitleiste: mischen(zeitleisteEinheit(einheitId), notizen('einheit', einheitId), aenderungen([['einheiten', einheitId]])),
       };
     },
 
@@ -214,7 +259,7 @@ module.exports = function akten({ db, all, get, PERSON_NAME, bh }) {
       const eigentuemer = typ === 'miete' ? get(`SELECT g.person_id AS id, ${PERSON_NAME} AS name FROM eigentum g JOIN personen p ON p.id = g.person_id
         WHERE g.einheit_id = ? AND g.beginn <= ?2 AND (g.ende IS NULL OR g.ende = '' OR g.ende >= ?2) ORDER BY g.beginn DESC LIMIT 1`, v.einheit_id, t) : null;
       return {
-        vertrag: info, einheit: e, eigentuemer: eigentuemer ?? null, verlauf,
+        vertrag: info, einheit: e, eigentuemer: eigentuemer ?? null, verlauf, zeitleiste: zeitleisteVertrag(typ, v),
         op: k ? bh.offenePostenKonto(k) : null,
         naechste: bh.naechsteFaelligkeit(typ, vertragId),
         // First and last rent month (moving in or out mid-month means a full month) and a month charged twice.
@@ -336,7 +381,7 @@ module.exports = function akten({ db, all, get, PERSON_NAME, bh }) {
         schluessel: all(`SELECT s.bezeichnung, s.nummer, a.anzahl, a.ausgabe, a.rueckgabe, s.objekt_id FROM schluesselausgaben a JOIN schluessel s ON s.id = a.schluessel_id
           WHERE a.person_id = ? ORDER BY a.ausgabe DESC`, personId),
         rollen: all(`SELECT r.rolle, r.objekt_id, o.bezeichnung AS objekt FROM rollen r JOIN objekte o ON o.id = r.objekt_id WHERE r.person_id = ?`, personId),
-        zeitleiste: zeitleistePerson(personId),
+        zeitleiste: mischen(zeitleistePerson(personId), notizen('person', personId), aenderungen([['personen', personId]])),
       };
     },
   };

@@ -59,7 +59,7 @@ const KOSTENGRUPPEN = [
 const ZAEHLER = { kaltwasser: 'Kaltwasser', warmwasser: 'Warmwasser', waerme: 'Wärme', heizkostenverteiler: 'Heizkostenverteiler', strom: 'Strom', gas: 'Gas', sonstig: 'Sonstiger Zähler' };
 const GRUND = { index: 'Indexmiete', staffel: 'Staffelmiete', erhoehung: 'Mieterhöhung', modernisierung: 'Modernisierungszuschlag', nk_anpassung: 'Neue Vorauszahlungen', manuell: 'Mietänderung' };
 
-module.exports = function kennzahlen({ all, get, PERSON_NAME, bh, aw, ab, vw, dl }) {
+module.exports = function kennzahlen({ all, get, PERSON_NAME, bh, aw, ab, vw, dl, da }) {
   const objekteFuer = (modus) => all('SELECT * FROM objekte WHERE art IN (?, ?) ORDER BY bezeichnung', ...artenFuer(modus));
   const idListe = (objekte) => (objekte.length ? objekte.map((o) => Number(o.id)).join(',') : '-1');
   const vertragName = (typ, id) => get(`SELECT ${PERSON_NAME} AS name, e.bezeichnung AS einheit, e.id AS einheit_id, e.objekt_id FROM ${vertragTab(typ)} v
@@ -691,10 +691,16 @@ module.exports = function kennzahlen({ all, get, PERSON_NAME, bh, aw, ab, vw, dl
       while (d <= t) d = plusJahre(d, 1);
       if (d <= bisD) ereignisse.push({ datum: d, ct: -v.beitrag_ct, text: v.art, art: 'versicherung' });
     }
-    for (const b of all(`SELECT b.datum, b.betrag_ct, b.text, k.bezeichnung, k.kategorie, k.objekt_id, CASE WHEN g.id = b.haben_id THEN -1 ELSE 1 END AS richtung
+    // Recurring expenses entered as such; last year's postings of their cost accounts are left out below.
+    const dauerKonten = new Set();
+    for (const x of da ? da.dauerausgabenErwartet(objekte.map((o) => o.id), t, bisD) : []) {
+      dauerKonten.add(x.kosten_konto_id);
+      ereignisse.push({ datum: x.datum, ct: -x.ct, text: x.text, art: 'kosten' });
+    }
+    for (const b of all(`SELECT b.datum, b.betrag_ct, b.text, k.id AS konto_id, k.bezeichnung, k.kategorie, k.objekt_id, CASE WHEN g.id = b.haben_id THEN -1 ELSE 1 END AS richtung
         FROM buchungen b JOIN konten k ON k.id IN (b.soll_id, b.haben_id) AND k.klasse = 'kosten' JOIN konten g ON g.id IN (b.soll_id, b.haben_id) AND g.klasse = 'geld'
         WHERE k.objekt_id IN (${ids}) AND b.datum BETWEEN ? AND ?`, plusJahre(nachTag(t), -1), plusJahre(bisD, -1))) {
-      if (!WIEDERKEHREND(b.kategorie) || (b.kategorie === 'bk13' && mitVersicherung.has(b.objekt_id))) continue;
+      if (!WIEDERKEHREND(b.kategorie) || (b.kategorie === 'bk13' && mitVersicherung.has(b.objekt_id)) || dauerKonten.has(b.konto_id)) continue;
       const d = plusJahre(b.datum, 1);
       if (d > t && d <= bisD) ereignisse.push({ datum: d, ct: b.richtung * b.betrag_ct, text: b.bezeichnung, art: 'kosten' });
     }

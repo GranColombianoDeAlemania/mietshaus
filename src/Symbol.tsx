@@ -16,7 +16,7 @@ export const SEITEN_SYMBOL: Record<string, SymbolName> = {
   uebersicht: 'cockpit', pcockpit: 'cockpit', aufgaben: 'aufgaben', projekte: 'projekte', zeitplan: 'zeitplan', pkosten: 'kosten', pdok: 'fotos', einkauf: 'einkauf',
   objekte: 'objekte', steckbrief: 'steckbrief', einheiten: 'einheiten', vertraege: 'mieter', zaehler: 'zaehler', schluessel: 'umlage', personen: 'adressbuch',
   postfach: 'postfach', vorschlaege: 'vorschlaege', archiv: 'archiv', rechnungen: 'rechnungen',
-  buchen: 'buchungen', konten: 'konten', soll: 'sollstellung', op: 'op', bank: 'bank', darlehen: 'darlehen',
+  buchen: 'buchungen', konten: 'konten', soll: 'sollstellung', op: 'op', bank: 'bank', darlehen: 'darlehen', dauerausgaben: 'sollstellung',
   nk: 'betriebskosten', wegabr: 'jahresabrechnung', wipl: 'wirtschaftsplan', ruecklagen: 'ruecklagen', auswertung: 'rendite',
   kaution: 'kaution', anpassung: 'anpassung', vermietung: 'vermietung', uebergabe: 'uebergabe', versammlungen: 'versammlung', beschluesse: 'beschluesse',
   kontakte: 'kontakte', schluesselv: 'schluessel', versicherungen: 'versicherung', pflichten: 'pflichten', inventar: 'inventar', begehungen: 'begehung', briefe: 'briefe', vorgaenge: 'vorgaenge', kalender: 'kalender',

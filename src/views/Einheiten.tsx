@@ -109,6 +109,7 @@ export function Einheiten(props: { modus: Modus; objekt: Row }) {
         <FormDialog
           title={edit.id ? 'Einheit bearbeiten' : 'Neue Einheit'}
           fields={edit.id ? EINHEIT_FELDER : [...EINHEIT_FELDER, nutzungFeld(props.modus)]}
+          zusatz="einheiten"
           row={edit}
           onSave={async (r) => {
             const { nutzung, ...zeile } = r;

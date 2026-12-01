@@ -392,6 +392,16 @@ How the depth was found: the installer of a personal finance program the user ow
 - Private finances: „Differenz ausbuchen“ (reconciliation), payment history of a contract, price history of a security.
 - Inbox on the phone: 44 px tap areas for boxes and bin, own hint text. Tasks: delete in the embedded task sheet.
 
+### 0.32.0 – practice of German property management (from the ERPNext/Odoo comparison)
+
+- Purpose of a payment (§ 366 BGB): when a tenant or owner says what they pay for (e.g. „Nachzahlung NK 2025“ in the transfer), the payment settles that charge first; the rest follows the statutory order (rent and advances first, then the oldest debt). The bank import recognises a statement year or a named month in the purpose; „Zweck…“ in the account statement sets or removes it by hand.
+- Default interest in reminders (§ 288 BGB): 5 points above the base rate (9 for commercial tenancies, with the € 40 lump sum named), day by day and split at each change of the base rate; rent from the day after its due date, other charges from the 31st day. On the amount open today, never booked (interest received is income from capital). The known base rates come with the program; new ones (1 January, 1 July) are entered under Settings – the cockpit reminds.
+- Receipt number for every posting (GoBD receipt principle): year and running number per house (2026-00001), the postings of one booking share it; shown in bookings, statements and the tax adviser's journal, searchable. Existing postings get theirs in the order they were entered, locked ones included.
+- Recurring expenses (Buchhaltung → Wiederkehrende Ausgaben): caretaker, maintenance, property tax with amount, cost type, interval and next day. Expected ones are recognised in the bank import (same amount, ten days either side; green when the payee fits) and move on; „selbst buchen“ for direct debits without a statement in the program. The cockpit reports one missing two weeks after its day; the cash forecast uses them.
+- Splitting a payment: one transfer for several contracts of the same payer is split when it is exactly their monthly amounts; „Aufteilen…“ splits by hand over any accounts; a learned rule remembers the split.
+- History per tenant, unit and contract: notes with @mentions (the user gets it in the bell), changes from the change log (who, which fields, app or Claude), events; filter for notes, changes and events. The contract page has its own history. Notes and own fields are part of the data disclosure and of the anonymisation.
+- Own fields (Settings → Zusatzfelder) for houses, units, people, tenancies and ownerships: text, number, date, yes/no or a choice; in the forms under „Weitere Angaben“ and on the record's page.
+
 ### 0.31.0 – passwords: change and forgot
 
 - Every user changes their own password under Settings → Users → „Mein Zugang“, with the current one; the other devices of the user are logged out, this one stays. One's own password can no longer be set without the current one.

@@ -54,6 +54,7 @@ export function Buchen(props: { objekt: Row }) {
         zeilenProps={(b) => ({ className: b.gruppe ? 'split' : '', 'data-ziel': `buchung:${b.id}`, title: 'Rechtsklick für weitere Aktionen; Beleg hierher ziehen, um ihn zuzuordnen' })}
         spalten={[
           { id: 'datum', titel: 'Datum', sortWert: (b) => b.datum, wert: (b) => datum(b.datum) },
+          { id: 'journal', titel: 'Beleg-Nr.', sortWert: (b) => b.journal_nr, wert: (b) => <span className="klein">{b.journal_nr}</span> },
           { id: 'beleg', titel: 'Beleg', sortWert: (b) => b.beleg, wert: (b) => (b.dok_id ? <L zu={{ dokument: b.dok_id, datei: b.dok_datei }} title="Beleg öffnen">{b.beleg || 'Beleg'}</L> : b.beleg) },
           { id: 'text', titel: 'Text', sortWert: (b) => b.text, wert: (b) => <>{b.text} {b.art === 'soll' && <span className="tag">Soll</span>}{b.art === 'bank' && <span className="tag">Bank</span>}
             {b.storniert ? <span className="tag fehlertext">storniert</span> : null}{b.festgeschrieben ? <span className="tag" title="festgeschriebener Zeitraum"><Lock size={11} aria-label="festgeschrieben" /></span> : null}

@@ -2369,10 +2369,11 @@ Stadtsparkasse München | IBAN DE02 7015 0000 0000 1234 56 | BIC SSKMDEMMXXX`;
   gleich('Schon gebucht wird grau', t10.bankVorschlaege(ob, [vs[0]])[0].ampel, 'grau');
 
   // Trial run: what would be booked, the month before, and what looks odd (a raise, a contract without amounts).
-  t10.save('anpassungen', { vertrag_typ: 'miete', vertrag_id: vB, gueltig_ab: '2026-12-01', grund: 'manuell', kaltmiete_ct: 65000 });
+  t10.sollstellung(ob, '2026-12', '2026-12');
+  t10.save('anpassungen', { vertrag_typ: 'miete', vertrag_id: vB, gueltig_ab: '2027-01-01', grund: 'manuell', kaltmiete_ct: 65000 });
   const vC = t10.save('mietverhaeltnisse', { einheit_id: einheit(3), person_id: mieter('Leer'), beginn: '2026-10-01' });
-  const pr = t10.sollProbelauf(ob, '2026-12', '2026-12', ['miete']);
-  gleich('Probelauf: zwei Forderungen, nichts gebucht', [pr.anzahl, pr.summe_ct, t10.sollstellung(ob, '2026-12', '2026-12', true, ['miete']).filter((z) => !z.vorhanden).length], [2, 115000, 2]);
+  const pr = t10.sollProbelauf(ob, '2027-01', '2027-01', ['miete']);
+  gleich('Probelauf: zwei Forderungen, nichts gebucht', [pr.anzahl, pr.summe_ct, t10.sollstellung(ob, '2027-01', '2027-01', true, ['miete']).filter((z) => !z.vorhanden).length], [2, 115000, 2]);
   gleich('Probelauf: Erhöhung gelb, Vertrag ohne Beträge rot', [pr.auffaellig.some((a) => a.stufe === 'gelb' && a.vertrag_id === vB), pr.auffaellig.some((a) => a.stufe === 'rot' && a.vertrag_id === vC)], [true, true]);
 
   // Invoice duplicates: same sender and amount within a week, no invoice number → asks before booking.
@@ -2392,6 +2393,82 @@ Stadtsparkasse München | IBAN DE02 7015 0000 0000 1234 56 | BIC SSKMDEMMXXX`;
   const fall = t10.ablaufStarten(sch.id, { objekt_id: ob, stichtag: '2026-11-27' });
   gleich('Schritt trägt den Hinweis (§ 82 VVG)', /§ 82 VVG/.test(r10.prepare('SELECT beschreibung FROM vorgaenge WHERE eltern_id = ? ORDER BY id LIMIT 1').get(fall).beschreibung), true);
   gleich('Andere Rechnungsnummer = keine Dublette', [t10.rechnungen({ objekt_id: ob }).find((r) => r.id === d3).aehnlich_wie, t10.dokumentAehnlich(d3)], [d2, null]);
+}
+
+// ---------- 0.32: purpose of payments, default interest, receipt numbers, recurring expenses, splits, history, own fields ----------
+{
+  const r11 = open(':memory:');
+  const t11 = api(r11);
+  t11.setzeEinstellungen({ bundesland: 'BE' });
+  const ob = t11.neuesObjekt({ bezeichnung: 'Praxishaus', art: 'miete', strasse: 'Praxisweg 1', plz: '10115', ort: 'Berlin' });
+  const e1 = t11.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 60 });
+  const e2 = t11.save('einheiten', { objekt_id: ob, nr: 2, bezeichnung: 'Garage', art: 'Garage', wohnflaeche: 0 });
+  const p1 = t11.save('personen', { anrede: 'Frau', vorname: 'Z', nachname: 'Zweck', iban: 'DE02120300000000202051' });
+  const v1 = t11.save('mietverhaeltnisse', { einheit_id: e1, person_id: p1, beginn: '2026-01-01', kaltmiete_ct: 80000 });
+  const v2 = t11.save('mietverhaeltnisse', { einheit_id: e2, person_id: p1, beginn: '2026-01-01', kaltmiete_ct: 6000 });
+  t11.sollstellung(ob, '2026-08', '2026-10');
+  const k1 = t11.kontoVon('miete', v1).id, k2 = t11.kontoVon('miete', v2).id;
+  const bank = t11.konten(ob).find((k) => k.klasse === 'geld').id;
+  const nk = t11.konten(ob).find((k) => k.klasse === 'einnahme' && k.kategorie === 'nk_ergebnis');
+  // A back payment of the 2025 statement is charged, then the tenant pays 300 € „Nachzahlung NK 2025“ while August rent is open.
+  t11.buchen({ objekt_id: ob, datum: '2026-08-10', text: 'BK-Abrechnung 2025 Nachzahlung', positionen: [{ soll_id: k1, haben_id: nk.id, betrag_ct: 30000 }] });
+  const vs = t11.bankVorschlaege(ob, [{ ref: 'z:1', datum: '2026-09-01', betrag_ct: 30000, name: 'Z Zweck', iban: 'DE02120300000000202051', zweck: 'Nachzahlung NK 2025' }]);
+  gleich('§ 366: Zweck aus dem Verwendungszweck erkannt', [vs[0].zuordnung?.length, vs[0].ampel], [1, 'gruen']);
+  t11.bankBuchen(ob, bank, vs, false);
+  const offen = (d) => t11.offenePostenKonto(k1, d).offen.map((o) => [o.monat ?? 'NK', o.offen_ct]);
+  // Without the purpose the 300 € would go to August's rent (statutory order); with it the back payment is settled.
+  gleich('§ 366 Abs. 1: Nachzahlung beglichen, Miete August bleibt offen', offen('2026-09-05').filter(([m]) => m === 'NK' || m === '2026-08'), [['2026-08', 80000]]);
+  const zahlung = r11.prepare(`SELECT id FROM buchungen WHERE import_ref = 'z:1'`).get().id;
+  t11.zahlungZuordnen(zahlung, []);
+  gleich('Ohne Bestimmung wieder gesetzliche Reihenfolge (Miete zuerst)', offen('2026-09-05').filter(([m]) => m === 'NK' || m === '2026-08'), [['2026-08', 50000], ['NK', 30000]]);
+  gleich('Mehr zuordnen als gezahlt geht nicht', /mehr, als gezahlt/.test(fehlerVon(() => t11.zahlungZuordnen(zahlung, [{ posten_id: r11.prepare(`SELECT id FROM buchungen WHERE text LIKE 'BK-Abrechnung%'`).get().id, betrag_ct: 99999 }]))), true);
+
+  // Default interest: of August's rent (due 3 Aug 2026) 500 € are still open (the 300 € went to it); rate 1.52 % + 5 = 6.52 %,
+  // on 2 Sep 30 days: 500 × 6.52 % × 30/365 = 2.68 €.
+  const zins = t11.verzugszinsen(k1, '2026-09-02');
+  const aug = zins.posten.find((p) => p.text.includes('08/2026'));
+  gleich('Verzugszinsen: Basiszins + 5 Punkte, tagesgenau', [zins.satz, aug.tage, aug.ct], [6.52, 30, Math.round(50000 * 0.0652 * 30 / 365)]);
+  // Across the change on 1 July: 1.27 % until 30 June, 1.52 % after.
+  const bz = require('../electron/basiszins.cjs');
+  gleich('Zins über den Wechsel des Basiszinssatzes', bz.verzugszins(100000, '2026-06-21', '2026-07-10', 5).ct, Math.round(100000 * 0.0627 * 10 / 365 + 100000 * 0.0652 * 10 / 365));
+  gleich('Eigener neuer Basiszinssatz zählt', bz.basiszinsAm('2027-02-01', [{ ab: '2027-01-01', satz: 2 }]), 2);
+
+  // Receipt numbers: per house and year, the postings of one booking share theirs.
+  const nr = r11.prepare(`SELECT journal_nr FROM buchungen WHERE objekt_id = ? ORDER BY id`).all(ob).map((x) => x.journal_nr);
+  gleich('Beleg-Nr. fortlaufend je Jahr', [nr[0], nr.every((x) => /^2026-\d{5}$/.test(x)), new Set(nr).size === nr.length], ['2026-00001', true, true]);
+  const g = t11.buchen({ objekt_id: ob, datum: '2027-01-05', text: 'Aufgeteilt', positionen: [{ soll_id: t11.konten(ob).find((k) => k.kategorie === 'instandhaltung').id, haben_id: bank, betrag_ct: 100 }, { soll_id: t11.konten(ob).find((k) => k.kategorie === 'bk08').id, haben_id: bank, betrag_ct: 200 }] });
+  gleich('Neues Jahr beginnt bei 1, Teile einer Buchung teilen die Nummer', r11.prepare('SELECT journal_nr FROM buchungen WHERE id = ? OR gruppe = ?').all(g, g).map((x) => x.journal_nr), ['2027-00001', '2027-00001']);
+
+  // Recurring expense: expected caretaker 250 € on the 15th, matched in the bank; one booked by itself.
+  const hm = t11.konten(ob).find((k) => k.kategorie === 'bk10').id;
+  const da = t11.save('dauerausgaben', { objekt_id: ob, bezeichnung: 'Hausmeister Huber', kosten_konto_id: hm, betrag_ct: 25000, intervall_monate: 1, naechste: '2026-10-15', aktiv: 1, buchen: 0 });
+  const vd = t11.bankVorschlaege(ob, [{ ref: 'd:1', datum: '2026-10-17', betrag_ct: -25000, name: 'Huber Hausmeisterservice', iban: '', zweck: 'Oktober' }]);
+  gleich('Wiederkehrende Ausgabe im Kontoauszug erkannt', [vd[0].konto_id, vd[0].dauerausgabe_id, vd[0].ampel], [hm, da, 'gruen']);
+  t11.bankBuchen(ob, bank, vd, false);
+  gleich('Danach rückt der Termin weiter', t11.get('dauerausgaben', da).naechste, '2026-11-15');
+  const db31 = t11.save('dauerausgaben', { objekt_id: ob, bezeichnung: 'Wartung', kosten_konto_id: hm, betrag_ct: 1000, intervall_monate: 1, naechste: '2026-01-31', aktiv: 1, buchen: 1 });
+  t11.dauerausgabenBuchen('2026-03-31');
+  gleich('Selbst buchen: jeder Termin, der 31. bleibt Monatsende', [r11.prepare('SELECT datum FROM buchungen WHERE dauerausgabe_id = ? ORDER BY datum').all(db31).map((x) => x.datum), t11.get('dauerausgaben', db31).naechste],
+    [['2026-01-31', '2026-02-28', '2026-03-31'], '2026-04-30']);
+
+  // Split: one transfer for flat and garage (800 + 60 €) is split automatically; a manual split books two postings.
+  const vsp = t11.bankVorschlaege(ob, [{ ref: 's:1', datum: '2026-10-02', betrag_ct: 86000, name: 'Z Zweck', iban: 'DE02120300000000202051', zweck: 'Miete Oktober' }]);
+  gleich('Zahlung für zwei Verträge aufgeteilt', [vsp[0].teile?.map((x) => x.konto_id).sort(), vsp[0].ampel], [[k1, k2].sort(), 'gruen']);
+  t11.bankBuchen(ob, bank, vsp, false);
+  const sp = r11.prepare(`SELECT haben_id, betrag_ct, journal_nr FROM buchungen WHERE id = (SELECT id FROM buchungen WHERE import_ref = 's:1') OR gruppe = (SELECT id FROM buchungen WHERE import_ref = 's:1') ORDER BY betrag_ct`).all();
+  gleich('Aufteilung gebucht: zwei Teile, eine Beleg-Nr.', [sp.map((x) => [x.haben_id, x.betrag_ct]), new Set(sp.map((x) => x.journal_nr)).size], [[[k2, 6000], [k1, 80000]], 1]);
+  gleich('Falsche Aufteilung wird abgelehnt', /ergibt nicht den Betrag/.test(fehlerVon(() => t11.bankBuchen(ob, bank, [{ ref: 's:2', datum: '2026-10-03', betrag_ct: 10000, konto_id: k1, teile: [{ konto_id: k1, betrag_ct: 5000 }, { konto_id: k2, betrag_ct: 1000 }] }], false))), true);
+
+  // History: a note and a change of the contract appear in the contract's history.
+  t11.notizSpeichern('miete', v1, 'Mieterin ruft wegen Heizung an');
+  t11.save('mietverhaeltnisse', { id: v1, notiz: 'Heizung prüfen' });
+  const zl = t11.vertragAkte('miete', v1).zeitleiste;
+  gleich('Verlauf: Notiz und Änderung des Vertrags', [zl.some((z) => z.art === 'notiz' && /Heizung/.test(z.text)), zl.some((z) => z.art === 'aenderung' && /Notiz/.test(z.text))], [true, true]);
+
+  // Own fields: stored as JSON, removed with the anonymisation of a person.
+  t11.save('zusatzfelder', { tabelle: 'personen', schluessel: 'parkplatz', bezeichnung: 'Parkplatz', typ: 'text' });
+  t11.save('personen', { id: p1, zusatz: JSON.stringify({ parkplatz: 'P7' }) });
+  gleich('Zusatzfeld gespeichert', JSON.parse(t11.get('personen', p1).zusatz).parkplatz, 'P7');
 }
 
 console.log(`\nRechentest: ${ok} Prüfungen richtig, ${falsch} falsch.`);

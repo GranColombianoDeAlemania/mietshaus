@@ -518,6 +518,14 @@ ul.maengel li { display: flex; align-items: center; gap: 6px; color: var(--rot);
 .zeitleiste { list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 1px solid var(--line-stark); }
 .zeitleiste li { position: relative; padding: 3px 0 11px 14px; }
 .zeitleiste li::before { content: ''; position: absolute; left: -21px; top: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--panel); border: 1.5px solid var(--accent); }
+.zeitleiste li.notiz::before { background: var(--accent); }
+.zeitleiste li.aenderung::before { border-color: var(--leise); }
+.zeitleiste li.aenderung .zl-text { color: var(--muted); }
+.zeitleiste li.notiz .zl-text { white-space: pre-wrap; }
+.zeitleiste li .link { margin-left: 8px; }
+.notiz-eingabe { margin-bottom: 12px; }
+.notiz-eingabe textarea { width: 100%; box-sizing: border-box; }
+.notiz-eingabe .buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .zeitleiste li .datum { font-size: 12px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Galleries */
@@ -1447,3 +1455,8 @@ main { padding-bottom: 110px; }
   main { padding-bottom: 170px; }
 }
 .kurzmeldung img { flex: none; }
+
+/* Own fields (Zusatzfelder) on a record's page */
+dl.kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; margin: 0; }
+dl.kv dt { font-size: 12px; color: var(--muted); }
+dl.kv dd { margin: 0; }

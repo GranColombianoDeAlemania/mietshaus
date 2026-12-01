@@ -63,6 +63,43 @@ export function Geaendert(props: { row: Row }) {
   return <span className="klein hinweis geaendert">Zuletzt geändert{wer ? ` von ${wer}` : ''} am {wann}</span>;
 }
 
+// ---------- own fields (Zusatzfelder) ----------
+export type ZusatzTabelle = 'objekte' | 'einheiten' | 'personen' | 'mietverhaeltnisse' | 'eigentum';
+const ZF = 'zf__';
+const zusatzLesen = (row: Row): Row => { try { return JSON.parse(row?.zusatz ?? '{}') ?? {}; } catch { return {}; } };
+const zusatzWerte = (row: Row): Row => Object.fromEntries(Object.entries(zusatzLesen(row)).map(([k, v]) => [ZF + k, v]));
+function useZusatzfelder(tabelle?: ZusatzTabelle): Field[] {
+  const [defs, setDefs] = useState<Row[]>([]);
+  useEffect(() => {
+    if (!tabelle) return;
+    call<Row[]>('liste', 'zusatzfelder', { tabelle }, 'reihenfolge').then(setDefs, () => setDefs([]));
+  }, [tabelle]);
+  return defs.map((d) => ({
+    key: ZF + d.schluessel, label: d.bezeichnung, section: 'Weitere Angaben',
+    type: ({ zahl: 'number', datum: 'date', ja_nein: 'check', auswahl: 'select' } as Record<string, Field['type']>)[d.typ] ?? 'text',
+    ...(d.typ === 'auswahl' ? { options: String(d.optionen ?? '').split(/[\n,;]/).map((x) => x.trim()).filter(Boolean).map((x) => [x, x] as [string, string]) } : {}),
+  }));
+}
+// Moves the own fields of a form into the JSON column; values of fields no longer defined are kept.
+function zusatzPacken(werte: Row, alt: Row, zf: Field[]): Row {
+  if (!zf.length) return werte;
+  const zusatz = { ...zusatzLesen(alt) };
+  const rest: Row = {};
+  for (const [k, v] of Object.entries(werte)) {
+    if (!k.startsWith(ZF)) { rest[k] = v; continue; }
+    if (v === '' || v == null || v === 0 && zf.find((x) => x.key === k)?.type === 'check') delete zusatz[k.slice(ZF.length)];
+    else zusatz[k.slice(ZF.length)] = v;
+  }
+  return { ...rest, zusatz: Object.keys(zusatz).length ? JSON.stringify(zusatz) : null };
+}
+// The own fields of a record with their labels, for showing them on its page.
+export function useZusatzAnzeige(tabelle: ZusatzTabelle, row: Row | null | undefined): [string, string][] {
+  const zf = useZusatzfelder(tabelle);
+  const w = zusatzLesen(row ?? {});
+  return zf.filter((d) => w[d.key.slice(ZF.length)] !== undefined && w[d.key.slice(ZF.length)] !== '')
+    .map((d) => { const v = w[d.key.slice(ZF.length)]; return [d.label, d.type === 'check' ? (v ? 'ja' : 'nein') : d.type === 'date' ? String(v).split('-').reverse().join('.') : String(v).replace(/^(-?\d+)\.(\d+)$/, '$1,$2')]; });
+}
+
 export function FormDialog(props: {
   title: string;
   // A function lets the visible fields depend on what is currently entered.
@@ -73,15 +110,19 @@ export function FormDialog(props: {
   onClose: () => void;
   // Extra content below the fields; a function gets the values as currently entered (as text) and can set some.
   extra?: ReactNode | ((current: Row, setze: (werte: Row) => void) => ReactNode);
+  // Own fields of this table (Settings → Zusatzfelder), shown as „Weitere Angaben“ and kept as JSON in `zusatz`.
+  zusatz?: ZusatzTabelle;
 }) {
-  const felderFuer = (r: Row) => (typeof props.fields === 'function' ? props.fields(r) : props.fields);
-  const [f0, setF] = useState(() => toForm(felderFuer(props.row), props.row));
+  const zf = useZusatzfelder(props.zusatz);
+  const row: Row = props.zusatz ? { ...props.row, ...zusatzWerte(props.row) } : props.row;
+  const felderFuer = (r: Row) => [...(typeof props.fields === 'function' ? props.fields(r) : props.fields), ...zf];
+  const [f0, setF] = useState(() => toForm(felderFuer(row), row));
   const [fehler, setFehler] = useState('');
   // Places offered for a postcode, by the key of the place field.
   const [orte, setOrte] = useState<Record<string, string[]>>({});
   // A field that appears later (e.g. once a date is entered) starts with the stored value.
-  const fields = felderFuer({ ...props.row, ...f0 });
-  const f: Row = { ...toForm(fields.filter((d) => !(d.key in f0)), props.row), ...f0 };
+  const fields = felderFuer({ ...row, ...f0 });
+  const f: Row = { ...toForm(fields.filter((d) => !(d.key in f0)), row), ...f0 };
 
   const missing = fields.filter((d) => d.required && (f[d.key] === '' || f[d.key] == null));
 
@@ -107,7 +148,7 @@ export function FormDialog(props: {
         className="dialog"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!missing.length) run(() => props.onSave({ ...(props.row.id ? { id: props.row.id } : {}), ...fromForm(fields, f) }));
+          if (!missing.length) run(() => props.onSave(zusatzPacken({ ...(props.row.id ? { id: props.row.id } : {}), ...fromForm(fields, f) }, props.row, zf)));
         }}
       >
         <FensterTitel>{props.title}</FensterTitel>

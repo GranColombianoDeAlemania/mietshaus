@@ -417,10 +417,10 @@ module.exports = function auswertung({ db, all, get, tx, bh, ab }) {
     }).join(';')).join('\r\n');
     const betrag = (ct) => ((ct ?? 0) / 100).toFixed(2).replace('.', ',');
     const datumDe = (iso) => iso.split('-').reverse().join('.');
-    const buchungen = all(`SELECT b.id, b.gruppe, b.datum, b.beleg, b.text, b.betrag_ct, s.nr AS soll_nr, s.bezeichnung AS soll, h.nr AS haben_nr, h.bezeichnung AS haben
+    const buchungen = all(`SELECT b.id, b.gruppe, b.datum, b.journal_nr, b.beleg, b.text, b.betrag_ct, s.nr AS soll_nr, s.bezeichnung AS soll, h.nr AS haben_nr, h.bezeichnung AS haben
       FROM buchungen b JOIN konten s ON s.id = b.soll_id JOIN konten h ON h.id = b.haben_id WHERE b.objekt_id = ? AND b.datum BETWEEN ? AND ? ORDER BY b.datum, b.id`, objektId, von, bis);
-    const journal = csv(['Datum', 'Beleg', 'Text', 'Soll-Konto', 'Soll-Bezeichnung', 'Haben-Konto', 'Haben-Bezeichnung', 'Betrag'],
-      buchungen.map((b) => [datumDe(b.datum), b.beleg, b.text, b.soll_nr, b.soll, b.haben_nr, b.haben, betrag(b.betrag_ct)]));
+    const journal = csv(['Datum', 'Beleg-Nr.', 'Beleg', 'Text', 'Soll-Konto', 'Soll-Bezeichnung', 'Haben-Konto', 'Haben-Bezeichnung', 'Betrag'],
+      buchungen.map((b) => [datumDe(b.datum), b.journal_nr, b.beleg, b.text, b.soll_nr, b.soll, b.haben_nr, b.haben, betrag(b.betrag_ct)]));
     const salden = csv(['Konto', 'Bezeichnung', 'Anfangssaldo', 'Soll', 'Haben', 'Endsaldo'],
       bh.saldenliste(objektId, von, bis).map((k) => [k.nr, k.bezeichnung, betrag(k.anfang_ct), betrag(k.soll_ct), betrag(k.haben_ct), betrag(k.ende_ct)]));
     const blaetter = [];

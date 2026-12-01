@@ -6,7 +6,7 @@ import { betrag, call, datum, diesesJahr, euro, faelligText, fehler, heute, pers
 import { useLoad } from '../useLoad';
 import { L, usePfad, useNavi, type PfadTeil } from '../navi';
 import { Chip, DetailKopf, Leer, Reiter, Saldo, Zeitraum, initialen } from '../ui';
-import { FormDialog } from '../Form';
+import { FormDialog, useZusatzAnzeige, type ZusatzTabelle } from '../Form';
 import { Galerie } from '../Galerie';
 import { PERSON_FELDER } from './Personen';
 import { EINHEIT_FELDER } from './Einheiten';
@@ -20,6 +20,7 @@ import { sollNachfrage } from './Sollstellung';
 import { EinheitKennzahlen, Kalender, MieterKennzahlen, SelbstnutzungDialog, Zahlungsverhalten } from './Kennzahlen';
 import { euro0, prozent, Ring, RingZeile, ZONEN_KAUTION } from '../zeiger';
 import { emailSchreiben } from '../Mail';
+import { Zahlungszweck } from './Zahlungszweck';
 import { Inventar } from './Inventar';
 
 const monatKurz = (m: string | null | undefined) => (m && /^\d{4}-\d{2}/.test(m) ? `${m.slice(5, 7)}/${m.slice(2, 4)}` : datum(m));
@@ -45,12 +46,50 @@ const Panel = (props: { titel: ReactNode; children: ReactNode; aktion?: ReactNod
 );
 const Fakt = (props: { l: ReactNode; children: ReactNode }) => <div className="fakt"><span>{props.l}</span><b>{props.children || '–'}</b></div>;
 
-function Zeitleiste(props: { eintraege: Row[] }) {
+// Own fields (Settings → Zusatzfelder) of a record on its page.
+function ZusatzPanel(props: { tabelle: ZusatzTabelle; row: Row | null | undefined }) {
+  const werte = useZusatzAnzeige(props.tabelle, props.row);
+  if (!werte.length) return null;
+  return <Panel titel="Weitere Angaben"><dl className="kv">{werte.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Panel>;
+}
+
+// History of a person, unit or contract: events, notes (with @mentions of users) and changes from the change log.
+const VERLAUF_FILTER: [string, string][] = [['alle', 'Alle'], ['notiz', 'Notizen'], ['aenderung', 'Änderungen'], ['ereignis', 'Ereignisse']];
+function Zeitleiste(props: { eintraege: Row[]; ziel?: { typ: 'person' | 'einheit' | 'miete' | 'weg'; id: number }; neu?: () => void }) {
+  const [filter, setFilter] = useState('alle');
+  const [text, setText] = useState('');
+  const [logins] = useLoad<Row[]>(() => call<Row[]>('benutzerLogins').catch(() => []), []);
+  const passt = (z: Row) => filter === 'alle' || (filter === 'ereignis' ? !['notiz', 'aenderung'].includes(z.art) : z.art === filter);
+  const zeit = (d: string) => (String(d).length > 10 ? ` ${String(d).slice(11, 16)}` : '');
+  const speichern = async () => {
+    try { await call('notizSpeichern', props.ziel!.typ, props.ziel!.id, text); setText(''); props.neu?.(); } catch (e) { fehler(e); }
+  };
   return (
-    <ul className="zeitleiste">
-      {props.eintraege.map((z, i) => <li key={i}><div className="datum">{datum(z.datum)}</div>{z.text}</li>)}
-      {!props.eintraege.length && <li className="hinweis">Noch keine Ereignisse.</li>}
-    </ul>
+    <>
+      {props.ziel && (
+        <div className="notiz-eingabe">
+          <textarea rows={2} value={text} placeholder={logins?.length ? 'Notiz … (@benutzername erwähnt jemanden)' : 'Notiz …'} aria-label="Neue Notiz" onChange={(e) => setText(e.target.value)} />
+          <div className="buttons">
+            {!!logins?.length && <span className="klein hinweis">Erwähnen: {logins.map((l) => <button key={l.login} type="button" className="link klein" onClick={() => setText(`${text}${text && !text.endsWith(' ') ? ' ' : ''}@${l.login} `)}>@{l.login}</button>)}</span>}
+            <span className="spacer" /><button className="primary" disabled={!text.trim()} onClick={speichern}>Notiz speichern</button>
+          </div>
+        </div>
+      )}
+      <div className="chips vorrat" role="group" aria-label="Verlauf filtern">
+        {VERLAUF_FILTER.map(([k, l]) => <button key={k} className={`chip ${filter === k ? 'akzent' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
+      </div>
+      <ul className="zeitleiste">
+        {props.eintraege.filter(passt).map((z, i) => (
+          <li key={i} className={z.art === 'notiz' ? 'notiz' : z.art === 'aenderung' ? 'aenderung' : ''}>
+            <div className="datum">{datum(String(z.datum).slice(0, 10))}{z.art === 'notiz' || z.art === 'aenderung' ? zeit(z.datum) : ''}</div>
+            <span className="zl-text">{z.text}</span>
+            {z.wer && <span className="klein hinweis"> · {z.wer}</span>}
+            {z.art === 'notiz' && <button className="link klein" aria-label="Notiz löschen" onClick={async () => { try { await call('notizLoeschen', z.id); props.neu?.(); } catch (e) { fehler(e); } }}>löschen</button>}
+          </li>
+        ))}
+        {!props.eintraege.filter(passt).length && <li className="hinweis">Noch keine Einträge.</li>}
+      </ul>
+    </>
   );
 }
 
@@ -124,6 +163,7 @@ export function PersonSeite(props: { id: number }) {
             {kzListe.length > 1 && <div className="tabs">{kzListe.map((v: Row) => <button key={v.id} className={v.id === kzId ? 'active' : ''} onClick={() => setKzVertrag(v.id)}>{v.einheit}</button>)}</div>}
           </div>) : undefined} />
       )}
+      {tab === 'uebersicht' && <ZusatzPanel tabelle="personen" row={a.person} />}
       {tab === 'uebersicht' && (
         <div className="raster2">
           <div className="spalte">
@@ -209,7 +249,7 @@ export function PersonSeite(props: { id: number }) {
           </Panel>
         </div>
       )}
-      {tab === 'verlauf' && <Panel titel="Verlauf"><Zeitleiste eintraege={a.zeitleiste} /></Panel>}
+      {tab === 'verlauf' && <Panel titel="Verlauf"><Zeitleiste eintraege={a.zeitleiste} ziel={{ typ: 'person', id: p.id }} neu={reload} /></Panel>}
 
       {edit && <FormDialog title="Person bearbeiten" row={p} fields={PERSON_FELDER}
         onSave={(r) => call('save', 'personen', r)} onClose={() => { setEdit(false); reload(); }} />}
@@ -266,6 +306,7 @@ export function EinheitSeite(props: { id: number }) {
       />
       <Reiter value={tab} onChange={setTab} tabs={[['uebersicht', 'Übersicht'], ['dokumente', 'Fotos & Dokumente', a.dokumente.length], ['inventar', 'Inventar'], ['verlauf', 'Verlauf']]} />
 
+      {tab === 'uebersicht' && <ZusatzPanel tabelle="einheiten" row={a.einheit} />}
       {tab === 'uebersicht' && zeigeMiete && <EinheitKennzahlen key={e.id} einheit={e} selbstnutzung={a.selbstnutzung} reload={reload} />}
       {tab === 'uebersicht' && (
         <div className="raster2">
@@ -378,7 +419,7 @@ export function EinheitSeite(props: { id: number }) {
       )}
       {tab === 'dokumente' && <Galerie filter={{ objekt_id: e.objekt_id, einheit_id: e.id }} hinweis={`${e.objekt}, ${e.bezeichnung}`} />}
       {tab === 'inventar' && <Inventar objekt={{ id: e.objekt_id }} einheit={e} ohneKopf />}
-      {tab === 'verlauf' && <Panel titel="Verlauf"><Zeitleiste eintraege={a.zeitleiste} /></Panel>}
+      {tab === 'verlauf' && <Panel titel="Verlauf"><Zeitleiste eintraege={a.zeitleiste} ziel={{ typ: 'einheit', id: e.id }} neu={reload} /></Panel>}
 
       {edit && <FormDialog title="Einheit bearbeiten" row={e} fields={EINHEIT_FELDER}
         onSave={(r) => call('save', 'einheiten', { ...r, objekt_id: e.objekt_id })} onClose={() => { setEdit(false); reload(); }} />}
@@ -396,7 +437,7 @@ export function VertragSeite(props: { typ: 'miete' | 'weg'; id: number }) {
   const [zv] = useLoad<Row | null>(() => call('zahlungsverhalten', props.typ, props.id), [props.typ, props.id, a]);
   const [einheiten] = useLoad<Row[]>(() => (a ? call('einheiten', a.einheit.objekt_id) : Promise.resolve([])), [a?.einheit?.objekt_id]);
   const [personen] = useLoad<Row[]>(() => call('personen'), []);
-  const [tab, setTab] = useState<'uebersicht' | 'konto' | 'dokumente'>('uebersicht');
+  const [tab, setTab] = useState<'uebersicht' | 'konto' | 'dokumente' | 'verlauf'>('uebersicht');
   const [edit, setEdit] = useState(false);
   const [kuendigung, setKuendigung] = useState(false);
   const [raten, setRaten] = useState(false);
@@ -451,8 +492,9 @@ export function VertragSeite(props: { typ: 'miete' | 'weg'; id: number }) {
           <button className="icon" onClick={() => setEdit(true)}><I.Pencil size={15} />Bearbeiten</button>
         </>}
       />
-      <Reiter value={tab} onChange={setTab} tabs={[['uebersicht', 'Übersicht'], ['konto', 'Kontoauszug', a.kontoauszug?.zeilen.length], ['dokumente', 'Dokumente', a.dokumente.length]]} />
+      <Reiter value={tab} onChange={setTab} tabs={[['uebersicht', 'Übersicht'], ['konto', 'Kontoauszug', a.kontoauszug?.zeilen.length], ['dokumente', 'Dokumente', a.dokumente.length], ['verlauf', 'Verlauf']]} />
 
+      {tab === 'uebersicht' && <ZusatzPanel tabelle={props.typ === 'weg' ? 'eigentum' : 'mietverhaeltnisse'} row={a.vertrag} />}
       {tab === 'uebersicht' && zv && zv.faellig > 0 && (
         <div className="kz-raster"><Zahlungsverhalten z={zv} breite={4} /><Kalender z={zv} breite={8} /></div>
       )}
@@ -554,6 +596,7 @@ export function VertragSeite(props: { typ: 'miete' | 'weg'; id: number }) {
           </div>
         </div>
       )}
+      {tab === 'verlauf' && <Panel titel="Verlauf"><Zeitleiste eintraege={a.zeitleiste ?? []} ziel={{ typ: props.typ, id: props.id }} neu={reload} /></Panel>}
       {tab === 'konto' && (v.konto_id ? <KontoauszugTabelle kontoId={v.konto_id} /> : <Leer text="Zu diesem Vertrag gibt es noch kein Konto." />)}
       {tab === 'dokumente' && <Panel titel="Dokumente"><DokListe doks={a.dokumente} />
         <div className="buttons"><button className="icon" onClick={() => ablegen({ person_id: v.person_id, objekt_id: e.objekt_id, einheit_id: e.id })}><I.FilePlus2 size={15} />Dokument ablegen</button></div></Panel>}
@@ -678,28 +721,34 @@ export function KontoSeite(props: { id: number }) {
 export function KontoauszugTabelle(props: { kontoId: number; von?: string; bis?: string }) {
   const von = props.von ?? `${diesesJahr() - 1}-01-01`;
   const bis = props.bis ?? '9999-12-31';
-  const [a] = useLoad<Row>(() => call('kontoauszug', props.kontoId, von, bis), [props.kontoId, von, bis]);
+  const [a, neu] = useLoad<Row>(() => call('kontoauszug', props.kontoId, von, bis), [props.kontoId, von, bis]);
+  const [zweck, setZweck] = useState<number | null>(null);
   if (!a) return null;
+  const person = a.konto?.klasse === 'person';
   return (
+    <>
     <table>
-      <thead><tr><th>Datum</th><th>Beleg</th><th>Text</th><th>Gegenkonto</th><th className="num">Soll</th><th className="num">Haben</th><th className="num">Saldo</th></tr></thead>
+      <thead><tr><th>Datum</th><th>Beleg</th><th>Text</th><th>Gegenkonto</th><th className="num">Soll</th><th className="num">Haben</th><th className="num">Saldo</th>{person && <th />}</tr></thead>
       <tbody>
-        <tr className="zwischen"><td colSpan={6}>Anfangssaldo {datum(von)}</td><td className="num"><Saldo ct={a.anfang_ct} /></td></tr>
+        <tr className="zwischen"><td colSpan={6}>Anfangssaldo {datum(von)}</td><td className="num"><Saldo ct={a.anfang_ct} /></td>{person && <td />}</tr>
         {a.zeilen.map((r: Row) => (
           <tr key={r.id}>
             <td>{datum(r.datum)}</td>
-            <td>{r.dok_id ? <L zu={{ dokument: r.dok_id, datei: r.dok_datei }}>{r.beleg || 'Beleg'}</L> : r.beleg}</td>
-            <td>{r.text}</td>
+            <td className="klein">{r.journal_nr}{r.dok_id ? <div><L zu={{ dokument: r.dok_id, datei: r.dok_datei }}>{r.beleg || 'Beleg'}</L></div> : r.beleg ? <div>{r.beleg}</div> : null}</td>
+            <td>{r.text}{r.zugeordnet ? <span className="tag" title="Zahlung mit bestimmtem Zweck (§ 366 Abs. 1 BGB)">Zweck bestimmt</span> : null}</td>
             <td className="klein"><L zu={{ konto: r.gegen_id }}>{r.gegen}</L></td>
             <td className="num">{r.soll_ct ? betrag(r.soll_ct) : ''}</td>
             <td className="num">{r.haben_ct ? betrag(r.haben_ct) : ''}</td>
             <td className="num"><Saldo ct={r.saldo_ct} /></td>
+            {person && <td className="aktionen">{r.haben_ct > 0 && <button className="klein" title="Wofür hat die Person gezahlt? (§ 366 BGB)" onClick={() => setZweck(r.id)}>Zweck…</button>}</td>}
           </tr>
         ))}
-        {!a.zeilen.length && <tr><td colSpan={7} className="hinweis">Keine Buchungen im Zeitraum.</td></tr>}
+        {!a.zeilen.length && <tr><td colSpan={person ? 8 : 7} className="hinweis">Keine Buchungen im Zeitraum.</td></tr>}
       </tbody>
-      <tfoot><tr><td colSpan={6}>Endsaldo</td><td className="num"><Saldo ct={a.ende_ct} fett /></td></tr></tfoot>
+      <tfoot><tr><td colSpan={6}>Endsaldo</td><td className="num"><Saldo ct={a.ende_ct} fett /></td>{person && <td />}</tr></tfoot>
     </table>
+    {zweck && <Zahlungszweck zahlungId={zweck} onClose={(ok) => { setZweck(null); if (ok) neu(); }} />}
+    </>
   );
 }
 

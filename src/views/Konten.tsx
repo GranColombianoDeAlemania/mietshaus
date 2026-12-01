@@ -5,6 +5,7 @@ import { useLoad } from '../useLoad';
 import { Dialog, Saldo, Tabs, Zeitraum } from '../ui';
 import { alsPdf, bericht, esc, tabelle } from '../dokument';
 import { L, useNavi } from '../navi';
+import { Zahlungszweck } from './Zahlungszweck';
 
 const shText = (ct: number) => (ct === 0 ? '0,00' : `${betrag(Math.abs(ct))} ${ct > 0 ? 'S' : 'H'}`);
 
@@ -172,7 +173,9 @@ export async function kontoauszugPdf(konto: Row, objektName: string, von: string
 export function Kontoauszug(props: { konto: Row; objekt: Row; onClose: () => void }) {
   const [von, setVon] = useState(`${diesesJahr()}-01-01`);
   const [bis, setBis] = useState(`${diesesJahr()}-12-31`);
-  const [a] = useLoad<Row>(() => call('kontoauszug', props.konto.id, von, bis), [props.konto.id, von, bis]);
+  const [a, neu] = useLoad<Row>(() => call('kontoauszug', props.konto.id, von, bis), [props.konto.id, von, bis]);
+  const [zweck, setZweck] = useState<number | null>(null);
+  const person = props.konto.klasse === 'person';
   const drucken = () => kontoauszugPdf(props.konto, props.objekt.bezeichnung, von, bis);
 
   return (
@@ -180,21 +183,23 @@ export function Kontoauszug(props: { konto: Row; objekt: Row; onClose: () => voi
       <div className="toolbar"><Zeitraum von={von} bis={bis} onChange={(x, y) => { setVon(x); setBis(y); }} /></div>
       {a && (
         <table>
-          <thead><tr><th>Datum</th><th>Beleg</th><th>Text</th><th>Gegenkonto</th><th className="num">Soll</th><th className="num">Haben</th><th className="num">Saldo</th></tr></thead>
+          <thead><tr><th>Datum</th><th>Beleg-Nr.</th><th>Text</th><th>Gegenkonto</th><th className="num">Soll</th><th className="num">Haben</th><th className="num">Saldo</th>{person && <th />}</tr></thead>
           <tbody>
-            <tr className="zwischen"><td colSpan={6}>Anfangssaldo</td><td className="num"><Saldo ct={a.anfang_ct} /></td></tr>
+            <tr className="zwischen"><td colSpan={6}>Anfangssaldo</td><td className="num"><Saldo ct={a.anfang_ct} /></td>{person && <td />}</tr>
             {a.zeilen.map((r: Row) => (
               <tr key={r.id}>
-                <td>{datum(r.datum)}</td><td>{r.beleg}</td><td>{r.text}</td><td className="klein">{r.gegen}</td>
+                <td>{datum(r.datum)}</td><td className="klein">{r.journal_nr}{r.beleg ? <div>{r.beleg}</div> : null}</td><td>{r.text}{r.zugeordnet ? <span className="tag" title="Zahlung mit bestimmtem Zweck (§ 366 Abs. 1 BGB)">Zweck bestimmt</span> : null}</td><td className="klein">{r.gegen}</td>
                 <td className="num">{r.soll_ct ? betrag(r.soll_ct) : ''}</td>
                 <td className="num">{r.haben_ct ? betrag(r.haben_ct) : ''}</td>
                 <td className="num"><Saldo ct={r.saldo_ct} /></td>
+                {person && <td className="aktionen">{r.haben_ct > 0 && <button className="klein" title="Wofür hat die Person gezahlt? (§ 366 BGB)" onClick={() => setZweck(r.id)}>Zweck…</button>}</td>}
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><td colSpan={6}>Endsaldo</td><td className="num"><Saldo ct={a.ende_ct} fett /></td></tr></tfoot>
+          <tfoot><tr><td colSpan={6}>Endsaldo</td><td className="num"><Saldo ct={a.ende_ct} fett /></td>{person && <td />}</tr></tfoot>
         </table>
       )}
+      {zweck && <Zahlungszweck zahlungId={zweck} onClose={(ok) => { setZweck(null); if (ok) neu(); }} />}
     </Dialog>
   );
 }

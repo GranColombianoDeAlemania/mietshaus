@@ -4,6 +4,7 @@ import { abmelden, anfrage, dateienWaehlen, passkeyHinzufuegen, passkeyMoeglich 
 import { anleitungHtml, einladungsLink, verbindenLink, type Einladung } from '../einladung';
 import { ARTEN, homeBildschirmNoetig, pushAbo, pushAusschalten, pushEinschalten, pushMoeglich } from '../mitteilungen';
 import { useLoad } from '../useLoad';
+import { FormDialog } from '../Form';
 import { anzeige, SCHRIFTGROESSEN, type Glas, type SymbolStil, type Thema } from '../anzeige';
 import { strasseTeilen, strasseVerbinden } from '../adresse';
 import { orteZurPlz } from '../plz';
@@ -154,6 +155,8 @@ export function Einstellungen() {
       <Automatik />
       <Bildsuche />
       <Festschreibung />
+      <Basiszins />
+      <Zusatzfelder />
       {info?.modus === 'server' && <Benutzer />}
       {window.hvDesktop && <Verbindung />}
       {window.hvDesktop && <ClaudeVerbindung />}
@@ -410,6 +413,72 @@ function Festschreibung() {
           reload();
         }}>Festschreiben</button>
       </div>
+    </div>
+  );
+}
+
+// Own fields for houses, units, people and contracts: shown in their forms under „Weitere Angaben“ and on their pages.
+const ZF_TABELLEN: [string, string][] = [['objekte', 'Häuser'], ['einheiten', 'Einheiten'], ['personen', 'Personen'], ['mietverhaeltnisse', 'Mietverträge'], ['eigentum', 'Eigentümer']];
+const ZF_TYPEN: [string, string][] = [['text', 'Text'], ['zahl', 'Zahl'], ['datum', 'Datum'], ['ja_nein', 'Ja/Nein'], ['auswahl', 'Auswahl']];
+function Zusatzfelder() {
+  const [rows, reload] = useLoad<Row[]>(() => call('liste', 'zusatzfelder', {}, 'reihenfolge'), []);
+  const [edit, setEdit] = useState<Row | null>(null);
+  if (!rows) return null;
+  const schluessel = (t: string) => t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || 'feld';
+  return (
+    <div className="block">
+      <h3>Zusatzfelder</h3>
+      <p className="hinweis">Eigene Angaben, die das Programm nicht kennt – z. B. Stellplatznummer, Schlüsselnummer, Kellerabteil oder Ansprechpartner beim Mieter.
+        Sie erscheinen in den Formularen unter „Weitere Angaben“ und auf der Seite des Datensatzes.</p>
+      {rows.length > 0 && (
+        <table className="klein">
+          <thead><tr><th>Für</th><th>Bezeichnung</th><th>Art</th><th /></tr></thead>
+          <tbody>{rows.map((r) => (
+            <tr key={r.id}><td>{ZF_TABELLEN.find(([k]) => k === r.tabelle)?.[1]}</td><td>{r.bezeichnung}</td><td>{ZF_TYPEN.find(([k]) => k === r.typ)?.[1]}{r.typ === 'auswahl' && r.optionen ? `: ${String(r.optionen).split(/[\n,;]/).map((x: string) => x.trim()).filter(Boolean).join(', ')}` : ''}</td>
+              <td className="aktionen"><button onClick={() => setEdit(r)}>Bearbeiten</button></td></tr>
+          ))}</tbody>
+        </table>
+      )}
+      <div className="toolbar"><button onClick={() => setEdit({ tabelle: 'einheiten', typ: 'text', reihenfolge: rows.length + 1 })}>Neues Zusatzfeld</button></div>
+      {edit && <FormDialog title={edit.id ? 'Zusatzfeld bearbeiten' : 'Neues Zusatzfeld'} row={edit}
+        fields={(f) => [{ key: 'tabelle', label: 'Für', type: 'select', options: ZF_TABELLEN, required: true }, { key: 'bezeichnung', label: 'Bezeichnung', required: true },
+          { key: 'typ', label: 'Art', type: 'select', options: ZF_TYPEN, required: true },
+          ...(f.typ === 'auswahl' ? [{ key: 'optionen', label: 'Auswahlwerte (je Zeile oder durch Komma getrennt)', type: 'textarea' as const, wide: true }] : []),
+          { key: 'reihenfolge', label: 'Reihenfolge', type: 'number' }]}
+        onSave={(r) => call('save', 'zusatzfelder', { ...r, ...(r.id ? {} : { schluessel: `${schluessel(r.bezeichnung)}_${Date.now().toString(36).slice(-4)}` }) })}
+        onDelete={edit.id ? async () => { if (await bestaetigen(`Zusatzfeld „${edit.bezeichnung}“ entfernen? Eingetragene Werte bleiben gespeichert, werden aber nicht mehr angezeigt.`)) await call('remove', 'zusatzfelder', edit.id); } : undefined}
+        onClose={() => { setEdit(null); reload(); }} />}
+    </div>
+  );
+}
+
+// Base rate of § 247 BGB for default interest: the known rates come with the program, new ones (1 January, 1 July)
+// are entered here until the next update.
+function Basiszins() {
+  const [b, reload] = useLoad<Row>(() => call('basiszinsen'), []);
+  const [ab, setAb] = useState('');
+  const [satz, setSatz] = useState('');
+  if (!b) return null;
+  return (
+    <div className="block">
+      <h3>Basiszinssatz (Verzugszinsen)</h3>
+      <p className="hinweis">Verzugszinsen in Mahnungen: 5 Prozentpunkte über dem Basiszinssatz, bei Gewerbe 9 (§ 288 BGB). Die Bundesbank ändert den Satz
+        zum 1. Januar und 1. Juli. Aktuell: <b>{String(b.tabelle.at(-1)?.satz ?? '–').replace('.', ',')} %</b> seit {b.tabelle.at(-1)?.ab.split('-').reverse().join('.')}.</p>
+      {b.fehlt && <p className="fehler">Für das laufende Halbjahr fehlt der Satz – bitte bei der Bundesbank nachsehen und eintragen.</p>}
+      <div className="toolbar">
+        <label>gültig ab <select value={ab} onChange={(e) => setAb(e.target.value)}>
+          <option value="">–</option>
+          {[0, 1, 2].flatMap((n) => { const j = new Date().getFullYear() + n - 1; return [`${j}-01-01`, `${j}-07-01`]; })
+            .filter((d) => !b.tabelle.some((t: Row) => t.ab === d) || b.eigene.some((x: Row) => x.ab === d)).map((d) => <option key={d} value={d}>{d.split('-').reverse().join('.')}</option>)}
+        </select></label>
+        <label>Satz (%)<input className="num kurz" inputMode="decimal" value={satz} placeholder="z. B. 1,52" onChange={(e) => setSatz(e.target.value)} /></label>
+        <button disabled={!ab || !satz.trim() || !Number.isFinite(Number(satz.replace(',', '.')))} onClick={async () => {
+          const eigene = [...b.eigene.filter((x: Row) => x.ab !== ab), { ab, satz: Number(satz.replace(',', '.')) }];
+          await call('setzeEinstellungen', { basiszins_eigene: JSON.stringify(eigene) });
+          setAb(''); setSatz(''); reload();
+        }}>Eintragen</button>
+      </div>
+      <p className="klein hinweis">Bisher: {b.tabelle.slice(-6).map((t: Row) => `${t.ab.split('-').reverse().join('.')}: ${String(t.satz).replace('.', ',')} %`).join(' · ')}</p>
     </div>
   );
 }

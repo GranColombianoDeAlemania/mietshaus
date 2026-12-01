@@ -130,6 +130,7 @@ export function VertragDialog(props: { modus: Modus; objekt: Row; objekte?: Row[
         fields={(f) => vertragFelder(props.modus, einheiten?.[objektVon(f)] ?? [], personen ?? [], f,
           { objekte, neuePerson: (key, text) => setPersonNeu({ key, text }) })}
         row={{ objekt_id: props.objekt.id, ...props.edit }}
+        zusatz={typ === 'weg' ? 'eigentum' : 'mietverhaeltnisse'}
         extra={(f, setze) => { setzeRef.current = setze; return <MietbeginnHinweis f={f} modus={typ} setze={setze} />; }}
         onSave={async (r) => {
           if (r.ende && r.ende < r.beginn) throw new Error('Das Ende liegt vor dem Beginn.');

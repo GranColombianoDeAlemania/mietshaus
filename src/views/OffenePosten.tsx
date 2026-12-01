@@ -130,6 +130,8 @@ function Mahnlauf(props: { objekt: Row; faelle: Row[]; stichtag: string; onClose
     Object.fromEntries(props.faelle.map((f) => [f.konto.id, { an: true, stufe: Math.min((f.konto.mahnstufe ?? -1) + 1, 3) }])));
   const [gebuehr, setGebuehr] = useState(['0,00', '5,00', '5,00', '10,00']);
   const [fristTage, setFristTage] = useState(10);
+  // Default interest (§ 288 BGB) shown in the letter; claimed, not booked – interest received is income from capital.
+  const [zinsenAn, setZinsenAn] = useState(true);
   const [laeuft, setLaeuft] = useState(false);
 
   async function erstellen() {
@@ -143,9 +145,16 @@ function Mahnlauf(props: { objekt: Row; faelle: Row[]; stichtag: string; onClose
       if (!a?.an) continue;
       const geb = parseCent(gebuehr[a.stufe]);
       const an = await empfaengerVon(f.person);
-      const posten = tabelle(['Fällig am', 'Forderung', '#rSoll', '#rgezahlt', '#roffen'],
-        f.offen.map((o: Row) => [datum(o.datum), esc(o.text), `#r${euro(o.soll_ct)}`, `#r${o.bezahlt_ct ? euro(o.bezahlt_ct) : '–'}`, `#r${euro(o.offen_ct)}`]),
-        { summe: ['', f.guthaben_ct > 0 ? `Summe abzüglich Guthaben ${euro(f.guthaben_ct)}` : 'Summe offener Forderungen', '', '', `#r${euro(f.summe_ct)}`] });
+      const zins = zinsenAn && a.stufe >= 1 ? f.zinsen : null;
+      const zinsVon = (id: number) => zins?.posten.find((p: Row) => p.id === id);
+      const zinsen = zins?.summe_ct ?? 0;
+      const posten = zins && zinsen > 0
+        ? tabelle(['Fällig am', 'Forderung', '#roffen', 'Zinsen ab', '#rZinsen'],
+          f.offen.map((o: Row) => [datum(o.datum), esc(o.text), `#r${euro(o.offen_ct)}`, zinsVon(o.id)?.ct ? datum(zinsVon(o.id).ab) : '–', `#r${zinsVon(o.id)?.ct ? euro(zinsVon(o.id).ct) : '–'}`]),
+          { summe: ['', f.guthaben_ct > 0 ? `Summe abzüglich Guthaben ${euro(f.guthaben_ct)}` : 'Summe', `#r${euro(f.summe_ct)}`, '', `#r${euro(zinsen)}`] })
+        : tabelle(['Fällig am', 'Forderung', '#rSoll', '#rgezahlt', '#roffen'],
+          f.offen.map((o: Row) => [datum(o.datum), esc(o.text), `#r${euro(o.soll_ct)}`, `#r${o.bezahlt_ct ? euro(o.bezahlt_ct) : '–'}`, `#r${euro(o.offen_ct)}`]),
+          { summe: ['', f.guthaben_ct > 0 ? `Summe abzüglich Guthaben ${euro(f.guthaben_ct)}` : 'Summe offener Forderungen', '', '', `#r${euro(f.summe_ct)}`] });
       const text = [
         a.stufe === 0
           ? 'sicher ist es Ihrer Aufmerksamkeit entgangen: Auf Ihrem Konto sind folgende Beträge noch offen.'
@@ -153,14 +162,15 @@ function Mahnlauf(props: { objekt: Row; faelle: Row[]; stichtag: string; onClose
       ];
       const nach = [
         geb ? `Für diese Mahnung berechnen wir eine Gebühr von ${euro(geb)}.` : '',
-        `Bitte überweisen Sie den Gesamtbetrag von ${euro(f.summe_ct + geb)} bis spätestens ${datum(frist)} auf das unten genannte Konto` +
+        zinsen > 0 ? `Für die Zeit des Verzugs berechnen wir Verzugszinsen in Höhe von ${zins.aufschlag} Prozentpunkten über dem jeweiligen Basiszinssatz (§ 288 Abs. ${zins.gewerbe ? 2 : 1} BGB), bis heute ${euro(zinsen)}.${zins.gewerbe ? ' Daneben steht uns je Forderung eine Pauschale von 40 € zu (§ 288 Abs. 5 BGB).' : ''}` : '',
+        `Bitte überweisen Sie den Gesamtbetrag von ${euro(f.summe_ct + geb + zinsen)} bis spätestens ${datum(frist)} auf das unten genannte Konto` +
           (props.objekt.iban ? ` (IBAN ${props.objekt.iban})` : '') + '.',
         a.stufe >= 3 ? 'Sollte der Betrag bis dahin nicht eingehen, werden wir ohne weitere Ankündigung rechtliche Schritte einleiten.' : '',
         'Sollten Sie die Zahlung inzwischen geleistet haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.',
       ].filter(Boolean).join('\n\n');
       const zahlAn = { ...absender, iban: props.objekt.iban || absender.iban, bank: props.objekt.bank || absender.bank, bic: props.objekt.bic || absender.bic,
         kontoinhaber: props.objekt.zahlung_empfaenger || absender.kontoinhaber };
-      const qr = girocode(zahlAn, f.summe_ct + geb, `Konto ${f.konto.nr} ${STUFEN[a.stufe]} ${props.objekt.bezeichnung}`);
+      const qr = girocode(zahlAn, f.summe_ct + geb + zinsen, `Konto ${f.konto.nr} ${STUFEN[a.stufe]} ${props.objekt.bezeichnung}`);
       seiten.push(brief({
         absender: zahlAn,
         empfaenger: an,
@@ -184,9 +194,11 @@ function Mahnlauf(props: { objekt: Row; faelle: Row[]; stichtag: string; onClose
           <label key={s}>Gebühr {s} (€)<input className="num" value={gebuehr[i]} onChange={(e) => setGebuehr(gebuehr.map((g, j) => (j === i ? e.target.value : g)))} /></label>
         ))}
         <label>Zahlungsfrist (Tage)<input className="num" type="number" value={fristTage} onChange={(e) => setFristTage(Number(e.target.value))} /></label>
+        <label className="check breit"><input type="checkbox" checked={zinsenAn} onChange={(e) => setZinsenAn(e.target.checked)} /> Verzugszinsen ausweisen (ab der 1. Mahnung; 5 Prozentpunkte über dem Basiszinssatz, bei Gewerbe 9)</label>
       </div>
+      {props.faelle.some((f) => f.zinsen?.fehlt_basiszins) && <p className="fehler">Für das laufende Halbjahr ist noch kein Basiszinssatz hinterlegt – bitte unter Einstellungen → Buchhaltung eintragen (Bundesbank).</p>}
       <table>
-        <thead><tr><th /><th>Name</th><th className="num">Rückstand</th><th>Stufe</th></tr></thead>
+        <thead><tr><th /><th>Name</th><th className="num">Rückstand</th><th className="num">Zinsen bis heute</th><th>Stufe</th></tr></thead>
         <tbody>
           {props.faelle.map((f) => {
             const a = auswahl[f.konto.id];
@@ -195,6 +207,7 @@ function Mahnlauf(props: { objekt: Row; faelle: Row[]; stichtag: string; onClose
                 <td><input type="checkbox" checked={a.an} onChange={(e) => setAuswahl({ ...auswahl, [f.konto.id]: { ...a, an: e.target.checked } })} /></td>
                 <td>{f.person ? personName(f.person) : f.konto.bezeichnung}</td>
                 <td className="num">{euro(f.summe_ct)}</td>
+                <td className="num">{f.zinsen?.summe_ct ? euro(f.zinsen.summe_ct) : '–'}</td>
                 <td>
                   <select value={a.stufe} onChange={(e) => setAuswahl({ ...auswahl, [f.konto.id]: { ...a, stufe: Number(e.target.value) } })}>
                     {STUFEN.map((s, i) => <option key={s} value={i}>{s}</option>)}

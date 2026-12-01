@@ -42,8 +42,11 @@ async function datenauskunft(id: number) {
     const bu = d.buchungen.length ? tabelle(['Datum', 'Text', '#rBetrag'], d.buchungen.map((b: Row) => [datum(b.datum), esc(b.text ?? ''), `#r${euro(b.betrag_ct)}`])) : '<p>keine</p>';
     const dok = d.dokumente.length ? tabelle(['Datum', 'Art', 'Titel'], d.dokumente.map((x: Row) => [datum(x.datum), esc(x.typ ?? ''), esc(x.titel ?? '')])) : '<p>keine</p>';
     const it = d.interessent.length ? tabelle(['Einheit', 'Status', 'Personen', 'Einkommen', 'Beruf'], d.interessent.map((x: Row) => [esc(x.einheit), esc(x.status), x.personen ?? '', x.einkommen_ct ? euro(x.einkommen_ct) : '', esc(x.beruf ?? '')])) : '<p>keine</p>';
+    const zusatz = (() => { try { return Object.entries(JSON.parse(p.zusatz ?? '{}')).filter(([, v]) => v !== '' && v != null); } catch { return []; } })();
+    const no = d.notizen?.length ? tabelle(['Datum', 'Notiz'], d.notizen.map((n: Row) => [datum(String(n.erstellt).slice(0, 10)), esc(n.text)])) : '<p>keine</p>';
+    const zf = zusatz.length ? tabelle(['Feld', 'Wert'], zusatz.map(([k, v]) => [esc(k), esc(String(v))])) : '';
     await alsPdf([bericht('Auskunft über gespeicherte Daten (Art. 15 DSGVO)', `${personName(p)} · Stand ${datum(d.erstellt)}`,
-      `<h2>Stammdaten</h2>${stamm}<h2>Verträge</h2>${vt}<h2>Buchungen auf Ihren Konten</h2>${bu}<h2>Dokumente</h2>${dok}<h2>Bewerbungen</h2>${it}
+      `<h2>Stammdaten</h2>${stamm}${zf ? `<h2>Weitere Angaben</h2>${zf}` : ''}<h2>Verträge</h2>${vt}<h2>Buchungen auf Ihren Konten</h2>${bu}<h2>Dokumente</h2>${dok}<h2>Bewerbungen</h2>${it}<h2>Notizen</h2>${no}
       <p class="klein">Zweck: Verwaltung der Miet- bzw. Eigentumsverhältnisse (Art. 6 Abs. 1 lit. b und c DSGVO). Empfänger: keine, außer Behörden oder Dienstleistern, soweit das Gesetz es verlangt. Speicherdauer: für die Dauer des Vertrags, danach bis zum Ende der gesetzlichen Aufbewahrungsfristen (bis zu zehn Jahre). Sie haben das Recht auf Berichtigung, Löschung, Einschränkung und Beschwerde bei einer Aufsichtsbehörde.</p>`)],
       `Datenauskunft ${personName(p)}`);
   } catch (e) { fehler(e); }
@@ -105,6 +108,7 @@ export function Personen() {
         <FormDialog
           title={edit.id ? 'Person bearbeiten' : 'Neue Person'}
           fields={PERSON_FELDER}
+          zusatz="personen"
           row={edit}
           onSave={async (r) => {
             if (!r.nachname && !r.firma) throw new Error('Bitte Nachname oder Firma angeben.');

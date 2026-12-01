@@ -1,6 +1,8 @@
 // Bookkeeping: chart of accounts, postings, charges (Sollstellung), open items, dunning, meters and bank import.
 const kalender = require('./kalender.cjs');
 const ortszeit = require('./zeit.cjs');
+const bz = require('./basiszins.cjs');
+const { weiter: dauerWeiter } = require('./dauerausgaben.cjs');
 // Double entry: every posting moves betrag_ct from the credit account (haben) to the debit account (soll).
 // Balance of an account = sum of debits − sum of credits.
 
@@ -297,6 +299,45 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     return { gruppe: 'mahnen', text: k.mahn_status ? 'wieder mahnen – Zurückstellung abgelaufen' : 'mahnen' };
   }
 
+  // Default interest on the open items of an account (§ 288 BGB): from the day after the due date for rent and house
+  // money (a date by the calendar, § 286 Abs. 2 Nr. 1), for other charges (back payment of a statement, damages) from
+  // the 31st day after the posting – the payment period the letters give. On the amount open today (later partial
+  // payments are not split back, so the interest is never too high); dunning fees bear none. 9 points above the base
+  // rate for commercial tenancies (unit „Gewerbe“ or VAT on the rent), 5 otherwise.
+  const eigeneBasiszinsen = () => { try { return JSON.parse(get(`SELECT wert FROM einstellungen WHERE schluessel = 'basiszins_eigene'`)?.wert ?? '[]'); } catch { return []; } };
+  function verzugszinsen(kontoId, stichtag = ortszeit.heute()) {
+    const k = get('SELECT * FROM konten WHERE id = ?', kontoId);
+    const v = k?.vertrag_typ === 'miete' ? get('SELECT m.ust_satz, e.art FROM mietverhaeltnisse m JOIN einheiten e ON e.id = m.einheit_id WHERE m.id = ?', k.vertrag_id) : null;
+    const gewerbe = !!v && (v.art === 'Gewerbe' || Number(v.ust_satz) > 0);
+    const aufschlag = gewerbe ? 9 : 5;
+    const eigene = eigeneBasiszinsen();
+    const plus = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
+    const posten = offenePostenKonto(kontoId, stichtag).offen.map((o) => {
+      const gebuehr = o.teile.filter((t) => t.kategorie === 'mahngebuehr').reduce((s, t) => s + t.betrag_ct, 0);
+      const basis = Math.max(0, o.offen_ct - gebuehr);
+      const ab = o.monat ? plus(o.datum, 1) : plus(o.datum, 31);
+      const z = bz.verzugszins(basis, ab, stichtag, aufschlag, eigene);
+      return { id: o.id, text: o.text, basis_ct: basis, ab, tage: z.tage, ct: z.ct };
+    });
+    return { aufschlag, gewerbe, basiszins: bz.basiszinsAm(stichtag, eigene), satz: (bz.basiszinsAm(stichtag, eigene) ?? 0) + aufschlag,
+      posten, summe_ct: posten.reduce((s, p) => s + p.ct, 0), fehlt_basiszins: bz.fehltAktuell(stichtag, eigene) };
+  }
+
+  function zahlungZuordnen(zahlungId, liste) {
+    const z = get(`SELECT b.* FROM buchungen b JOIN konten k ON k.id = b.haben_id AND k.klasse = 'person' WHERE b.id = ?`, zahlungId);
+    if (!z) throw new Error('Nur eine Zahlung auf ein Mieter- oder Eigentümerkonto lässt sich zuordnen.');
+    const teile = (liste ?? []).map((x) => ({ posten_id: Number(x.posten_id), betrag_ct: Math.round(Number(x.betrag_ct)) })).filter((x) => x.posten_id && x.betrag_ct > 0);
+    if (teile.reduce((s, x) => s + x.betrag_ct, 0) > z.betrag_ct) throw new Error('Zugeordnet ist mehr, als gezahlt wurde.');
+    for (const t of teile) {
+      const p = get('SELECT id FROM buchungen WHERE id = ? AND soll_id = ?', t.posten_id, z.haben_id);
+      if (!p) throw new Error('Eine Forderung gehört nicht zu diesem Konto.');
+    }
+    db.prepare('DELETE FROM zahlung_zuordnung WHERE zahlung_id = ?').run(zahlungId);
+    const st = db.prepare('INSERT INTO zahlung_zuordnung (zahlung_id, posten_id, betrag_ct) VALUES (?, ?, ?)');
+    for (const t of teile) st.run(zahlungId, t.posten_id, t.betrag_ct);
+    return teile.length;
+  }
+
   function offenePostenKonto(kontoId, stichtag = ortszeit.heute()) {
     const lasten = all(`SELECT b.id, b.datum, b.monat, b.text, b.betrag_ct, g.kategorie FROM buchungen b JOIN konten g ON g.id = b.haben_id
       WHERE b.soll_id = ? AND g.klasse <> 'geld' AND b.datum <= ? ORDER BY b.datum, b.id`, kontoId, stichtag);
@@ -309,17 +350,29 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     for (const l of lasten) {
       const key = l.monat ? `${l.datum}|${l.monat}` : `${l.datum}|#${l.id}`;
       let p = posten.at(-1)?.key === key ? posten.at(-1) : null;
-      if (!p) posten.push((p = { key, id: l.id, datum: l.datum, monat: l.monat, teile: [], soll_ct: 0 }));
-      p.teile.push({ text: l.text, betrag_ct: l.betrag_ct, kategorie: l.kategorie });
+      if (!p) posten.push((p = { key, id: l.id, datum: l.datum, monat: l.monat, teile: [], soll_ct: 0, bezahlt_ct: 0 }));
+      p.teile.push({ id: l.id, text: l.text, betrag_ct: l.betrag_ct, kategorie: l.kategorie });
       p.soll_ct += l.betrag_ct;
+    }
+    // A payment with a stated purpose (§ 366 Abs. 1 BGB: the debtor decides which debt it pays) settles that charge
+    // first; only the rest of the payments follows the statutory order below (§ 366 Abs. 2 BGB).
+    const bestimmt = new Map(all(`SELECT z.posten_id, sum(z.betrag_ct) AS ct FROM zahlung_zuordnung z JOIN buchungen zb ON zb.id = z.zahlung_id
+      WHERE zb.haben_id = ? AND zb.datum <= ? GROUP BY z.posten_id`, kontoId, stichtag).map((x) => [x.posten_id, x.ct]));
+    if (bestimmt.size) for (const p of posten) {
+      const wunsch = p.teile.reduce((s, t) => s + (bestimmt.get(t.id) ?? 0), 0);
+      const ct = Math.max(0, Math.min(wunsch, p.soll_ct, zahlungen));
+      p.bezahlt_ct = ct;
+      p.bestimmt = ct > 0;
+      zahlungen -= ct;
     }
     const offen = [];
     // Payments settle the running rent and advance payments first (items with a month), then everything else – BK
     // additional payments, fees, damages –, each oldest first. So an unpaid additional payment never turns into "rent
     // arrears" (it does not count for § 543 Abs. 2 Nr. 3 BGB) while the monthly rent is paid.
     for (const p of [...posten.filter((p) => p.monat), ...posten.filter((p) => !p.monat)]) {
-      const bezahlt = Math.max(0, Math.min(zahlungen, p.soll_ct));
-      zahlungen -= bezahlt;
+      const dazu = Math.max(0, Math.min(zahlungen, p.soll_ct - p.bezahlt_ct));
+      zahlungen -= dazu;
+      const bezahlt = p.bezahlt_ct + dazu;
       if (p.soll_ct > bezahlt) {
         const [y, m] = (p.monat ?? '').split('-');
         // A rent month from another day than the 1st keeps its days: "Monatssoll 10/2026 (15.10.–14.11.)".
@@ -328,7 +381,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
           id: p.id, datum: p.datum, monat: p.monat,
           text: p.monat ? `${p.teile.length > 1 ? 'Monatssoll' : p.teile[0].text.replace(/\s\d{2}\/\d{4}.*$/, '')} ${m}/${y}${tage}` : p.teile[0].text,
           teile: p.teile, soll_ct: p.soll_ct, bezahlt_ct: bezahlt, offen_ct: p.soll_ct - bezahlt,
-          status: bezahlt > 0 ? 'teilweise bezahlt' : 'nicht bezahlt',
+          status: bezahlt > 0 ? 'teilweise bezahlt' : 'nicht bezahlt', bestimmt: !!p.bestimmt,
           verzug: Math.max(0, tageZwischen(p.datum, stichtag)),
         });
       }
@@ -718,9 +771,9 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
 
     buchungen: (objektId, { von = '0000-01-01', bis = '9999-12-31', konto_id = null, suche = '' } = {}) => all(`${BUCHUNG_SQL}
       WHERE b.objekt_id = ? AND b.datum BETWEEN ? AND ? ${konto_id ? 'AND (b.soll_id = ? OR b.haben_id = ?)' : ''}
-      ${suche ? "AND (b.text LIKE ? OR b.beleg LIKE ? OR s.bezeichnung LIKE ? OR h.bezeichnung LIKE ?)" : ''}
+      ${suche ? "AND (b.text LIKE ? OR b.beleg LIKE ? OR b.journal_nr LIKE ? OR s.bezeichnung LIKE ? OR h.bezeichnung LIKE ?)" : ''}
       ORDER BY b.datum DESC, b.id DESC LIMIT 2000`,
-    objektId, von, bis, ...(konto_id ? [konto_id, konto_id] : []), ...(suche ? Array(4).fill(`%${suche}%`) : [])),
+    objektId, von, bis, ...(konto_id ? [konto_id, konto_id] : []), ...(suche ? Array(5).fill(`%${suche}%`) : [])),
 
     // Reverses a posting (and its whole split group) with counter-postings dated today; the original stays.
     buchungStornieren: (id, datum = ortszeit.heute()) => tx(() => {
@@ -762,6 +815,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
         const haben = b.haben_id === kontoId ? b.betrag_ct : 0;
         lauf += soll - haben;
         return { ...b, soll_ct: soll, haben_ct: haben, saldo_ct: lauf, gegen_id: b.soll_id === kontoId ? b.haben_id : b.soll_id,
+          zugeordnet: haben ? get('SELECT count(*) AS n FROM zahlung_zuordnung WHERE zahlung_id = ?', b.id).n : 0,
           gegen: b.soll_id === kontoId ? `${b.haben_nr} ${b.haben_bez}` : `${b.soll_nr} ${b.soll_bez}` };
       });
       return { konto: get('SELECT * FROM konten WHERE id = ?', kontoId), anfang_ct: anfang, zeilen, ende_ct: lauf };
@@ -860,7 +914,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
       return konten.map((k) => {
         const op = offenePostenKonto(k.id, stichtag);
         const v = get(`SELECT v.*, p.* , v.id AS vertrag_id FROM ${vertragTabelle(k.vertrag_typ)} v JOIN personen p ON p.id = v.person_id WHERE v.id = ?`, k.vertrag_id);
-        return { konto: k, person: v, ...op, vorrat: mahnVorrat(k, stichtag) };
+        return { konto: k, person: v, ...op, vorrat: mahnVorrat(k, stichtag), zinsen: op.offen.length ? verzugszinsen(k.id, stichtag) : null };
       }).filter((x) => x.summe_ct !== 0 || x.offen.length);
     },
 
@@ -892,6 +946,19 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     }),
 
     mahnungen: (kontoId) => all('SELECT * FROM mahnungen WHERE konto_id = ? ORDER BY datum DESC', kontoId),
+
+    verzugszinsen: (kontoId, stichtag) => verzugszinsen(kontoId, stichtag),
+    basiszinsen: () => ({ tabelle: bz.tabelle(eigeneBasiszinsen()).map(([ab, satz]) => ({ ab, satz })), eigene: eigeneBasiszinsen(), fehlt: bz.fehltAktuell(ortszeit.heute(), eigeneBasiszinsen()) }),
+    // What a payment was meant for (§ 366 Abs. 1 BGB): [{ posten_id, betrag_ct }] replaces the earlier purpose; an
+    // empty list returns the payment to the statutory order.
+    zahlungZuordnen: (zahlungId, liste = []) => tx(() => zahlungZuordnen(zahlungId, liste)),
+    zahlungZuordnung: (zahlungId) => {
+      const z = get(`SELECT b.*, k.id AS konto_id FROM buchungen b JOIN konten k ON k.id = b.haben_id AND k.klasse = 'person' WHERE b.id = ?`, zahlungId);
+      if (!z) return null;
+      return { zahlung: z, posten: all(`SELECT b.id, b.datum, b.monat, b.text, b.betrag_ct, z.betrag_ct AS zugeordnet_ct FROM buchungen b
+          LEFT JOIN zahlung_zuordnung z ON z.posten_id = b.id AND z.zahlung_id = ?2 JOIN konten g ON g.id = b.haben_id
+        WHERE b.soll_id = ?1 AND g.klasse <> 'geld' ORDER BY b.datum DESC, b.id DESC LIMIT 60`, z.konto_id, zahlungId) };
+    },
 
     // Dunning work list: an account can be with the lawyer, set aside until a day, or get a later payment date. Such
     // accounts stay out of the dunning run and out of the cockpit's arrears hints until that day (the lawyer: until
@@ -925,7 +992,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
 
     bankVorschlaege: (objektId, umsaetze) => {
       const regeln = all('SELECT * FROM bankregeln WHERE objekt_id = ? ORDER BY length(muster) DESC', objektId);
-      const personKonten = all(`SELECT k.id, k.vertrag_typ, k.vertrag_id, k.bezeichnung, p.iban, p.nachname FROM konten k
+      const personKonten = all(`SELECT k.id, k.vertrag_typ, k.vertrag_id, k.bezeichnung, p.iban, p.nachname, v.ende FROM konten k
         JOIN (SELECT 'miete' AS t, id, person_id, ende FROM mietverhaeltnisse UNION ALL SELECT 'weg', id, person_id, ende FROM eigentum) v
           ON v.t = k.vertrag_typ AND v.id = k.vertrag_id
         JOIN personen p ON p.id = v.person_id WHERE k.objekt_id = ? ORDER BY (v.ende IS NULL OR v.ende = '') DESC`, objektId);
@@ -940,6 +1007,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
       // booking of another source with the same amount and direction within two days is probably it. Each booking
       // matches one line only, so two equal payments on one day still need two bookings.
       const vergeben = new Set();
+      const vergebenDauer = new Set();
       const quelle = (ref) => String(ref ?? '').split(':')[0];
       const QUELLEN = { camt: 'CAMT-Datei', mt940: 'MT940-Datei', csv: 'CSV-Datei', fints: 'Online-Abruf' };
       const aehnlich = (u) => all(`SELECT b.id, b.datum, b.import_ref FROM buchungen b JOIN konten g ON g.id = ${u.betrag_ct > 0 ? 'b.soll_id' : 'b.haben_id'}
@@ -988,6 +1056,20 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
           }
         }
         const regel = regeln.find((x) => text.includes(x.muster.toLowerCase()));
+        // An expected recurring expense: same amount within ten days of its day; sure when the payee fits too.
+        if (u.betrag_ct < 0 && !r.dokument_id && !r.projektposten_id) {
+          const d = all(`SELECT d.*, p.iban, p.nachname, p.firma FROM dauerausgaben d LEFT JOIN personen p ON p.id = d.person_id
+            WHERE d.objekt_id = ? AND d.aktiv = 1 AND d.buchen = 0 AND d.betrag_ct = ? AND abs(julianday(d.naechste) - julianday(?)) <= 10`, objektId, -u.betrag_ct, u.datum)
+            .find((x) => !vergebenDauer.has(x.id));
+          if (d) {
+            vergebenDauer.add(d.id);
+            r.konto_id = d.kosten_konto_id;
+            r.dauerausgabe_id = d.id;
+            r.hinweis = `Erwartete Ausgabe: ${d.bezeichnung} (fällig ${d.naechste.split('-').reverse().join('.')})`;
+            const empf = (d.iban && u.iban && norm(d.iban) === norm(u.iban)) || [d.firma, d.nachname, d.bezeichnung].some((n) => n && text.includes(String(n).toLowerCase().split(' ')[0]));
+            return ampel(r, empf ? 'gruen' : 'gelb', empf ? 'Wiederkehrende Ausgabe: Betrag, Tag und Empfänger passen' : 'Betrag und Tag passen zu einer wiederkehrenden Ausgabe – Empfänger prüfen');
+          }
+        }
         if (r.dokument_id || r.projektposten_id) {
           r.konto_id ??= regel?.konto_id ?? null;
           return ampel(r, r.konto_id ? 'gruen' : 'gelb', r.konto_id ? 'Rechnung mit Betrag erkannt' : 'Rechnung erkannt, Kostenart fehlt');
@@ -996,13 +1078,48 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
         const perName = u.name && u.betrag_ct > 0 ? personKonten.find((k) => k.nachname && text.includes(k.nachname.toLowerCase())) : null;
         r.konto_id = regel?.konto_id ?? perIban?.id ?? perName?.id ?? null;
         if (!r.konto_id) return ampel(r, 'rot', 'Kein Gegenkonto erkannt');
+        const monatVon = (x) => { const b = betraege(x.vertrag_typ, x.vertrag_id, u.datum);
+          return x.vertrag_typ === 'weg' ? (b.hausgeld_ct ?? 0) + (b.ruecklage_ct ?? 0) : (b.kaltmiete_ct ?? 0) + (b.bk_vz_ct ?? 0) + (b.hk_vz_ct ?? 0) + (b.sonstiges_ct ?? 0); };
+        // A learned split (bank rule): applied when the amount is the same as then.
+        if (regel?.aufteilung) {
+          let t = []; try { t = JSON.parse(regel.aufteilung); } catch { t = []; }
+          if (t.length > 1 && t.reduce((s, x) => s + x.betrag_ct, 0) === Math.abs(u.betrag_ct)) {
+            r.teile = t;
+            return ampel(r, 'gruen', `Gelernte Aufteilung „${regel.muster}“ auf ${t.length} Konten`);
+          }
+        }
+        // One transfer for several current contracts of the same payer (flat and garage, two flats): split when it is
+        // exactly their monthly amounts together.
+        if (u.betrag_ct > 0 && u.iban && !regel) {
+          const alle = personKonten.filter((x) => norm(x.iban) && norm(x.iban) === norm(u.iban) && (!x.ende || x.ende >= u.datum));
+          const teile = alle.map((x) => ({ konto_id: x.id, betrag_ct: monatVon(x) })).filter((x) => x.betrag_ct > 0);
+          if (teile.length > 1 && teile.reduce((s, x) => s + x.betrag_ct, 0) === u.betrag_ct) {
+            r.teile = teile;
+            r.konto_id = teile[0].konto_id;
+            r.hinweis = `Aufgeteilt: ${alle.filter((x) => teile.some((t) => t.konto_id === x.id)).map((x) => x.bezeichnung).join(' + ')}`;
+            return ampel(r, 'gruen', `IBAN passt, Betrag = Monatsbeträge von ${teile.length} Verträgen`);
+          }
+        }
         const k = personKonten.find((x) => x.id === r.konto_id);
         if (!k) return ampel(r, 'gruen', `Gelernte Zuordnung „${regel.muster}“`);
         // A tenant's or owner's payment is sure when it matches what they owe: the monthly amount or the open amount.
         const b = betraege(k.vertrag_typ, k.vertrag_id, u.datum);
         const monat = k.vertrag_typ === 'weg' ? (b.hausgeld_ct ?? 0) + (b.ruecklage_ct ?? 0) : (b.kaltmiete_ct ?? 0) + (b.bk_vz_ct ?? 0) + (b.hk_vz_ct ?? 0) + (b.sonstiges_ct ?? 0);
-        const offen = Math.max(0, offenePostenKonto(k.id, u.datum).summe_ct);
-        const passt = u.betrag_ct > 0 && (u.betrag_ct === monat || u.betrag_ct === offen);
+        const op = offenePostenKonto(k.id, u.datum);
+        const offen = Math.max(0, op.summe_ct);
+        // A stated purpose (§ 366 Abs. 1 BGB): the operating-cost back payment of a year, or a named month.
+        const zweckText = `${u.zweck ?? ''}`.toLowerCase();
+        const jahr = zweckText.match(/\b(20\d\d)\b/)?.[1];
+        const monatsAngabe = zweckText.match(/\b(0?[1-9]|1[0-2])[./](20\d\d)\b/);
+        let ziel = null;
+        if (jahr && /nachzahl|abrechnung|nebenkosten|betriebskosten|\bnk\b|\bbk\b|hausgeld.?abrechnung|abrechnungsspitze/.test(zweckText))
+          ziel = op.offen.find((o) => !o.monat && o.text.includes(jahr) && /Nachzahlung|Abrechnung/.test(o.text));
+        else if (monatsAngabe) ziel = op.offen.find((o) => o.monat === `${monatsAngabe[2]}-${monatsAngabe[1].padStart(2, '0')}`);
+        if (ziel && u.betrag_ct > 0) {
+          r.zuordnung = [{ posten_id: ziel.id, betrag_ct: Math.min(u.betrag_ct, ziel.offen_ct) }];
+          r.hinweis = `Zweck laut Überweisung: ${ziel.text} – wird zuerst damit verrechnet (§ 366 BGB)`;
+        }
+        const passt = u.betrag_ct > 0 && (u.betrag_ct === monat || u.betrag_ct === offen || (ziel && u.betrag_ct === ziel.offen_ct));
         const wer = perIban?.id === k.id ? 'IBAN' : regel?.konto_id === k.id ? 'gelernte Zuordnung' : 'Name';
         if (wer !== 'Name' && passt) return ampel(r, 'gruen', `${wer} und Betrag passen`);
         return ampel(r, 'gelb', wer === 'Name' ? 'Nur über den Namen erkannt – bitte prüfen' : `${wer} passt, Betrag weicht ab (fällig ${(monat / 100).toFixed(2).replace('.', ',')} €)`);
@@ -1015,10 +1132,25 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
         if (!z.konto_id || schonGebucht(z.ref)) continue;
         const ein = z.betrag_ct > 0;
         const text = `${z.ruecklast ? 'Rücklastschrift: ' : ''}${[z.name, z.zweck].filter(Boolean).join(' – ')}`.slice(0, 300);
-        const id = Number(db.prepare(`INSERT INTO buchungen (objekt_id, datum, text, betrag_ct, soll_id, haben_id, art, import_ref)
+        // Split over several accounts (contracts or cost types): one booking with a posting per part.
+        const teile = (z.teile ?? []).map((t) => ({ konto_id: Number(t.konto_id), betrag_ct: Math.round(Number(t.betrag_ct)) })).filter((t) => t.konto_id && t.betrag_ct > 0);
+        if (teile.length > 1 && teile.reduce((s, t) => s + t.betrag_ct, 0) !== Math.abs(z.betrag_ct)) throw new Error(`Die Aufteilung von „${text.slice(0, 40)}“ ergibt nicht den Betrag der Zahlung.`);
+        const id = teile.length > 1
+          ? buchen({ objekt_id: objektId, datum: z.datum, text, art: 'bank', import_ref: z.ref,
+            positionen: teile.map((t) => (ein ? { soll_id: geldKontoId, haben_id: t.konto_id, betrag_ct: t.betrag_ct } : { soll_id: t.konto_id, haben_id: geldKontoId, betrag_ct: t.betrag_ct })) }, true)
+          : Number(db.prepare(`INSERT INTO buchungen (objekt_id, datum, text, betrag_ct, soll_id, haben_id, art, import_ref)
           VALUES (?, ?, ?, ?, ?, ?, 'bank', ?)`).run(objektId, z.datum, text,
           Math.abs(z.betrag_ct), ein ? geldKontoId : z.konto_id, ein ? z.konto_id : geldKontoId, z.ref).lastInsertRowid);
         n++;
+        if (ein && z.zuordnung?.length && teile.length < 2) zahlungZuordnen(id, z.zuordnung);
+        // A recurring expense paid: linked, and its next day moves on.
+        if (z.dauerausgabe_id) {
+          const d = get('SELECT * FROM dauerausgaben WHERE id = ? AND objekt_id = ?', z.dauerausgabe_id, objektId);
+          if (d) {
+            db.prepare('UPDATE buchungen SET dauerausgabe_id = ? WHERE id = ?').run(d.id, id);
+            if (z.datum >= new Date(Date.parse(d.naechste) - 10 * 864e5).toISOString().slice(0, 10)) db.prepare('UPDATE dauerausgaben SET naechste = ? WHERE id = ?').run(dauerWeiter(d.naechste, d.intervall_monate, d.tag), d.id);
+          }
+        }
         if (z.dokument_id) db.prepare('UPDATE dokumente SET buchung_id = ? WHERE id = ? AND buchung_id IS NULL').run(id, z.dokument_id);
         if (z.projektposten_id) db.prepare(`UPDATE projektposten SET buchung_id = ?, status = 'bezahlt', bezahlt_am = ? WHERE id = ?`).run(id, z.datum, z.projektposten_id);
         // A returned debit gets a case so the follow-up (contact, fee, new debit) is not forgotten.
@@ -1026,8 +1158,8 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
           VALUES (?, ?, 'Mieteranfrage', 'offen', 1, date('now', 'localtime', '+3 days'), ?)`).run(objektId,
           `Rücklastschrift ${get('SELECT bezeichnung FROM konten WHERE id = ?', z.konto_id)?.bezeichnung ?? ''}`,
           `Rücklastschrift über ${(Math.abs(z.betrag_ct) / 100).toFixed(2).replace('.', ',')} € am ${z.datum}. ${z.zweck ?? ''}\nBitte Kontakt aufnehmen; Bankgebühren können weiterberechnet werden.`);
-        if (lernen && z.muster && !z.ruecklast && !z.dokument_id) db.prepare(`INSERT INTO bankregeln (objekt_id, muster, konto_id) VALUES (?, ?, ?)
-          ON CONFLICT (objekt_id, muster) DO UPDATE SET konto_id = excluded.konto_id`).run(objektId, z.muster, z.konto_id);
+        if (lernen && z.muster && !z.ruecklast && !z.dokument_id) db.prepare(`INSERT INTO bankregeln (objekt_id, muster, konto_id, aufteilung) VALUES (?, ?, ?, ?)
+          ON CONFLICT (objekt_id, muster) DO UPDATE SET konto_id = excluded.konto_id, aufteilung = excluded.aufteilung`).run(objektId, z.muster, teile[0]?.konto_id ?? z.konto_id, teile.length > 1 ? JSON.stringify(teile) : null);
       }
       return n;
     }),

@@ -17,6 +17,7 @@ const mieterwechsel = require('./mieterwechsel.cjs');
 const mitteilungenModul = require('./mitteilungen.cjs');
 const aufgabenModul = require('./aufgaben.cjs');
 const pflichtenModul = require('./pflichten.cjs');
+const dauerModul = require('./dauerausgaben.cjs');
 const inventarModul = require('./inventar.cjs');
 const finanzenModul = require('./finanzen.cjs');
 const ablaeufeModul = require('./ablaeufe.cjs');
@@ -1194,6 +1195,81 @@ const MIGRATIONS = [
   // 0.31: own e-mail address for password links, and when a user last asked for a new password.
   `ALTER TABLE benutzer ADD COLUMN email TEXT;
    ALTER TABLE benutzer ADD COLUMN passwort_anfrage TEXT;`,
+  // 0.32: what a payment was meant for (§ 366 Abs. 1 BGB) – an amount of a payment posting for one charge posting.
+  `CREATE TABLE zahlung_zuordnung (
+     id INTEGER PRIMARY KEY,
+     zahlung_id INTEGER NOT NULL REFERENCES buchungen(id) ON DELETE CASCADE,
+     posten_id INTEGER NOT NULL REFERENCES buchungen(id) ON DELETE CASCADE,
+     betrag_ct INTEGER NOT NULL CHECK (betrag_ct > 0),
+     UNIQUE (zahlung_id, posten_id)
+   );
+   CREATE INDEX zahlung_zuordnung_posten ON zahlung_zuordnung (posten_id);
+   -- A journal number for every posting (receipt principle): year of the posting date and a running number per house;
+   -- the postings of one booking (gruppe) share it. Existing postings get theirs in the order they were entered.
+   ALTER TABLE buchungen ADD COLUMN journal_nr TEXT;
+   DROP TRIGGER IF EXISTS buchungen_festschreibung_update;
+   UPDATE buchungen SET journal_nr = (SELECT substr(b.datum, 1, 4) || '-' || printf('%05d', (SELECT count(*) FROM buchungen x
+       WHERE x.objekt_id = b.objekt_id AND substr(x.datum, 1, 4) = substr(b.datum, 1, 4) AND (x.gruppe IS NULL OR x.gruppe = x.id) AND x.id <= b.id))
+     FROM buchungen b WHERE b.id = coalesce(buchungen.gruppe, buchungen.id));
+   CREATE TRIGGER buchungen_festschreibung_update BEFORE UPDATE ON buchungen
+     WHEN OLD.datum <= coalesce((SELECT wert FROM einstellungen WHERE schluessel = 'festgeschrieben_bis'), '0000-00-00')
+   BEGIN SELECT RAISE(ABORT, 'Diese Buchung liegt in einem festgeschriebenen Zeitraum und kann nur storniert werden.'); END;
+   CREATE INDEX buchungen_journal ON buchungen (objekt_id, journal_nr);
+   CREATE TRIGGER buchungen_journal AFTER INSERT ON buchungen WHEN NEW.journal_nr IS NULL BEGIN
+     UPDATE buchungen SET journal_nr = coalesce((SELECT g.journal_nr FROM buchungen g WHERE g.id = NEW.gruppe AND g.id <> NEW.id),
+       substr(NEW.datum, 1, 4) || '-' || printf('%05d', coalesce((SELECT max(CAST(substr(x.journal_nr, 6) AS INTEGER)) FROM buchungen x
+         WHERE x.objekt_id = NEW.objekt_id AND x.journal_nr LIKE substr(NEW.datum, 1, 4) || '-%'), 0) + 1))
+     WHERE id = NEW.id;
+   END;
+   -- Recurring expenses (caretaker, maintenance contracts, property tax): expected on their day and matched in the bank
+   -- import, or booked by themselves (direct debit without a bank statement).
+   CREATE TABLE dauerausgaben (
+     id INTEGER PRIMARY KEY,
+     objekt_id INTEGER NOT NULL REFERENCES objekte(id) ON DELETE CASCADE,
+     bezeichnung TEXT NOT NULL,
+     kosten_konto_id INTEGER NOT NULL REFERENCES konten(id),
+     geld_konto_id INTEGER REFERENCES konten(id),
+     person_id INTEGER REFERENCES personen(id) ON DELETE SET NULL,
+     einheit_id INTEGER REFERENCES einheiten(id) ON DELETE SET NULL,
+     betrag_ct INTEGER NOT NULL CHECK (betrag_ct > 0),
+     intervall_monate INTEGER NOT NULL DEFAULT 1,
+     naechste TEXT NOT NULL,
+     tag INTEGER,
+     ende TEXT,
+     buchen INTEGER NOT NULL DEFAULT 0,
+     aktiv INTEGER NOT NULL DEFAULT 1,
+     notiz TEXT,
+     geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER
+   );
+   ALTER TABLE buchungen ADD COLUMN dauerausgabe_id INTEGER REFERENCES dauerausgaben(id) ON DELETE SET NULL;
+   -- A learned bank rule can split a payment over several accounts: [{konto_id, betrag_ct}], the rest to konto_id.
+   ALTER TABLE bankregeln ADD COLUMN aufteilung TEXT;
+   -- Notes in the history of a tenant, owner, unit, contract or house (with @mentions).
+   CREATE TABLE notizen (
+     id INTEGER PRIMARY KEY,
+     ziel_typ TEXT NOT NULL CHECK (ziel_typ IN ('person', 'einheit', 'miete', 'weg', 'objekt')),
+     ziel_id INTEGER NOT NULL,
+     text TEXT NOT NULL,
+     benutzer_id INTEGER REFERENCES benutzer(id) ON DELETE SET NULL,
+     erstellt TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now', 'localtime'))
+   );
+   CREATE INDEX notizen_ziel ON notizen (ziel_typ, ziel_id);
+   -- Own fields for houses, units, people and contracts; the values as JSON in the record's column zusatz.
+   CREATE TABLE zusatzfelder (
+     id INTEGER PRIMARY KEY,
+     tabelle TEXT NOT NULL CHECK (tabelle IN ('objekte', 'einheiten', 'personen', 'mietverhaeltnisse', 'eigentum')),
+     schluessel TEXT NOT NULL,
+     bezeichnung TEXT NOT NULL,
+     typ TEXT NOT NULL DEFAULT 'text' CHECK (typ IN ('text', 'zahl', 'datum', 'ja_nein', 'auswahl')),
+     optionen TEXT,
+     reihenfolge INTEGER NOT NULL DEFAULT 0,
+     UNIQUE (tabelle, schluessel)
+   );
+   ALTER TABLE objekte ADD COLUMN zusatz TEXT;
+   ALTER TABLE einheiten ADD COLUMN zusatz TEXT;
+   ALTER TABLE personen ADD COLUMN zusatz TEXT;
+   ALTER TABLE mietverhaeltnisse ADD COLUMN zusatz TEXT;
+   ALTER TABLE eigentum ADD COLUMN zusatz TEXT;`,
 ];
 
 // Tables without change time: the log itself, settings of this installation and page state.
@@ -1255,16 +1331,16 @@ function datenStand(db) {
 const TABLES = {
   objekte: ['bezeichnung', 'art', 'strasse', 'plz', 'ort', 'baujahr', 'wj_beginn', 'iban', 'bic', 'bank',
     'ruecklage_iban', 'sepa_glaeubiger_id', 'zahlung_empfaenger', 'hausmeister', 'notiz', 'kaufpreis_ct', 'kaufnebenkosten_ct', 'kaufdatum', 'gebaeudeanteil', 'afa_satz', 'titelbild_id', 'vorsteuer_quote', 'kappungsgrenze', 'breite', 'laenge',
-    'vergleichsmiete_ct', 'mietspiegel_von_ct', 'mietspiegel_bis_ct', 'mietpreisbremse'],
-  einheiten: ['objekt_id', 'nr', 'bezeichnung', 'art', 'lage', 'wohnflaeche', 'zimmer', 'mea', 'notiz', 'vergleichsmiete_ct', 'mietspiegel_von_ct', 'mietspiegel_bis_ct', 'mpb_ausnahme'],
+    'vergleichsmiete_ct', 'mietspiegel_von_ct', 'mietspiegel_bis_ct', 'mietpreisbremse', 'zusatz'],
+  einheiten: ['objekt_id', 'nr', 'bezeichnung', 'art', 'lage', 'wohnflaeche', 'zimmer', 'mea', 'notiz', 'vergleichsmiete_ct', 'mietspiegel_von_ct', 'mietspiegel_bis_ct', 'mpb_ausnahme', 'zusatz'],
   selbstnutzung: ['einheit_id', 'beginn', 'ende', 'personen', 'notiz'],
   personen: ['anrede', 'titel', 'vorname', 'nachname', 'firma', 'strasse', 'plz', 'ort', 'land', 'telefon',
-    'mobil', 'email', 'iban', 'bic', 'kontoinhaber', 'geburtsdatum', 'notiz', 'ust_id', 'steuernr', 'web'],
+    'mobil', 'email', 'iban', 'bic', 'kontoinhaber', 'geburtsdatum', 'notiz', 'ust_id', 'steuernr', 'web', 'zusatz'],
   mietverhaeltnisse: ['einheit_id', 'person_id', 'person2_id', 'beginn', 'ende', 'kaltmiete_ct', 'bk_vz_ct',
     'hk_vz_ct', 'sonstiges_ct', 'kaution_ct', 'personen_anzahl', 'faelligkeitstag', 'lastschrift', 'sepa_mandat', 'sepa_mandat_datum', 'notiz',
-    'teilmonat_beginn', 'teilmonat_ende', 'ust_satz', 'mietmonat_ab', 'bk_abrechnung', 'bk_art', 'teilbetrag_beginn_ct'],
+    'teilmonat_beginn', 'teilmonat_ende', 'ust_satz', 'mietmonat_ab', 'bk_abrechnung', 'bk_art', 'teilbetrag_beginn_ct', 'zusatz'],
   eigentum: ['einheit_id', 'person_id', 'person2_id', 'beginn', 'ende', 'hausgeld_ct', 'ruecklage_ct',
-    'selbstnutzer', 'faelligkeitstag', 'lastschrift', 'sepa_mandat', 'sepa_mandat_datum', 'notiz', 'teilmonat_beginn', 'teilmonat_ende'],
+    'selbstnutzer', 'faelligkeitstag', 'lastschrift', 'sepa_mandat', 'sepa_mandat_datum', 'notiz', 'teilmonat_beginn', 'teilmonat_ende', 'zusatz'],
   umlageschluessel: ['objekt_id', 'bezeichnung', 'einheit', 'typ', 'zaehler_art'],
   konten: ['objekt_id', 'nr', 'bezeichnung', 'klasse', 'kategorie', 'umlagefaehig', 'heizkosten', 'schluessel_id',
     'weg_schluessel_id', 'aus_ruecklage', 'p35a', 'iban', 'inaktiv'],
@@ -1272,7 +1348,9 @@ const TABLES = {
     'sonstiges_ct', 'hausgeld_ct', 'ruecklage_ct', 'notiz', 'index_monat'],
   zaehler: ['objekt_id', 'einheit_id', 'art', 'nummer', 'ort', 'einheit', 'faktor', 'einbau', 'ausbau', 'eichung_bis', 'notiz', 'fernablesbar'],
   zaehlerstaende: ['zaehler_id', 'datum', 'stand', 'notiz', 'dokument_id'],
-  bankregeln: ['objekt_id', 'muster', 'konto_id'],
+  bankregeln: ['objekt_id', 'muster', 'konto_id', 'aufteilung'],
+  dauerausgaben: ['tag', 'objekt_id', 'bezeichnung', 'kosten_konto_id', 'geld_konto_id', 'person_id', 'einheit_id', 'betrag_ct', 'intervall_monate', 'naechste', 'ende', 'buchen', 'aktiv', 'notiz'],
+  zusatzfelder: ['tabelle', 'schluessel', 'bezeichnung', 'typ', 'optionen', 'reihenfolge'],
   kautionen: ['vertrag_id', 'art', 'bank', 'iban', 'zinssatz', 'notiz'],
   kautionsbewegungen: ['kaution_id', 'datum', 'art', 'betrag_ct', 'text'],
   indexwerte: [],
@@ -1362,8 +1440,8 @@ function open(file, quelle = 'app', geraet = null, { ohneUpdateSicherung = false
 // Tables whose changes are logged, and columns left out of the log (large or derived).
 const PROTOKOLLIERT = ['interessenten', 'uebergaben', 'objekte', 'einheiten', 'personen', 'mietverhaeltnisse', 'eigentum', 'konten', 'buchungen', 'anpassungen',
   'kautionen', 'kautionsbewegungen', 'dokumente', 'darlehen', 'beschluesse', 'projekte', 'projektposten', 'zaehlerstaende', 'mahnungen', 'abrechnungen',
-  'ratenplaene', 'erhaltungsverteilung', 'selbstnutzung', 'pflichten', 'pflicht_erledigt', 'inventar', 'begehungen'];
-const NICHT_PROTOKOLLIEREN = new Set(['daten', 'erfasst', 'unterschrift_mieter', 'unterschrift_vermieter', 'erechnung', 'geaendert_am', 'geaendert_von']);
+  'ratenplaene', 'erhaltungsverteilung', 'selbstnutzung', 'pflichten', 'pflicht_erledigt', 'inventar', 'begehungen', 'dauerausgaben', 'zusatzfelder', 'notizen'];
+const NICHT_PROTOKOLLIEREN = new Set(['journal_nr', 'daten', 'erfasst', 'unterschrift_mieter', 'unterschrift_vermieter', 'erechnung', 'geaendert_am', 'geaendert_von']);
 // The recognised text of a document is large; the text of a booking or a dunning letter belongs in the log.
 const nichtProtokollieren = (tabelle, spalte) => NICHT_PROTOKOLLIEREN.has(spalte) || (tabelle === 'dokumente' && spalte === 'text');
 
@@ -1610,6 +1688,7 @@ function api(db) {
   const mt = mitteilungenModul({ db, all, get, tx });
   const af = aufgabenModul({ db, all, get, tx, PERSON_NAME, wl });
   const pf = pflichtenModul({ db, all, get, tx, PERSON_NAME });
+  const da = dauerModul({ db, all, get, tx, bh });
   const iv = inventarModul({ db, all, get, tx });
   const al = ablaeufeModul({ db, all, get, tx });
   const bg = begehungModul({ db, all, get, tx, ablaufStarten: al.ablaufStarten });
@@ -1645,6 +1724,8 @@ function api(db) {
         if (jahre) row = { ...row, eichung_bis: `${Number(String(row.einbau).slice(0, 4)) + jahre}-12-31` };
       }
       if (table === 'zaehlerstaende' && row?.zaehler_id) zaehlerPruefen(row.zaehler_id, row.datum, row.stand);
+      // A recurring expense keeps the day of its first date (the 31st stays the last day of shorter months).
+      if (table === 'dauerausgaben' && row.naechste && (!row.id || 'naechste' in row)) row = { ...row, tag: Number(String(row.naechste).slice(8, 10)) };
       const id = save(table, row);
       // A new project lies in the world of its house, else in the one being worked in.
       if (table === 'projekte' && !row.id) db.prepare('UPDATE projekte SET bereich = ? WHERE id = ?').run(wl.fuerNeu(row.objekt_id), id);
@@ -1735,6 +1816,32 @@ function api(db) {
         ${ALTDATEN_SQL} AS anonymisierbar
       FROM personen p ORDER BY p.nachname, p.vorname, p.firma`),
     // GDPR, Art. 15: everything the app holds about one person, for a copy to hand over.
+    // A note in the history of a person, unit, contract or house. @login mentions a user: they get it in the bell.
+    notizSpeichern: (zielTyp, zielId, text) => tx(() => {
+      const t = String(text ?? '').trim();
+      if (!t) throw new Error('Bitte einen Text eingeben.');
+      if (!['person', 'einheit', 'miete', 'weg', 'objekt'].includes(zielTyp)) throw new Error('Unbekanntes Ziel.');
+      const von = Number(kontextWert('benutzer')) || null;
+      // Local time like the change log, so notes and changes sort together in the history.
+      const id = Number(db.prepare(`INSERT INTO notizen (ziel_typ, ziel_id, text, benutzer_id, erstellt) VALUES (?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%S', 'now', 'localtime'))`)
+        .run(zielTyp, zielId, t.slice(0, 4000), von).lastInsertRowid);
+      const ziel = zielTyp === 'miete' || zielTyp === 'weg' ? { vertrag: zielId, typ: zielTyp } : { [zielTyp]: zielId };
+      const name = von ? get('SELECT name FROM benutzer WHERE id = ?', von)?.name : null;
+      for (const login of new Set([...t.matchAll(/@([a-z0-9._-]{2,40})/gi)].map((m) => m[1].toLowerCase()))) {
+        const b = get('SELECT id FROM benutzer WHERE login = ? AND aktiv = 1', login);
+        if (b && b.id !== von) mt.mitteilungAnlegen({ art: 'kommentar', benutzer: b.id, titel: `${name ?? 'Jemand'} hat dich in einer Notiz erwähnt`, text: t.slice(0, 300), ziel });
+      }
+      return id;
+    }),
+    // Only the author deletes a note (or anyone in local mode).
+    notizLoeschen: (id) => {
+      const von = Number(kontextWert('benutzer')) || null;
+      const n = get('SELECT * FROM notizen WHERE id = ?', id);
+      if (!n) return 0;
+      if (von && n.benutzer_id && n.benutzer_id !== von) throw new Error('Nur wer die Notiz geschrieben hat, kann sie löschen.');
+      return db.prepare('DELETE FROM notizen WHERE id = ?').run(id).changes;
+    },
+    benutzerLogins: () => all('SELECT login, name FROM benutzer WHERE aktiv = 1 ORDER BY name'),
     personDatenauskunft: (personId) => {
       const p = get('SELECT * FROM personen WHERE id = ?', personId);
       if (!p) throw new Error('Diese Person gibt es nicht mehr.');
@@ -1748,14 +1855,16 @@ function api(db) {
         WHERE i.person_id = ?1 OR (lower(coalesce(i.email, '')) <> '' AND lower(i.email) = lower(coalesce(?2, '')))`, personId, p.email);
       const rollen = all('SELECT rolle, von, bis FROM rollen WHERE person_id = ?', personId);
       const vorgaenge = all('SELECT titel, status, faellig FROM vorgaenge WHERE person_id = ? ORDER BY faellig', personId);
-      return { person: p, vertraege, buchungen, dokumente, interessent, rollen, vorgaenge, erstellt: ortszeit.heute() };
+      const notizenListe = all(`SELECT erstellt, text FROM notizen WHERE ziel_typ = 'person' AND ziel_id = ? ORDER BY id`, personId);
+      return { person: p, vertraege, buchungen, dokumente, interessent, rollen, vorgaenge, notizen: notizenListe, erstellt: ortszeit.heute() };
     },
     // GDPR: a person whose tenancies and ownerships ended more than ten years ago (the longest retention of the records) can
     // be anonymised – name and contact data are blanked, the bookings keep their numbers.
     personAnonymisieren: (personId) => tx(() => {
       if (!get(`SELECT ${ALTDATEN_SQL} AS a FROM personen p WHERE p.id = ?`, personId)?.a) throw new Error('Das geht erst, wenn alle Verträge der Person seit über zehn Jahren beendet sind und sie keine Rolle mehr hat.');
       db.prepare(`UPDATE personen SET anrede = NULL, titel = NULL, vorname = NULL, nachname = ?, firma = NULL, strasse = NULL, plz = NULL, ort = NULL, land = NULL, telefon = NULL, mobil = NULL,
-        email = NULL, iban = NULL, bic = NULL, kontoinhaber = NULL, geburtsdatum = NULL, notiz = NULL, ust_id = NULL, steuernr = NULL, web = NULL WHERE id = ?`).run(`Ehemalige Person Nr. ${personId}`, personId);
+        email = NULL, iban = NULL, bic = NULL, kontoinhaber = NULL, geburtsdatum = NULL, notiz = NULL, ust_id = NULL, steuernr = NULL, web = NULL, zusatz = NULL WHERE id = ?`).run(`Ehemalige Person Nr. ${personId}`, personId);
+      db.prepare(`DELETE FROM notizen WHERE ziel_typ = 'person' AND ziel_id = ?`).run(personId);
       db.prepare(`UPDATE protokoll SET alt = CASE WHEN alt IS NULL THEN NULL ELSE '{"anonymisiert":1}' END, neu = CASE WHEN neu IS NULL THEN NULL ELSE '{"anonymisiert":1}' END WHERE tabelle = 'personen' AND datensatz = ?`).run(personId);
       return true;
     }),
@@ -1862,8 +1971,8 @@ function api(db) {
   const ak = akten({ db, all, get, PERSON_NAME, bh });
   const dl = darlehen({ db, all, get, tx, bh });
   const mw = mieterwechsel({ db, all, get, tx, PERSON_NAME });
-  const kz = kennzahlen({ db, all, get, PERSON_NAME, bh, aw, ab, vw, dl });
-  const au = automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, einstellungen: basis.einstellungen });
+  const kz = kennzahlen({ db, all, get, PERSON_NAME, bh, aw, ab, vw, dl, da });
+  const au = automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, einstellungen: basis.einstellungen });
   const pr = pruefung({ all, get, PERSON_NAME, bh, aw, einstellungen: basis.einstellungen });
   // Undoes one entry of the change log: a new record is removed, a change reversed, a deleted record comes back. Only
   // while the record still looks as that entry left it – a later change has to be undone first. A booking is cancelled
@@ -1937,7 +2046,7 @@ function api(db) {
   };
 
   const alles = {
-    ...bh, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...pr, ...kz, ...basis, ...vorschlaege,
+    ...bh, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...pr, ...kz, ...basis, ...vorschlaege,
     protokollRueckgaengig: rueckgaengig,
     // A finished inspection also ticks off the duty „Hausbegehung“ of the house (if there is one).
     begehungAbschliessen: (id, dokumentId) => tx(() => {

@@ -21,7 +21,7 @@ const plusMonateTag = (iso, n) => {
 const euro = (ct) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format((ct ?? 0) / 100);
 const datumDe = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
 
-module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, einstellungen }) {
+module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, einstellungen }) {
   const einst = () => einstellungen();
 
   // Monthly charges up to the current month for all objects. Starts with the month automation was switched on,
@@ -64,6 +64,8 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
     const r = sollstellungAutomatisch();
     // Duties of the houses: a case once the lead time of the next date has begun.
     try { r.pflichten = pf ? pf.pflichtVorgaenge() : 0; } catch (e) { console.error('Pflichten', e); }
+    // Recurring expenses paid by direct debit without a bank statement in the program: booked on their day.
+    try { r.dauerausgaben = da ? da.dauerausgabenBuchen() : 0; } catch (e) { console.error('Dauerausgaben', e); }
     // Applicants turned down are deleted six months later, as the self-disclosure promises (GDPR, Art. 5 and 17).
     try { r.interessenten_geloescht = db.prepare(`DELETE FROM interessenten WHERE status = 'absage' AND abgesagt_am IS NOT NULL AND abgesagt_am <= date(?, '-6 months')`).run(ortszeit.heute()).changes; }
     catch (e) { console.error('Interessenten löschen', e); }
@@ -83,6 +85,19 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
     const monat = Number(t.slice(5, 7));
     const objekte = all('SELECT * FROM objekte ORDER BY bezeichnung');
     const e = einst();
+
+    // A new half-year without its base rate (1 January / 1 July): default interest in reminders would use the old one.
+    try {
+      const eigene = JSON.parse(e.basiszins_eigene ?? '[]');
+      if (require('./basiszins.cjs').fehltAktuell(t, eigene) && objekte.length)
+        add({ schluessel: `basiszins:${t.slice(0, 4)}-${t.slice(5, 7) >= '07' ? '2' : '1'}`, stufe: 'gelb', kategorie: 'Buchhaltung', ziel: 'einstellungen',
+          text: 'Neuer Basiszinssatz der Bundesbank für dieses Halbjahr noch nicht eingetragen (Einstellungen → Basiszinssatz) – nötig für Verzugszinsen in Mahnungen.' });
+    } catch { /* a damaged setting only hides the hint */ }
+
+    // An expected recurring expense not found in the bank two weeks after its day.
+    if (da) for (const d of da.dauerausgabenAusstehend(t))
+      add({ schluessel: `dauer:${d.id}:${d.naechste}`, stufe: 'gelb', kategorie: 'Finanzen', objekt_id: d.objekt_id, objekt: d.objekt, ziel: 'dauerausgaben',
+        text: `Erwartete Ausgabe „${d.bezeichnung}“ (${euro(d.betrag_ct)}) vom ${datumDe(d.naechste)} nicht im Kontoauszug gefunden – bezahlt, geändert oder beendet?` });
 
     // Backups: none for three days although automatic, or the monthly restore test failed.
     if (e.auto_sicherung !== '0' && e.letzte_auto_sicherung && Date.now() - new Date(e.letzte_auto_sicherung).getTime() > 3 * 864e5)

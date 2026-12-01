@@ -81,6 +81,7 @@ export function Objekte(props: { modus: Modus; objekte: Row[]; reload: () => voi
         <FormDialog
           title={edit.id ? 'Objekt bearbeiten' : 'Neues Objekt'}
           fields={FELDER}
+          zusatz="objekte"
           row={edit}
           onSave={(r) => (r.id ? call('save', 'objekte', r) : call('neuesObjekt', r))}
           onDelete={() => call('remove', 'objekte', edit.id)}
