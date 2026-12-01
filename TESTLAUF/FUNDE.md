@@ -24,3 +24,12 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Erwartet:** wie in der Oberfläche („Eine Festschreibung kann nicht zurückgenommen werden.“) – nur nach vorn verschiebbar.
 - **Rechtsgrundlage:** GoBD Rz. 58 ff., § 146 Abs. 4 AO (keine Veränderung, die den ursprünglichen Inhalt nicht mehr feststellen lässt), Prüfdatum 2026-12-02.
 - **Status:** behoben – Prüfung in `setzeEinstellungen`. Der Rechentest hob die Sperre über die API auf; er hebt sie jetzt per direktem Datenbankzugriff auf (Prüfaussage unverändert).
+
+## F-004 · Stornierte Forderung erschien als offen, die echte Schuld als bezahlt
+- **Schwere:** hoch · **Typ:** BUG
+- **Ort:** electron/buchhaltung.cjs `offenePostenKonto`
+- **Reproduktion:** Miete Jan–März gefordert, nichts bezahlt, Februar storniert (Fehlbuchung). Offene Posten zeigten Februar und März offen, Januar bezahlt – die Storno-Gutschrift wurde wie eine Zahlung auf den ältesten Monat verrechnet. Test B-02.
+- **Folgen:** Mahnung nennt einen stornierten Monat, Verzugszinsen laufen ab dem falschen Datum, die Prüfung „zwei Monatsmieten in Folge“ (§ 543 Abs. 2 Nr. 3 BGB) sieht falsche Monate.
+- **Erwartet:** Storno und stornierte Buchung fallen gemeinsam aus der Postenliste (wie schon bei Zahlungsverhalten und Vorauszahlungen der Abrechnung); offen bleiben Januar und März.
+- **Rechtsgrundlage:** § 366 BGB (Anrechnung nur von Leistungen, nicht von Korrekturbuchungen), Prüfdatum 2026-12-02.
+- **Status:** behoben – Storno-Paare werden ab dem Storno-Datum (und nur wenn auch das Original im Zeitraum liegt) ausgeblendet. Zufallstest (120 Folgen × 3 Stichtage): Summe offen − Guthaben = Kontosaldo.

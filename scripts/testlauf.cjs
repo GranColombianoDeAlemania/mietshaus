@@ -46,5 +46,58 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-01 Haus mit gesperrten Buchungen nicht löschbar', fehlerVon(() => t.remove('objekte', ob)) !== 'kein Fehler' && !!r.prepare('SELECT 1 FROM buchungen WHERE id = ?').get(alt), true);
 }
 
+// ---------- B-02: open items – open minus credit is the account balance; a cancelled charge is not open ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank } = mietshaus(t);
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  const p = t.save('personen', { anrede: 'Frau', vorname: 'O', nachname: 'Offen' });
+  const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: p, beginn: '2026-01-01', kaltmiete_ct: 50000 });
+  t.sollstellung(ob, '2026-01', '2026-03');
+  const k = t.kontoVon('miete', v).id;
+  const saldo = (d) => r.prepare(`SELECT coalesce(sum(CASE WHEN soll_id = ?1 THEN betrag_ct ELSE -betrag_ct END), 0) AS s FROM buchungen WHERE (soll_id = ?1 OR haben_id = ?1) AND datum <= ?2`).get(k, d).s;
+  const feb = r.prepare(`SELECT id FROM buchungen WHERE soll_id = ? AND monat = '2026-02'`).get(k).id;
+  // February was charged by mistake and is cancelled; nothing is paid. Debt: January and March (2 × 500 €).
+  t.buchungStornieren(feb, '2026-02-10');
+  const op = t.offenePostenKonto(k, '2026-03-31');
+  gleich('B-02 Summe offen − Guthaben = Kontosaldo', op.summe_ct, saldo('2026-03-31'));
+  gleich('B-02/F-004 stornierte Forderung ist nicht offen, die echten Monate bleiben offen', op.offen.map((o) => o.monat), ['2026-01', '2026-03']);
+
+  // Random sequences of charges, payments, part payments, refunds and cancellations: the sum always matches the balance.
+  let zufall = 7;
+  const rnd = (n) => { zufall = (zufall * 1103515245 + 12345) % 2147483648; return zufall % n; };
+  const t2r = open(':memory:');
+  const t2 = api(t2r);
+  const h = mietshaus(t2, { bezeichnung: 'Zufallshaus' });
+  const e2 = t2.save('einheiten', { objekt_id: h.ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  const v2 = t2.save('mietverhaeltnisse', { einheit_id: e2, person_id: t2.save('personen', { anrede: 'Herr', vorname: 'Z', nachname: 'Zufall' }), beginn: '2025-01-01', kaltmiete_ct: 40000 });
+  t2.sollstellung(h.ob, '2025-01', '2026-06');
+  const k2 = t2.kontoVon('miete', v2).id;
+  const ertrag = t2.konten(h.ob).find((x) => x.klasse === 'einnahme').id;
+  let fehler = 0;
+  for (let i = 0; i < 120; i++) {
+    const d = `2025-${String(1 + rnd(12)).padStart(2, '0')}-${String(1 + rnd(28)).padStart(2, '0')}`;
+    const a = rnd(5);
+    if (a === 0) t2.buchen({ objekt_id: h.ob, datum: d, text: 'Zahlung', positionen: [{ soll_id: h.bank, haben_id: k2, betrag_ct: 1000 + rnd(60000) }] });
+    else if (a === 1) t2.buchen({ objekt_id: h.ob, datum: d, text: 'Rückzahlung', positionen: [{ soll_id: k2, haben_id: h.bank, betrag_ct: 100 + rnd(5000) }] });
+    else if (a === 2) t2.buchen({ objekt_id: h.ob, datum: d, text: 'Gebühr', positionen: [{ soll_id: k2, haben_id: ertrag, betrag_ct: 500 + rnd(2000) }] });
+    else if (a === 3) {
+      const x = t2r.prepare(`SELECT id FROM buchungen b WHERE (soll_id = ?1 OR haben_id = ?1) AND storno_von IS NULL AND NOT EXISTS (SELECT 1 FROM buchungen s WHERE s.storno_von = b.id) ORDER BY random() LIMIT 1`).get(k2);
+      if (x) t2.buchungStornieren(x.id, '2025-12-31');
+    } else {
+      const z = t2r.prepare(`SELECT id FROM buchungen WHERE haben_id = ? AND soll_id = ? LIMIT 1`).get(k2, h.bank);
+      const c = t2r.prepare(`SELECT id, betrag_ct FROM buchungen WHERE soll_id = ? ORDER BY random() LIMIT 1`).get(k2);
+      if (z && c) try { t2.zahlungZuordnen(z.id, [{ posten_id: c.id, betrag_ct: Math.min(c.betrag_ct, 1000) }]); } catch { /* more than paid */ }
+    }
+    for (const st of ['2025-06-30', '2025-12-31', '2026-06-30']) {
+      const o = t2.offenePostenKonto(k2, st);
+      const s2 = t2r.prepare(`SELECT coalesce(sum(CASE WHEN soll_id = ?1 THEN betrag_ct ELSE -betrag_ct END), 0) AS s FROM buchungen WHERE (soll_id = ?1 OR haben_id = ?1) AND datum <= ?2`).get(k2, st).s;
+      if (o.summe_ct !== s2 || o.offen.some((x) => x.offen_ct <= 0 || x.offen_ct > x.soll_ct) || o.guthaben_ct < 0) fehler++;
+    }
+  }
+  gleich('B-02 Zufallsfolgen: Summe = Saldo, jeder Posten 0 < offen ≤ Soll', fehler, 0);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

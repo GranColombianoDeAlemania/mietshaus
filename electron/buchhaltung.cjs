@@ -338,12 +338,16 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     return teile.length;
   }
 
+  // A cancelled posting and its cancellation leave the open items together (F-004): a charge cancelled by mistake is
+  // not open, and its cancellation does not settle another month. Before the day of the cancellation it still counts.
+  const NICHT_STORNIERT = (b) => `NOT EXISTS (SELECT 1 FROM buchungen sx WHERE sx.storno_von = ${b}.id AND sx.datum <= ?2)
+    AND NOT (${b}.storno_von IS NOT NULL AND EXISTS (SELECT 1 FROM buchungen ox WHERE ox.id = ${b}.storno_von AND ox.datum <= ?2))`;
   function offenePostenKonto(kontoId, stichtag = ortszeit.heute()) {
     const lasten = all(`SELECT b.id, b.datum, b.monat, b.text, b.betrag_ct, g.kategorie FROM buchungen b JOIN konten g ON g.id = b.haben_id
-      WHERE b.soll_id = ? AND g.klasse <> 'geld' AND b.datum <= ? ORDER BY b.datum, b.id`, kontoId, stichtag);
+      WHERE b.soll_id = ?1 AND g.klasse <> 'geld' AND b.datum <= ?2 AND ${NICHT_STORNIERT('b')} ORDER BY b.datum, b.id`, kontoId, stichtag);
     let zahlungen = get(`SELECT
-        coalesce((SELECT sum(betrag_ct) FROM buchungen WHERE haben_id = ?1 AND datum <= ?2), 0) -
-        coalesce((SELECT sum(b.betrag_ct) FROM buchungen b JOIN konten g ON g.id = b.haben_id WHERE b.soll_id = ?1 AND g.klasse = 'geld' AND b.datum <= ?2), 0) AS s`,
+        coalesce((SELECT sum(b.betrag_ct) FROM buchungen b WHERE b.haben_id = ?1 AND b.datum <= ?2 AND ${NICHT_STORNIERT('b')}), 0) -
+        coalesce((SELECT sum(b.betrag_ct) FROM buchungen b JOIN konten g ON g.id = b.haben_id WHERE b.soll_id = ?1 AND g.klasse = 'geld' AND b.datum <= ?2 AND ${NICHT_STORNIERT('b')}), 0) AS s`,
     kontoId, stichtag).s;
     // One item per due date and month (several postings of the same monthly charge belong together).
     const posten = [];
