@@ -15,7 +15,7 @@ const datumDe = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
 
 const parse = (b) => (b ? { ...b, bereiche: JSON.parse(b.bereiche || '[]') } : null);
 
-module.exports = function begehung({ db, all, get, tx, ablaufStarten }) {
+module.exports = function begehung({ db, all, get, tx, ablaufStarten, wl }) {
   return {
     begehungen: (objektId) => all(`SELECT id, datum, teilnehmer, abgeschlossen, dokument_id, bereiche FROM begehungen WHERE objekt_id = ? ORDER BY datum DESC, id DESC`, objektId)
       .map((b) => {
@@ -69,6 +69,9 @@ module.exports = function begehung({ db, all, get, tx, ablaufStarten }) {
       if (!bereich) throw new Error('Diesen Bereich gibt es nicht.');
       const t = String(text ?? '').trim();
       if (!t) throw new Error('Bitte den Mangel kurz beschreiben.');
+      // Never a document of the other world on a case of this house: linking both worlds is refused always (F-060).
+      const fotos = (foto_ids ?? []).map(Number).filter(Boolean);
+      for (const f of fotos) wl.gleich(['objekt', b.objekt_id], ['dokument', f]);
       const beschreibung = `Bei der Begehung am ${datumDe(b.datum)} festgestellt – ${bereich.name}.`;
       let vorgangId;
       const schaden = ablauf ? get(`SELECT id FROM ablaeufe WHERE art = 'schaden'`) : null;
@@ -76,7 +79,6 @@ module.exports = function begehung({ db, all, get, tx, ablaufStarten }) {
       else vorgangId = Number(db.prepare(`INSERT INTO vorgaenge (objekt_id, einheit_id, titel, kategorie, status, prioritaet, faellig, beschreibung)
         VALUES (?, ?, ?, 'mangel', 'offen', ?, NULL, ?)`).run(b.objekt_id, bereich.einheit_id ?? null, t.slice(0, 200), Number(prioritaet) || 2, beschreibung).lastInsertRowid);
       if (schaden) db.prepare('UPDATE vorgaenge SET beschreibung = coalesce(beschreibung, \'\') || ? WHERE id = ?').run(`\n${beschreibung}`, vorgangId);
-      const fotos = (foto_ids ?? []).map(Number).filter(Boolean);
       for (const f of fotos) db.prepare('UPDATE dokumente SET vorgang_id = ? WHERE id = ?').run(vorgangId, f);
       bereich.zustand = 'maengel';
       bereich.maengel = [...(bereich.maengel ?? []), { text: t, vorgang_id: vorgangId, foto_ids: fotos }];

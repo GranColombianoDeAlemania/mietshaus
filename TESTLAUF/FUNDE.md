@@ -661,3 +661,41 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Frage an den Eigentümer:** Soll der Abrechnungsbrief den Hinweis auf die Verzugsfolge enthalten? Ein Vorschlag wäre: „Zahlen Sie nicht innerhalb dieser Frist, geraten Sie ohne weitere Mahnung in Verzug (§ 286 Abs. 3 BGB).“ Oder sollen Zinsen auf solche Forderungen erst nach einer Mahnung laufen?
 - **Rechtsgrundlage:** § 286 Abs. 1, Abs. 2 Nr. 2, Abs. 3 S. 1 BGB, gelesen am 2026-12-02 auf gesetze-im-internet.de.
 - **Status:** offen. Rechtlicher Zweifelsfall, deshalb keine Codeänderung. Der Test R2-M hält den heutigen Zinsbeginn fest.
+
+## F-059 · Foto-Standort: Die Hintergrund-Analyse hängt ein Foto der Welt Privat an ein WEG-Haus (und umgekehrt)
+- **Schwere:** mittel · **Typ:** BUG (Trennung der Welten, Widerspruch zur Doku). Gefunden bei der Wiedervorlage von F-056.
+- **Ort:**
+  - electron/archiv.cjs `analyseSpeichern` → `objektBeiStandort`: Der Filter `objektSql('id')` richtet sich nach der Welt der Anfrage.
+  - server/server.cjs `SYSTEM` (`welt: null`), electron/analyse.cjs `warteschlange`: Die Analyse läuft im Hintergrund ohne Welt.
+- **Reproduktion (Test R2-W, erfundene Daten):**
+  1. Für ein WEG-Haus ist der Standort 52,5200 / 13,4050 gespeichert, ein Privathaus liegt 2 km nördlich.
+  2. Ein Foto wird in der Welt Privat hochgeladen (`dokumentNeu`, `welt = 'privat'`). Sein Aufnahmeort liegt 1,3 m neben dem WEG-Haus.
+  3. Die Analyse läuft ohne Welt, wie im Server.
+- **Erwartet:** Das Foto bleibt im Postfach. So steht es im Kommentar zu `objektBeiStandort` („a photo near a house of the other world goes to the inbox“) und in PLAN.md 0.28.0 („Linking records of both worlds is refused always (… documents … uploads)“).
+- **Tatsächlich:** `objekt_id` ist das WEG-Haus.
+  - Das Foto verschwindet aus der Welt Privat; Öffnen dort ergibt „gehört zur Welt WEG“. Es liegt jetzt im Archiv des WEG-Hauses.
+  - Umgekehrt gilt dasselbe. Betroffen ist jedes Foto mit Standort, wenn im Umkreis von 150 m ein Haus der anderen Welt mit gespeichertem Standort liegt, etwa bei eigener Wohnung und verwalteter WEG in derselben Straße.
+- **Ursache:** Ohne Welt lässt `objektSql` alle Häuser zu, deshalb wirkt der Weltfilter in der Hintergrund-Analyse nie.
+- **Rechtsgrundlage:** keine unmittelbare Norm. Eingestuft als Widerspruch zur eigenen Doku (Trennung der Welten). Prüfdatum 2026-12-02.
+- **Status:** behoben.
+  - `objektBeiStandort(lat, lon, maxM, welt)` nimmt die Welt des Dokuments entgegen, ersatzweise die seines Vorgangs, und die Analyse übergibt sie.
+  - Ein Dokument ohne Welt (Postfach ohne Zuordnung) darf wie bisher an jedes Haus.
+  - Test R2-W prüft drei Fotos: privat neben dem WEG-Haus, WEG neben dem WEG-Haus, privat neben dem Privathaus. Die Gegenprobe ohne Fix ist rot (`[2,2,1]` statt `[null,2,1]`).
+
+## F-060 · Fünf Fachfunktionen verknüpfen Dokumente ohne Weltprüfung (Begehungsmangel, Pflicht-Nachweis, Bankbuchung, Zählerfoto, Begehungsprotokoll)
+- **Schwere:** niedrig · **Typ:** BUG (Trennung der Welten, Widerspruch zur Doku). Gefunden bei der Wiedervorlage von F-056.
+- **Ort:**
+  - electron/begehung.cjs `begehungMangel` (`UPDATE dokumente SET vorgang_id …` für jede übergebene Foto-Nummer).
+  - electron/pflichten.cjs `pflichtErledigen` (`dokument_id`, `buchung_id`).
+  - electron/buchhaltung.cjs `bankBuchen` (`z.dokument_id` → `dokumente.buchung_id`).
+  - electron/buchhaltung.cjs `ablesung` (`fotos` → `zaehlerstaende.dokument_id`).
+  - electron/db.cjs bzw. begehung.cjs `begehungAbschliessen` (`dokument_id`).
+- **Reproduktion (Test R2-W, erfundene Daten):** Ein Dokument des Privathauses wird an Vorgang, Pflicht, Buchung, Zählerstand oder Begehung eines WEG-Hauses gegeben. Ohne Fix nehmen alle fünf Funktionen die Verknüpfung an, beim Begehungsmangel entsteht dazu ein Vorgang.
+- **Erwartet:** Die Verknüpfung wird abgewiesen, laut PLAN.md 0.28.0 „Linking records of both worlds is refused always (cases, documents …)“.
+  - Das vorgesehene Muster zeigt `belegBuchen`: erst `wl.gleich`, dann verknüpfen. Ebenso prüfen das allgemeine Speichern und `dokumentSpeichern`, über das auch Claudes Werkzeug `buchen` den Beleg setzt.
+- **Erreichbarkeit:** Die Oberfläche übergibt nur Dokumente desselben Hauses: Fotos der Begehung, Nachweis-Upload, Rechnungsabgleich nur `WHERE objekt_id = ?`. Erreichbar ist die Lücke daher nur über direkte Aufrufe oder über eine wiederverwendete Nummer (F-056), etwa wenn ein Begehungsfoto endgültig gelöscht und seine Nummer neu vergeben wurde.
+- **Rechtsgrundlage:** keine unmittelbare Norm. Eingestuft als Widerspruch zur eigenen Doku (Trennung der Welten). Prüfdatum 2026-12-02.
+- **Status:** behoben.
+  - `begehungMangel` prüft jedes Foto gegen das Haus der Begehung, bevor ein Vorgang entsteht; das Modul bekommt dafür `wl`.
+  - Die Hüllen in db.cjs für `pflichtErledigen`, `bankBuchen`, `ablesung` und `begehungAbschliessen` prüfen mit `wl.gleich` gegen das Haus der Pflicht, der Buchung, des Zählers bzw. der Begehung.
+  - Test R2-W mit fünf Fällen; Gegenprobe ohne Fix rot. Die übrigen Verknüpfungen (allgemeines Speichern, Archiv, Projekte, Belegbuchung) prüfen schon.

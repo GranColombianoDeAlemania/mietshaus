@@ -122,11 +122,13 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
   }
 
   // The house within maxM metres of a position (its location saved once on the spot, "Standort hier speichern").
-  function objektBeiStandort(lat, lon, maxM = 150) {
+  function objektBeiStandort(lat, lon, maxM = 150, welt = null) {
     const r = (x) => (x * Math.PI) / 180;
     const abstand = (o) => 2 * 6371000 * Math.asin(Math.sqrt(Math.sin(r(o.breite - lat) / 2) ** 2 + Math.cos(r(lat)) * Math.cos(r(o.breite)) * Math.sin(r(o.laenge - lon) / 2) ** 2));
-    // Only houses of the world being worked in: a photo near a house of the other world goes to the inbox.
-    return all(`SELECT id, bezeichnung, breite, laenge FROM objekte WHERE breite IS NOT NULL AND laenge IS NOT NULL AND ${objektSql('id')}`)
+    // Only houses of the world being worked in: a photo near a house of the other world goes to the inbox. The analysis
+    // runs in the background without a world, so there the document's own world is passed in (F-059).
+    const nurWelt = welt === 'weg' ? `art IN ('weg', 'gemischt')` : welt === 'privat' ? `art IN ('miete', 'gemischt')` : objektSql('id');
+    return all(`SELECT id, bezeichnung, breite, laenge FROM objekte WHERE breite IS NOT NULL AND laenge IS NOT NULL AND ${nurWelt}`)
       .map((o) => ({ ...o, m: abstand(o) })).filter((o) => o.m <= maxM).sort((a, b) => a.m - b.m)[0] ?? null;
   }
 
@@ -360,7 +362,11 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
           if (d && d.titel === d.name?.replace(/\.[^.]+$/, '') && (d.typ === 'Foto' || /^(img|dsc|photo|pxl|image)[_-]?\d/i.test(d.titel)))
             db.prepare('UPDATE dokumente SET titel = ? WHERE id = ?').run(`Foto vom ${new Date(foto.aufnahme).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' })}`, id);
         }
-        if (foto.standort && !d?.objekt_id) { const o = objektBeiStandort(foto.standort.lat, foto.standort.lon); if (o) db.prepare('UPDATE dokumente SET objekt_id = ? WHERE id = ?').run(o.id, id); }
+        if (foto.standort && !d?.objekt_id) {
+          const w = wl.von('dokument', id) ?? wl.von('vorgang', d?.vorgang_id);
+          const o = objektBeiStandort(foto.standort.lat, foto.standort.lon, 150, w === 'privat' || w === 'weg' ? w : null);
+          if (o) db.prepare('UPDATE dokumente SET objekt_id = ? WHERE id = ?').run(o.id, id);
+        }
       }
       const z = zuordnungVorschlagen(text ?? '');
       const alsJson = (x) => (x == null ? null : JSON.stringify(x));

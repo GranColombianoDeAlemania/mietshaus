@@ -1412,5 +1412,68 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
     ['Verbrauchskosten', 'Grundkosten'].map((s) => pw.find((p) => p.label.includes(s))?.gesamt_ct), [70001, 30000]);
 }
 
+// ---------- R2-W: re-check of open findings – two links across the world boundary (F-059, F-060) ----------
+{
+  // PLAN.md 0.28.0: „Linking records of both worlds is refused always (cases, documents … uploads)“.
+  const r = open(':memory:');
+  const t = api(r);
+  const welt = (w) => kontextSetzen(r, { welt: w });
+  const spalte = (id, k) => r.prepare(`SELECT ${k} AS x FROM dokumente WHERE id = ?`).get(id).x;
+  welt('privat');
+  const P = t.neuesObjekt({ bezeichnung: 'Privathaus Grenze', art: 'miete', strasse: 'Privatweg 1', plz: '10115', ort: 'Berlin' });
+  const D = t.save('dokumente', { objekt_id: P, titel: 'Kontoauszug privat', datei: 'grenze-privat.pdf', status: 'abgelegt' });
+  welt('weg');
+  const W = t.neuesObjekt({ bezeichnung: 'WEG-Haus Grenze', art: 'weg', strasse: 'Gemeinschaftsweg 1', plz: '10115', ort: 'Berlin' });
+  const b = t.begehungNeu({ objekt_id: W, datum: '2026-12-01' });
+  const vorgaenge = () => r.prepare('SELECT count(*) AS n FROM vorgaenge').get().n;
+  const vorher = vorgaenge();
+  gleich('R2-W/F-060 Begehungsmangel hängt kein Dokument der Welt Privat an einen WEG-Vorgang (und legt keinen an)',
+    [/beiden Welten/.test(fehlerVon(() => t.begehungMangel(b, 0, { text: 'Riss im Putz', foto_ids: [D] }))), spalte(D, 'vorgang_id'), vorgaenge() - vorher],
+    [true, null, 0]);
+  const F0 = t.save('dokumente', { objekt_id: W, titel: 'Foto Riss', datei: 'grenze-riss.jpg', typ: 'Foto', status: 'abgelegt' });
+  const v = t.begehungMangel(b, 0, { text: 'Riss im Putz', foto_ids: [F0] });
+  gleich('R2-W/F-060 … das Foto des eigenen Hauses kommt weiter an den Vorgang', spalte(F0, 'vorgang_id'), v);
+  // Position of a photo: the WEG house at the spot, the private house 2 km to the north. The analysis runs in the
+  // background without a world (server: SYSTEM), so only the document's own world can decide.
+  r.prepare('UPDATE objekte SET breite = ?, laenge = ? WHERE id = ?').run(52.5200, 13.4050, W);
+  r.prepare('UPDATE objekte SET breite = ?, laenge = ? WHERE id = ?').run(52.5380, 13.4050, P);
+  const foto = (w, n) => { welt(w); return t.dokumentNeu({ titel: `IMG_000${n}`, name: `IMG_000${n}.jpg`, datei: `grenze-img${n}.jpg`, groesse: 1000, typ: 'Foto' }).id; };
+  const F1 = foto('privat', 1), F2 = foto('weg', 2), F3 = foto('privat', 3);
+  kontextSetzen(r, { welt: null });
+  t.analyseSpeichern(F1, '', 1, 0, null, null, { aufnahme: null, standort: { lat: 52.52001, lon: 13.40501 } }); // ≈ 1.3 m from the WEG house
+  t.analyseSpeichern(F2, '', 1, 0, null, null, { aufnahme: null, standort: { lat: 52.52001, lon: 13.40501 } });
+  t.analyseSpeichern(F3, '', 1, 0, null, null, { aufnahme: null, standort: { lat: 52.53801, lon: 13.40501 } }); // ≈ 1.3 m from the private house
+  gleich('R2-W/F-059 Foto aus der Welt Privat neben dem WEG-Haus bleibt im Postfach; aus der Welt WEG kommt es an das Haus; neben dem Privathaus an dieses',
+    [spalte(F1, 'objekt_id'), spalte(F2, 'objekt_id'), spalte(F3, 'objekt_id')], [null, W, P]);
+}
+
+{
+  // R2-W/F-060, same cause elsewhere: four more functions that write a document link without the world check
+  // (belegBuchen shows the intended pattern: wl.gleich before linking).
+  const r = open(':memory:');
+  const t = api(r);
+  const welt = (w) => kontextSetzen(r, { welt: w });
+  const grenze = (f) => /beiden Welten/.test(fehlerVon(f));
+  welt('privat');
+  const P = t.neuesObjekt({ bezeichnung: 'Privathaus Grenze 2', art: 'miete', strasse: 'Privatweg 2', plz: '10115', ort: 'Berlin' });
+  const [D1, D2, D3, D4] = [1, 2, 3, 4].map((n) => t.save('dokumente', { objekt_id: P, titel: `Privat ${n}`, datei: `grenze2-${n}.pdf`, status: 'abgelegt', typ: 'Rechnung', betrag_ct: 5000 }));
+  welt('weg');
+  const W = t.neuesObjekt({ bezeichnung: 'WEG-Haus Grenze 2', art: 'weg', strasse: 'Gemeinschaftsweg 2', plz: '10115', ort: 'Berlin' });
+  const pf = t.save('pflichten', { objekt_id: W, art: 'eigene', titel: 'Dachrinne', intervall_monate: 12, naechste: '2026-12-31', vorlauf_tage: 30, aktiv: 1 });
+  const ko = t.konten(W);
+  const bank = ko.find((k) => k.klasse === 'geld' && k.kategorie !== 'ruecklage').id, kosten = ko.find((k) => k.nr === 41000).id;
+  const z = t.save('zaehler', { objekt_id: W, art: 'wasser', nummer: 'G2', einheit: 'm³', faktor: 1 });
+  const b = t.begehungNeu({ objekt_id: W, datum: '2026-12-01' });
+  gleich('R2-W/F-060 Pflicht des WEG-Hauses: kein privater Nachweis', [grenze(() => t.pflichtErledigen(pf, { datum: '2026-12-01', dokument_id: D1 })),
+    r.prepare('SELECT count(*) AS n FROM pflicht_erledigt WHERE pflicht_id = ?').get(pf).n], [true, 0]);
+  gleich('R2-W/F-060 Bankbuchung des WEG-Hauses: keine private Rechnung', [grenze(() => t.bankBuchen(W, bank, [{ datum: '2026-12-01', betrag_ct: -5000,
+    name: 'Firma', zweck: 'Rechnung', ref: 'grenze2-1', konto_id: kosten, dokument_id: D2 }], false)), r.prepare('SELECT buchung_id FROM dokumente WHERE id = ?').get(D2).buchung_id,
+    r.prepare('SELECT count(*) AS n FROM buchungen WHERE objekt_id = ?').get(W).n], [true, null, 0]);
+  gleich('R2-W/F-060 Ablesung am WEG-Zähler: kein privates Foto', [grenze(() => t.ablesung('2026-12-01', { [z]: 100 }, { [z]: D3 })),
+    r.prepare('SELECT count(*) AS n FROM zaehlerstaende WHERE zaehler_id = ?').get(z).n], [true, 0]);
+  gleich('R2-W/F-060 Begehung des WEG-Hauses: kein privates Protokoll', [grenze(() => t.begehungAbschliessen(b, D4)),
+    r.prepare('SELECT abgeschlossen, dokument_id FROM begehungen WHERE id = ?').get(b)], [true, { abgeschlossen: 0, dokument_id: null }]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

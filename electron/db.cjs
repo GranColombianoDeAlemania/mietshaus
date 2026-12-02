@@ -1718,7 +1718,7 @@ function api(db) {
   const da = dauerModul({ db, all, get, tx, bh });
   const iv = inventarModul({ db, all, get, tx });
   const al = ablaeufeModul({ db, all, get, tx });
-  const bg = begehungModul({ db, all, get, tx, ablaufStarten: al.ablaufStarten });
+  const bg = begehungModul({ db, all, get, tx, ablaufStarten: al.ablaufStarten, wl });
   const dk = diktatModul({ all });
   const jg = jagoModul({ db, all, get });
 
@@ -2151,8 +2151,14 @@ function api(db) {
   const alles = {
     ...bh, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...pr, ...kz, ...basis, ...vorschlaege,
     protokollRueckgaengig: rueckgaengig,
+    // Proof and booking of a duty only from its house's world: linking both worlds is refused always (F-060).
+    pflichtErledigen: (id, o = {}) => {
+      wl.gleich(['objekt', get('SELECT objekt_id FROM pflichten WHERE id = ?', id)?.objekt_id], ['dokument', o?.dokument_id], ['buchung', o?.buchung_id]);
+      return pf.pflichtErledigen(id, o);
+    },
     // A finished inspection also ticks off the duty „Hausbegehung“ of the house (if there is one).
     begehungAbschliessen: (id, dokumentId) => tx(() => {
+      wl.gleich(['objekt', get('SELECT objekt_id FROM begehungen WHERE id = ?', id)?.objekt_id], ['dokument', dokumentId]); // F-060
       const r = bg.begehungAbschliessen(id, dokumentId);
       const b = get('SELECT objekt_id, datum FROM begehungen WHERE id = ?', id);
       const p = b && get(`SELECT id FROM pflichten WHERE objekt_id = ? AND art = 'begehung' AND aktiv = 1`, b.objekt_id);
@@ -2160,7 +2166,12 @@ function api(db) {
       return r;
     }),
     buchen: (b, ohneTx) => { wl.zugriff('objekt', b?.objekt_id); buchungPruefen(b); return bh.buchen(b, ohneTx); },
-    ablesung: (datum, werte, fotos) => { for (const [id, stand] of Object.entries(werte ?? {})) zaehlerPruefen(Number(id), datum, stand); return bh.ablesung(datum, werte, fotos); },
+    ablesung: (datum, werte, fotos) => {
+      for (const [id, stand] of Object.entries(werte ?? {})) zaehlerPruefen(Number(id), datum, stand);
+      // The photo of a reading only from the meter's world (F-060).
+      for (const [id, dok] of Object.entries(fotos ?? {})) wl.gleich(['objekt', get('SELECT objekt_id FROM zaehler WHERE id = ?', Number(id))?.objekt_id], ['dokument', dok]);
+      return bh.ablesung(datum, werte, fotos);
+    },
     // Names behind the change columns of the records (geaendert_benutzer, geaendert_von), for "Zuletzt geändert von …".
     aenderungsNamen: () => ({
       benutzer: Object.fromEntries(all('SELECT id, name FROM benutzer').map((b) => [b.id, b.name])),
@@ -2325,6 +2336,8 @@ function api(db) {
     },
     // Bank lines paid to a loan account are booked as instalments (interest + repayment).
     bankBuchen: (objektId, geldKontoId, zeilen, lernen) => {
+      // A matched invoice only from the house's own world (F-060).
+      for (const z of zeilen ?? []) if (z?.dokument_id) wl.gleich(['objekt', objektId], ['dokument', z.dokument_id]);
       const istDarlehen = (z) => z.konto_id && z.betrag_ct < 0 && dl.darlehenZuKonto(z.konto_id);
       let n = 0;
       for (const z of zeilen.filter(istDarlehen)) {

@@ -5,14 +5,14 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 ## Funde nach Schwere
 | kritisch | hoch | mittel | niedrig | gesamt |
 |---|---|---|---|---|
-| 0 | 10 | 23 | 25 | 58 |
+| 0 | 10 | 24 | 26 | 60 |
 
-- **Behoben: 42**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
+- **Behoben: 44**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
 - **Offen: 16**
   - Rechtsfragen: F-008, F-018, F-042, F-053, F-058
   - Risiken: F-001, F-028, F-030, F-032, F-039, F-041, F-043, F-045, F-056
   - Verbesserungen: F-035, F-036
-- **Typen** (ausgezählt aus FUNDE.md): 41 BUG (davon 5 Sicherheit, 1 Datenschutz, 2 Leistung, 5 Stichtage/Rundung, 1 Testtechnik, 1 Nebenläufigkeit/Protokoll), 5 RECHTSFRAGE, 10 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
+- **Typen** (ausgezählt aus FUNDE.md): 43 BUG (davon 5 Sicherheit, 1 Datenschutz, 2 Leistung, 5 Stichtage/Rundung, 1 Testtechnik, 1 Nebenläufigkeit/Protokoll, 2 Trennung der Welten), 5 RECHTSFRAGE, 10 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
 
 ## Die zehn wichtigsten Funde
 1. **F-026** – hoch, behoben. „Speichern & buchen“ bei Betriebskosten- und WEG-Abrechnung buchte bei jedem Klick erneut. Mieter bzw. Eigentümer wurden doppelt belastet, Mahnung und Zinsen liefen auf den doppelten Betrag.
@@ -31,6 +31,7 @@ Weitere wichtige Funde, alle behoben:
 - **F-038** Die Hausgeld-Mahnung nannte im GiroCode den Verwalter statt der WEG als Empfänger. Die Empfängerüberprüfung der Bank (seit 09.10.2025) meldete deshalb „Name stimmt nicht überein“.
 - **F-047** Setzte der Verwalter ein neues Passwort, blieb ein alter Einladungs- oder Rücksetz-Link gültig. Damit war eine Kontoübernahme möglich.
 - **F-049** Die CO₂-Einstufung rundete den Wert nicht auf eine Nachkommastelle (§ 5 Abs. 1 S. 3 CO2KostAufG): Bei 11,96 kg/m² druckte der Brief „12,0 kg“ und gab dem Vermieter trotzdem 0 % statt 10 %. Im Schaltjahr kam eine Umrechnung mit 365/366 dazu (F-050).
+- **F-059** Die Hintergrund-Analyse hängte ein Foto der Welt Privat an ein WEG-Haus in der Nähe (und umgekehrt). Der Weltfilter der Standortsuche griff ohne Welt der Anfrage nie. Das Foto verschwand aus seiner Welt.
 - **F-055** Eine gesendete E-Mail kam mit Benutzer und Welt einer anderen, gleichzeitigen Anfrage ins Archiv – oder mit dem Systemkontext der Hintergrund-Analyse. Das Änderungsprotokoll nannte den falschen Urheber.
 - **F-046** Journal und Kontoauszug durchsuchten je Buchung alle Belege (1,4 s statt 11 ms bei 3.000 Belegen).
 - **F-031** Kautionszahlungen gingen beim Löschen von Vertrag, Einheit oder Haus verloren.
@@ -59,7 +60,7 @@ Weitere wichtige Funde, alle behoben:
 | Darlehen (Annuität, Sondertilgung, Auszahlung) | testlauf B-27, B-29 | grün nach F-024/F-029 |
 | Betragseingabe und Bank-CSV | testlauf B-20 | grün nach F-023 |
 | Rückgängig/Protokoll, Löschschutz | testlauf B-23, B-29, B-15, Server | grün nach F-019–F-022, F-027, F-033/F-034 |
-| Trennung der Welten Privat/WEG | testlauf B-15 | grün nach F-033 |
+| Trennung der Welten Privat/WEG; Hintergrund-Analyse (Foto-Standort); Fachfunktionen mit Dokument-Verweis (Begehung, Pflicht, Bank, Zählerfoto) | testlauf B-15, R2-W (Gegenproben rot) | grün nach F-033, F-059, F-060 |
 | CSV/ICS-Ausgaben | testlauf B-12 | grün nach F-009/F-010 |
 | Anonymisierung (Art. 17 DSGVO) | testlauf B-21 | grün nach F-017 (F-018 offen) |
 | GiroCode (EPC069-12), Betrag = Briefbetrag, Empfänger | testlauf B-25 | grün nach F-038/F-040 (F-039, F-041 offen) |
@@ -71,7 +72,7 @@ Weitere wichtige Funde, alle behoben:
 | Nebenläufigkeit: zwei gleichzeitige Ersteinrichtungen; Anmelden, Einladung und Passkey auf Prüfen-dann-Warten; Doppel-Schutz parallel; Anfragekontext über `await` (Mail-Versand mit verzögertem SMTP); Konfliktprüfung; Nummernvergabe | servertest (Gegenproben rot), Proben | grün nach F-054, F-055 (F-056 Risiko) |
 | Mutationsprüfung (E-09): 37 gezielte Fehler an Grenzwerten und Rundungen – §§ 555c, 556d, 557b, 558, 559, 559b, 286, 288 BGB, § 7 HeizkostenV, §§ 21, 23, 25 WEG, Zinstage, Kostensprung, Abrechnungsfrist | eigenes Skript, je Lauf ein Fehler gegen Rechentest und Testlauf; neue Tests R2-M mit Handwerten | vorher 22 von 36 gültigen Mutationen erkannt (61 %), jetzt alle 37 (M9 an den Setzer verlegt: der Rückfall `?? 12` ist hinter `NOT NULL DEFAULT 12` unerreichbar) – dabei F-057 behoben, F-058 Rechtsfrage |
 
-Zahlen: Rechentest 813, Testlauf 232, Server 216, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
+Zahlen: Rechentest 813, Testlauf 239, Server 216, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
 
 ## Offene Fragen an den Eigentümer
 **Rechtsfragen** (Prüfdatum jeweils 2026-12-02):
