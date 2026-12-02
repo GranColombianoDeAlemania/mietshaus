@@ -1877,6 +1877,30 @@ function api(db) {
       db.prepare(`UPDATE personen SET anrede = NULL, titel = NULL, vorname = NULL, nachname = ?, firma = NULL, strasse = NULL, plz = NULL, ort = NULL, land = NULL, telefon = NULL, mobil = NULL,
         email = NULL, iban = NULL, bic = NULL, kontoinhaber = NULL, geburtsdatum = NULL, notiz = NULL, ust_id = NULL, steuernr = NULL, web = NULL, zusatz = NULL WHERE id = ?`).run(`Ehemalige Person Nr. ${personId}`, personId);
       db.prepare(`DELETE FROM notizen WHERE ziel_typ = 'person' AND ziel_id = ?`).run(personId);
+      // Contact details also sit in free texts linked to the person (F-017): notes and own fields of their contracts (and
+      // those contracts' change log), their cases with comments and their appointments.
+      const anonym = `CASE WHEN alt IS NULL THEN NULL ELSE '{"anonymisiert":1}' END`;
+      for (const tab of ['mietverhaeltnisse', 'eigentum']) {
+        const ids = all(`SELECT id FROM ${tab} WHERE ? IN (person_id, person2_id)`, personId).map((x) => x.id);
+        for (const id of ids) {
+          db.prepare(`UPDATE ${tab} SET notiz = NULL, zusatz = NULL WHERE id = ?`).run(id);
+          // The contract's account carries the name in its label („Altmieter, Otto – W1“).
+          const typ = tab === 'eigentum' ? 'weg' : 'miete';
+          for (const k of all(`SELECT k.id, e.bezeichnung AS einheit FROM konten k JOIN ${tab} v ON v.id = k.vertrag_id JOIN einheiten e ON e.id = v.einheit_id
+              WHERE k.vertrag_typ = ? AND k.vertrag_id = ?`, typ, id)) {
+            db.prepare('UPDATE konten SET bezeichnung = ? WHERE id = ?').run(`Ehemalige Person Nr. ${personId} – ${k.einheit}`, k.id);
+            db.prepare(`UPDATE protokoll SET alt = ${anonym}, neu = CASE WHEN neu IS NULL THEN NULL ELSE '{"anonymisiert":1}' END WHERE tabelle = 'konten' AND datensatz = ?`).run(k.id);
+          }
+          db.prepare(`UPDATE protokoll SET alt = ${anonym}, neu = CASE WHEN neu IS NULL THEN NULL ELSE '{"anonymisiert":1}' END WHERE tabelle = ? AND datensatz = ?`).run(tab, id);
+          db.prepare(`DELETE FROM notizen WHERE ziel_typ = ? AND ziel_id = ?`).run(tab === 'eigentum' ? 'weg' : 'miete', id);
+        }
+      }
+      const vorgaenge = all('SELECT id FROM vorgaenge WHERE person_id = ?', personId).map((x) => x.id);
+      for (const id of vorgaenge) {
+        db.prepare(`UPDATE vorgaenge SET titel = 'Vorgang (anonymisiert)', beschreibung = NULL WHERE id = ?`).run(id);
+        db.prepare('DELETE FROM vorgangseintraege WHERE vorgang_id = ?').run(id);
+      }
+      db.prepare(`UPDATE termine SET titel = 'Termin (anonymisiert)', notiz = NULL, ort = NULL WHERE person_id = ?`).run(personId);
       db.prepare(`UPDATE protokoll SET alt = CASE WHEN alt IS NULL THEN NULL ELSE '{"anonymisiert":1}' END, neu = CASE WHEN neu IS NULL THEN NULL ELSE '{"anonymisiert":1}' END WHERE tabelle = 'personen' AND datensatz = ?`).run(personId);
       return true;
     }),

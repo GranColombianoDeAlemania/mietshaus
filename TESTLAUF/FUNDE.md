@@ -123,3 +123,18 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Reproduktion:** Zahlung A (300 €) für die BK-Nachzahlung bestimmt, dann storniert (Rücküberweisung); Zahlung B (500 €) ohne Zweck → B wurde zu 300 € auf die Nachzahlung verrechnet, Januarmiete blieb mit 300 € offen. Test B-19.
 - **Erwartet:** B folgt der gesetzlichen Reihenfolge (§ 366 Abs. 2 BGB); offen bleiben Februar und die Nachzahlung.
 - **Status:** behoben – Zweckbestimmungen stornierter Zahlungen zählen nicht.
+
+## F-017 · Anonymisierung ließ Name und Telefonnummer in Freitexten und Kontobezeichnung stehen
+- **Schwere:** mittel · **Typ:** BUG (Datenschutz, Widerspruch zum UI-Text)
+- **Ort:** electron/db.cjs `personAnonymisieren`; Bestätigungstext src/views/Personen.tsx
+- **Reproduktion:** Person mit beendetem Vertrag (Notiz „Otto Altmieter, Tel. 0170 …“), Vorgang und Termin mit Namen → nach „Anonymisieren“ standen Name und Telefonnummer weiter in Vertragsnotiz, Vorgang (mit Kommentaren), Termin, im Personenkonto („Altmieter, Otto – W1“) und im Änderungsprotokoll des Vertrags/Kontos. Test B-21.
+- **Erwartet:** wie im Dialog zugesagt: Name und Kontaktdaten gelöscht.
+- **Rechtsgrundlage:** Art. 17 DSGVO, Prüfdatum 2026-12-02.
+- **Status:** behoben – Vertragsnotizen und Zusatzfelder geleert, Personenkonto umbenannt, Vorgänge (Titel, Beschreibung, Kommentare) und Termine anonymisiert, zugehörige Protokolleinträge und Notizen entfernt. Der Dialog sagt jetzt ehrlich, dass Buchungstexte aus dem Bankimport den Namen noch enthalten können.
+
+## F-018 · Name in Buchungstexten bleibt nach der Anonymisierung (gesperrte Zeiträume)
+- **Schwere:** niedrig · **Typ:** RECHTSFRAGE
+- **Ort:** electron/db.cjs `personAnonymisieren`, Festschreibungs-Trigger
+- **Beobachtung:** Buchungstexte aus dem Bankimport („Otto Altmieter – Miete 03/2012“) enthalten den Namen. In festgeschriebenen Zeiträumen sind sie unveränderbar (GoBD). Anonymisieren ist erst zehn Jahre nach Vertragsende möglich – dann ist die Aufbewahrungsfrist (§ 147 AO: 10 Jahre bzw. 8 Jahre für Buchungsbelege seit 2025) meist abgelaufen.
+- **Frage an den Eigentümer:** Sollen Buchungen nach Ablauf der Aufbewahrungsfrist gelöscht oder ihre Texte bereinigt werden dürfen (Ausnahme von der Festschreibung nur für abgelaufene Fristen)? Prüfdatum 2026-12-02.
+- **Status:** offen.

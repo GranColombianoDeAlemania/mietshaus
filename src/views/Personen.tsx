@@ -97,7 +97,7 @@ export function Personen() {
               </td>
               <td className="aktionen">
                 <button onClick={(e) => { e.stopPropagation(); datenauskunft(p.id); }} title="Auskunft über die gespeicherten Daten (Art. 15 DSGVO)">Auskunft</button>
-                {!!p.anonymisierbar && <button onClick={async (e) => { e.stopPropagation(); if (await bestaetigen(`Alle Verträge von ${personName(p)} sind seit über zehn Jahren beendet. Name und Kontaktdaten jetzt löschen (anonymisieren)? Die Buchungen bleiben, ohne Namen. Das lässt sich nicht rückgängig machen.`, { ja: 'Anonymisieren' })) { await call('personAnonymisieren', p.id); hinweis('Die Person wurde anonymisiert.'); reload(); } }}>Anonymisieren</button>}
+                {!!p.anonymisierbar && <button onClick={async (e) => { e.stopPropagation(); if (await bestaetigen(`Alle Verträge von ${personName(p)} sind seit über zehn Jahren beendet. Name und Kontaktdaten jetzt löschen (anonymisieren)? Gelöscht werden auch Notizen zu den Verträgen, Vorgänge und Termine dieser Person. Die Buchungen bleiben (Buchungstexte aus dem Bankimport können den Namen noch enthalten). Das lässt sich nicht rückgängig machen.`, { ja: 'Anonymisieren' })) { await call('personAnonymisieren', p.id); hinweis('Die Person wurde anonymisiert.'); reload(); } }}>Anonymisieren</button>}
                 <button onClick={(e) => { e.stopPropagation(); setEdit(p); }}>Bearbeiten</button>
               </td>
             </tr>

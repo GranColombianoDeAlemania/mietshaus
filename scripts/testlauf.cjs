@@ -395,5 +395,26 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-19 stornierte Forderung mit Zweck: Geld geht an die älteste Schuld', [o2.summe_ct, o2.offen.map((x) => [x.monat, x.offen_ct])], [20000, [['2026-02', 20000]]]);
 }
 
+// ---------- B-21: anonymisation removes name and contact details also from free texts (Art. 17 DSGVO) ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob } = mietshaus(t);
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  const p = t.save('personen', { anrede: 'Herr', vorname: 'Otto', nachname: 'Altmieter', email: 'otto@example.de', iban: 'DE02120300000000202051' });
+  t.save('mietverhaeltnisse', { einheit_id: e, person_id: p, beginn: '2005-01-01', ende: '2012-12-31', kaltmiete_ct: 50000, notiz: 'Otto Altmieter, Tel. 0170 1234567' });
+  const vg = t.save('vorgaenge', { objekt_id: ob, person_id: p, titel: 'Beschwerde Otto Altmieter', beschreibung: 'ruft an: 0170 1234567' });
+  t.save('termine', { objekt_id: ob, person_id: p, titel: 'Abnahme Altmieter', datum: '2012-12-30' });
+  t.personAnonymisieren(p);
+  const reste = r.prepare(`SELECT
+      (SELECT count(*) FROM mietverhaeltnisse WHERE notiz LIKE '%Altmieter%' OR notiz LIKE '%0170%') +
+      (SELECT count(*) FROM vorgaenge WHERE titel LIKE '%Altmieter%' OR beschreibung LIKE '%0170%') +
+      (SELECT count(*) FROM termine WHERE titel LIKE '%Altmieter%') +
+      (SELECT count(*) FROM konten WHERE bezeichnung LIKE '%Altmieter%') +
+      (SELECT count(*) FROM protokoll WHERE coalesce(alt, '') || coalesce(neu, '') LIKE '%Altmieter%' OR coalesce(alt, '') || coalesce(neu, '') LIKE '%0170%') AS n`).get().n;
+  gleich('B-21/F-017 nach der Anonymisierung kein Name, keine Telefonnummer mehr', reste, 0);
+  gleich('B-21 der Vorgang selbst bleibt (anonym)', t.get('vorgaenge', vg)?.titel, 'Vorgang (anonymisiert)');
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;
