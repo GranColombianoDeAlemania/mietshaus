@@ -35,3 +35,22 @@
   - Höchstens 100 Megapixel je Bild. Aktuelle Handys liefern bis 48 MP.
 - **Abgebrochene Analyse:** Sie wird als Fehler markiert, nicht still erneut versucht, denn ein erneuter Versuch würde wieder abstürzen. Die vorhandene Prüfung „Lesen fehlgeschlagen“ in Cockpit und Prüfbericht macht das sichtbar.
 
+## E-13 · Entscheidungen des Eigentümers zu den offenen Funden (Katalog vom 2026-12-02)
+| Fund | Entscheidung |
+|---|---|
+| F-008 Garagen/Stellplätze, Schlüssel „Einheiten“ | Eigener Wunsch: Garage und Stellplatz bleiben eigene Einheiten, lassen sich aber im Mietvertrag mit einer bestehenden Einheit (Wohnung) verbinden. Annahme bis zur Rückfrage: Eine verbundene Garage zählt beim Schlüssel „Einheiten“ nicht extra, eine einzeln vermietete schon. |
+| F-013 bauliche Veränderung | bestätigt (einfache Mehrheit beschließt, doppelt qualifizierte Mehrheit verteilt die Kosten auf alle) |
+| F-042 erste Miete bei Einzug mitten im Monat | 3. Werktag ab Einzug; der Teilbetrag des Einzugsmonats muss gebucht werden, nicht erst ab dem Folgemonat. Sonst bleibt die Fälligkeit am Monatsanfang. |
+| F-058 Verzugszinsen auf Nachzahlungen | Hinweis nach § 286 Abs. 3 S. 1 Hs. 2 BGB in den Abrechnungsbrief |
+| F-018 Namen in festgeschriebenen Buchungstexten | nach Ablauf der Aufbewahrungsfrist anonymisieren; Beträge und Konten bleiben |
+| F-053 CO₂-Einstufung bei kurzem Zeitraum | trifft beim Eigentümer nicht zu (kein CO₂-Kostenaufteilungsfall); keine Änderung |
+| F-061 Dauerausgabe mit Termin im gesperrten Zeitraum | am ersten offenen Tag buchen, Text nennt den eigentlichen Termin |
+| F-028 angefochtener Beschluss | Ergebnis sperren; Status, Vermerk, Gericht bleiben änderbar |
+| F-030 doppelte Sonderumlage am selben Tag | Rückfrage |
+| F-032 Kautionszinsen | in der Kautionsabrechnung vorschlagen |
+| F-041 Fußzeile der Zahlungsbriefe | Hauskonto (wie im GiroCode) |
+| F-043 / „Mietmonat ab Einzug“ | Option entfernen: alle Verträge nach Kalendermonat mit Teilmonat bei Ein- und Auszug; bestehende Verträge mit Vorschau umstellen |
+| F-039 GiroCode-Zweck | byte-genau auf 331 Byte kürzen |
+| Verbesserungen | alle vier: F-035 Zähler im Änderungsprotokoll, F-036 Zinsen abschnittsweise, Häuser archivieren statt löschen, zentrale Weltprüfung beim Speichern |
+| Runde 2 | WEG-Ablauf komplett über den Server |
+
