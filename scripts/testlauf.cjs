@@ -1212,5 +1212,65 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
     [glas('2024-01-01', '2024-12-31'), glas('2025-01-01', '2025-12-31')], [['fehler'], ['info']]);
 }
 
+// ---------- Runde 2 · Rollen quer: private Finanzen zweier Benutzer, sensible Tabellen, Claude-Werkzeuge ----------
+// The server puts the signed-in user's id in front of every fin… call (server.cjs aufrufen); the functions themselves must
+// then keep each user's rows to that user – also when B passes A's row ids. Invented data only.
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const A = 1, B = 2;
+  const kA = t.finKontoSpeichern(A, { name: 'A-Giro', anfang_ct: 100000 });
+  const katA = t.finKategorieSpeichern(A, { name: 'A-Lebensmittel', art: 'ausgabe' });
+  const bA = t.finBuchungSpeichern(A, { konto_id: kA, datum: '2026-11-02', betrag_ct: -5000, empfaenger: 'A-Laden', kategorie_id: katA });
+  const dA = t.finDauerSpeichern(A, { konto_id: kA, empfaenger: 'A-Vermieter', betrag_ct: -80000, naechste: '2026-12-01' });
+  t.finBudgetSetzen(A, katA, 30000);
+  const kB = t.finKontoSpeichern(B, { name: 'B-Giro' });
+  const katB = t.finKategorieSpeichern(B, { name: 'B-Kategorie', art: 'ausgabe' });
+  const stand = () => JSON.stringify(['fin_konten', 'fin_kategorien', 'fin_buchungen', 'fin_dauer', 'fin_budgets']
+    .map((tab) => r.prepare(`SELECT * FROM ${tab} WHERE benutzer = ? ORDER BY 1, 2`).all(A)));
+  const vorher = stand();
+  const versuche = {
+    'Konto ändern': () => t.finKontoSpeichern(B, { id: kA, name: 'gekapert' }),
+    'Konto löschen': () => t.finKontoLoeschen(B, kA),
+    'Konto abgleichen': () => t.finAbgleich(B, kA, { bank_saldo_ct: 1, ausgleichen: true }),
+    'Konto-Prognose lesen': () => t.finKontoPrognose(B, kA),
+    'Tilgungsplan lesen': () => t.finTilgungsplan(B, kA),
+    'in A-Konto buchen': () => t.finBuchungSpeichern(B, { konto_id: kA, datum: '2026-11-03', betrag_ct: -1, empfaenger: 'B in A' }),
+    'A-Kategorie benutzen': () => t.finBuchungSpeichern(B, { konto_id: kB, datum: '2026-11-03', betrag_ct: -1, empfaenger: 'B', kategorie_id: katA }),
+    'Umbuchung auf A-Konto': () => t.finBuchungSpeichern(B, { konto_id: kB, gegenkonto_id: kA, datum: '2026-11-03', betrag_ct: -1 }),
+    'Buchung ändern': () => t.finBuchungSpeichern(B, { id: bA, konto_id: kB, datum: '2026-11-03', betrag_ct: -1 }),
+    'Buchung löschen': () => t.finBuchungLoeschen(B, bA),
+    'Buchung aufteilen': () => t.finBuchungTeilen(B, bA, [{ betrag_ct: -2500 }, { betrag_ct: -2500 }]),
+    'Kategorie ändern': () => t.finKategorieSpeichern(B, { id: katA, name: 'x', art: 'ausgabe' }),
+    'Kategorie löschen': () => t.finKategorieLoeschen(B, katA),
+    'Budget setzen': () => t.finBudgetSetzen(B, katA, 1),
+    'Dauerauftrag löschen': () => t.finDauerLoeschen(B, dA),
+    'Dauerauftrag buchen': () => t.finDauerBuchen(B, dA),
+    'Dauerauftrag-Verlauf lesen': () => t.finDauerVerlauf(B, dA),
+    'Dauerauftrag auf A-Gegenkonto': () => t.finDauerSpeichern(B, { konto_id: kB, gegenkonto_id: kA, empfaenger: 'x', betrag_ct: -1, naechste: '2026-12-01' }),
+    'Import in A-Konto': () => t.finImport(B, kA, [{ datum: '2026-11-04', betrag_ct: -1, empfaenger: 'Import in A' }]),
+    'Buchung übergeben': () => t.finUebergeben(B, bA, { ziel: 'projekt', projekt_id: 1 }),
+  };
+  const durch = Object.entries(versuche).filter(([, f]) => fehlerVon(f) === 'kein Fehler').map(([name]) => name);
+  // Calls that take lists or filter quietly: no error, but no effect on A's rows and nothing of A in the answer.
+  const leise = [t.finKategorisieren(B, [bA], katB), t.finGesehen(B, [bA]), t.finBuchungen(B, { konto_id: kA }).length, t.finKonten(B).filter((k) => k.id === kA).length];
+  gleich('R2-R Private Finanzen: B kommt mit A-Kennungen an nichts von A (20 Versuche)', durch, []);
+  gleich('R2-R Private Finanzen: Sammelaufrufe von B ändern und zeigen nichts von A', [leise.map((x) => (typeof x === 'object' ? x?.changes ?? x : x)), stand() === vorher], [[0, 0, 0, 0], true]);
+
+  // The generic table functions (save, remove, liste, get – any signed-in user via /api/call) know no table with logins,
+  // sessions, settings, the change log or anyone's private finances.
+  const sensibel = ['benutzer', 'sitzungen', 'passkeys', 'einstellungen', 'protokoll', 'mitteilungen', 'rueckmeldungen', 'push_abos', 'fin_konten', 'fin_buchungen', 'fin_kategorien', 'fin_dauer'];
+  const offen = sensibel.filter((tab) => [() => t.liste(tab), () => t.get(tab, 1), () => t.save(tab, { id: 1 }), () => t.remove(tab, 1)]
+    .some((f) => !/Unbekannte Tabelle/.test(fehlerVon(f))));
+  gleich('R2-R Allgemeine Tabellenaufrufe verweigern Zugänge, Einstellungen, Protokoll und private Finanzen', offen, []);
+
+  // Claude's tools reach the business functions directly, past the Verwalter checks of server.cjs aufrufen(): none of them
+  // may call a function those checks (or the per-user id) protect.
+  const quelle = require('fs').readFileSync(require('path').join(__dirname, '../electron/mcpWerkzeuge.cjs'), 'utf8');
+  const geschuetzt = [...quelle.matchAll(/\bdb\.([a-zA-Z]+)\(/g)].map((m) => m[1])
+    .filter((fn) => /^(remove|rueckgaengig|protokollRueckgaengig|setzeEinstellungen|anonymisieren|papierkorbLeeren|dokumentEndgueltig)$|^(fin|benutzer|sicherung|mitteilung|rueckmeldung)/.test(fn));
+  gleich('R2-R Claude-Werkzeuge rufen keine Verwalter- oder benutzereigenen Funktionen auf', [...new Set(geschuetzt)], []);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;
