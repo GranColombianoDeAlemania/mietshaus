@@ -193,3 +193,43 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Erwartet:** Soll-Stand − nicht gezahlte Zuführungen + Zinserträge = Ist-Stand, wie die Tabelle es darstellt.
 - **Rechtsgrundlage:** Vermögensbericht mit Stand der Erhaltungsrücklage (§ 28 Abs. 4 WEG). Prüfdatum 2026-12-02.
 - **Status:** behoben – angezeigt werden nur die Zinsen des Rücklagenkontos (wie im Ist-Stand), Zinsen früherer Jahre in eigener Zeile.
+
+## F-026 · „Speichern & buchen“ buchte das Abrechnungsergebnis bei jedem Klick erneut
+- **Schwere:** hoch · **Typ:** BUG (Rechenfehler auf dem Mieter- bzw. Eigentümerkonto)
+- **Ort:** electron/abrechnung.cjs `abrechnungBuchen`; Aufrufer src/views/NkAbrechnung.tsx und src/views/WegAbrechnung.tsx `speichernUndBuchen`
+- **Reproduktion (Test B-29, Handwerte):** Nachzahlung 123,45 € gebucht, dann „Speichern & buchen“ noch einmal (z. B. nach dem Öffnen der gespeicherten Abrechnung). Auf dem Mieterkonto stehen 2 × 123,45 € = 246,90 €. Jeder Klick legt einen neuen Datensatz in `abrechnungen` an, deshalb hielt auch das Kennzeichen `gebucht` nichts auf. Mahnwesen und offene Posten rechnen danach mit dem doppelten Betrag.
+- **Erwartet:** Eine Abrechnung wird je Konto einmal gebucht. Eine berichtigte Abrechnung bucht man erst nach dem Storno der alten Buchung.
+- **Rechtsgrundlage:** Die Nachforderung aus der Betriebskostenabrechnung besteht einmal je Abrechnungszeitraum (§ 556 Abs. 3 BGB). Die WEG beschließt Nachschüsse bzw. Abrechnungsspitze aus der Jahresabrechnung einmal (§ 28 Abs. 2 WEG). Prüfdatum 2026-12-02.
+- **Status:** behoben. Ist auf einem Konto bereits eine nicht stornierte Buchung „<Text> Nachzahlung/Guthaben“ vorhanden, lehnt `abrechnungBuchen` ab. Die Meldung nennt Konto und Datum und den Weg über das Storno. Nach einem Storno und für ein anderes Jahr geht die Buchung weiter.
+
+## F-027 · Haus löschen nahm alle Buchungen, Abrechnungen und die Beschluss-Sammlung mit
+- **Schwere:** hoch · **Typ:** BUG (Datenverlust, Widerspruch zu den eigenen Regeln)
+- **Ort:** electron/db.cjs `remove` (Tabelle `objekte`); server/server.cjs (Rechte); Oberfläche src/views/Objekte.tsx (nur „Wirklich löschen?“)
+- **Reproduktion (Test B-29):** Ein Haus mit Mietvertrag, einer Mietzahlung und einer gebuchten Abrechnung lässt sich löschen. Danach sind 0 von 8 Buchungen übrig. Einheiten und Verträge mit Buchungen lehnen das Löschen dagegen ab („Trage stattdessen ein Vertragsende ein“). Über das Haus liefen beide Regeln per ON DELETE CASCADE ins Leere. Nur Buchungen im festgeschriebenen Zeitraum hielten über den Sperr-Trigger stand (B-01). Im Server konnte außerdem jeder Benutzer ohne Verwalterrecht ein WEG-Haus samt Beschluss-Sammlung löschen; einzelne Beschlüsse darf seit F-020 nur ein Verwalter löschen.
+- **Erwartet:** Was an Einheit und Vertrag geschützt ist, bleibt auch beim Löschen des Hauses erhalten. Ein versehentlich angelegtes Haus mit nur automatischen Monats-Sollstellungen bleibt löschbar, wie beim Vertrag.
+- **Rechtsgrundlage:** Aufbewahrung von Büchern und Aufzeichnungen (10 Jahre) und Buchungsbelegen (8 Jahre seit BEG IV, 2025) nach § 147 Abs. 1, 3 AO, soweit eine Pflicht besteht. Unveränderbarkeit nach § 146 Abs. 4 AO. Beschluss-Sammlung nach § 24 Abs. 7, 8 WEG. Prüfdatum 2026-12-02.
+- **Status:** behoben. Gibt es Buchungen außer automatischen Monats-Sollstellungen, Mahnungen oder Ratenpläne, lehnt `remove('objekte')` ab. Hat das Haus Beschlüsse, darf es im Server nur ein Verwalter löschen (403). Verbesserungsvorschlag an den Eigentümer: ein Haus „archivieren“ (ausblenden) statt löschen, und endgültig löschen erst nach Ablauf der Aufbewahrungsfrist.
+
+## F-028 · Ergebnis eines angefochtenen Beschlusses über das Formular änderbar
+- **Schwere:** mittel · **Typ:** RISIKO
+- **Ort:** src/views/WegExtras.tsx (Beschluss-Sammlung, Formular) bzw. `save('beschluesse', …)`; Gegenstück electron/verwaltung.cjs `topBeschliessen` (Zeile ~274)
+- **Reproduktion (Probe):** Ein Beschluss mit Status „angefochten“ wird mit `ergebnis: 'abgelehnt'` und geändertem Text gespeichert. Das Speichern gelingt. Beim erneuten Abstimmen über den Tagesordnungspunkt sperrt die App dagegen ausdrücklich: „ist angefochten – das Ergebnis lässt sich nicht mehr ändern“.
+- **Erwartet (fachlich):** Ein angefochtener Beschluss behält Wortlaut und verkündetes Ergebnis. Eintragen lassen sich nur die Anfechtung, das Urteil oder die Aufhebung als Vermerk bzw. Status. Eine gerichtliche Beschlussersetzung wird ein eigener Eintrag.
+- **Rechtsgrundlage:** § 24 Abs. 7 S. 3 WEG (Anfechtung und Aufhebung sind anzumerken), § 44 Abs. 1 WEG (Anfechtungs- und Beschlussersetzungsklage). Prüfdatum 2026-12-02.
+- **Status:** offen, Entscheidung beim Eigentümer. Nicht geändert, weil das Formular bewusst auch Korrekturen von Hand zulässt, etwa Tippfehler oder nachgetragene Umlaufbeschlüsse. Vorschlag: Bei Status „angefochten“ oder „aufgehoben“ sind Ergebnis und Text gesperrt; Status, Vermerk und Gericht bleiben änderbar.
+
+## F-029 · „Auszahlung buchen“ beim Darlehen buchte den vollen Betrag bei jedem Klick erneut
+- **Schwere:** mittel · **Typ:** BUG (Rechenfehler, Restschuld verdoppelt)
+- **Ort:** electron/darlehen.cjs `darlehenAuszahlungBuchen`; Knopf in src/views/Steckbrief.tsx (bleibt nach dem Buchen sichtbar)
+- **Reproduktion (Test B-29, Handwerte):** Darlehen 100.000 €, Auszahlung gebucht → Darlehenskonto −100.000 €. Ein zweiter Klick (mit Rückfrage, aber ohne Hinweis, dass schon gebucht ist) → −200.000 €. „Restschuld Ist“ im Steckbrief und die Bank zeigen 100.000 € zu viel.
+- **Erwartet:** Ein Darlehen wird einmal ausgezahlt; die Funktion bucht immer den vollen Darlehensbetrag, Teilauszahlungen kennt sie nicht.
+- **Rechtsgrundlage:** keine Rechtsfrage (Rechenrichtigkeit). Prüfdatum 2026-12-02.
+- **Status:** behoben – abgelehnt, wenn das Darlehenskonto schon eine nicht stornierte Gutschrift (Auszahlung) hat; nach Storno geht es wieder. Stornos von Raten zählen nicht.
+
+## F-030 · Sonderumlage lässt sich mit denselben Angaben sofort ein zweites Mal buchen
+- **Schwere:** niedrig · **Typ:** RISIKO
+- **Ort:** src/views/Ruecklagen.tsx `sonderumlage` (Maske behält die Werte, Knopf bleibt aktiv); electron/abrechnung.cjs `sonderumlage` (keine Prüfung)
+- **Reproduktion (Code-Stelle):** Nach dem Buchen stehen Betrag, Datum und Text unverändert in der Maske; ein zweiter Klick belastet alle Eigentümer noch einmal.
+- **Erwartet (Vorschlag):** Rückfrage, wenn eine Sonderumlage mit gleichem Text, Datum und Betrag schon gebucht ist, oder die Maske nach dem Buchen leeren.
+- **Rechtsgrundlage:** Sonderumlage als Beschluss über Nachschüsse (§ 28 Abs. 1 WEG) – je Beschluss eine Belastung. Prüfdatum 2026-12-02.
+- **Status:** offen – nicht geändert, weil zwei gleich lautende Umlagen am selben Tag (etwa zwei Raten) denkbar sind; Entscheidung beim Eigentümer.

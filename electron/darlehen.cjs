@@ -125,6 +125,11 @@ module.exports = function darlehen({ db, all, get, tx, bh }) {
     darlehenAuszahlungBuchen: (id, geldKontoId) => tx(() => {
       const d = get('SELECT * FROM darlehen WHERE id = ?', id);
       const k = konten(d.objekt_id, d);
+      // A loan is paid out once (F-029): the button stays on screen, and a second click booked the full amount again and
+      // doubled the debt. A cancelled payout (wrong account chosen) does not count, nor does a cancelled instalment.
+      const schon = get(`SELECT b.datum FROM buchungen b WHERE b.haben_id = ? AND b.art <> 'storno'
+        AND NOT EXISTS (SELECT 1 FROM buchungen s WHERE s.storno_von = b.id) ORDER BY b.datum LIMIT 1`, k.konto_id);
+      if (schon) throw new Error(`Für dieses Darlehen ist schon eine Auszahlung gebucht (am ${schon.datum.split('-').reverse().join('.')}). War sie falsch, storniere sie zuerst.`);
       return bh.buchenIntern({ objekt_id: d.objekt_id, datum: d.auszahlung ?? d.erste_rate, text: `Auszahlung Darlehen ${d.bank}`,
         positionen: [{ soll_id: geldKontoId, haben_id: k.konto_id, betrag_ct: d.betrag_ct }] });
     }),

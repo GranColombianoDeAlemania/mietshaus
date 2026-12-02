@@ -407,6 +407,10 @@ async function starten(o) {
     if (o.modus === 'server' && !w.benutzer?.verwalter && ((fn === 'remove' && argumente[0] === 'beschluesse') || (fn === 'protokollRueckgaengig'
       && !!raw.prepare(`SELECT 1 FROM protokoll WHERE id = ? AND tabelle = 'beschluesse' AND aktion = 'angelegt'`).get(Number(argumente[0]) || 0))))
       throw new Fehler(403, 'Einträge der Beschluss-Sammlung darf nur ein Verwalter löschen. Sonst den Status auf „aufgehoben“ setzen.');
+    // Deleting the house would take the whole register with it (F-027).
+    if (o.modus === 'server' && !w.benutzer?.verwalter && fn === 'remove' && argumente[0] === 'objekte'
+      && !!raw.prepare('SELECT 1 FROM beschluesse WHERE objekt_id = ?').get(Number(argumente[1]) || 0))
+      throw new Fehler(403, 'Zu diesem Haus gibt es eine Beschluss-Sammlung; ein solches Haus darf nur ein Verwalter löschen.');
     // The server's own functions (e.g. „Meine Aufgaben“) see this request's user and world too.
     if (NUR_SERVER.has(fn)) { kontext(req, w); return [await fachlich(() => serverFunktion(fn, args, w)), {}]; }
     if (typeof fn !== 'string' || typeof roh[fn] !== 'function') throw new Fehler(400, `Unbekannte Funktion: ${fn}`);

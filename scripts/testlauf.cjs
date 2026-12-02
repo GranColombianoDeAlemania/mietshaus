@@ -605,5 +605,63 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-27/F-024 Darlehenskonto = Restschuld laut Plan', [-t.saldoBis(dk, '2026-12-31'), t.tilgungsplan(dl).zeilen[1].rest_ct], [7961624, 7961624]);
 }
 
+// ---------- B-29: rules only the screen checked – booking a statement twice, deleting a house with its books ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank } = mietshaus(t, { bezeichnung: 'Doppelhaus' });
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: t.save('personen', { anrede: 'Frau', vorname: 'D', nachname: 'Doppel' }), beginn: '2025-01-01', kaltmiete_ct: 50000 });
+  const k = t.kontoVon('miete', v).id;
+  const abr = (n) => r.prepare(`SELECT id, betrag_ct FROM buchungen b WHERE (soll_id = ?1 OR haben_id = ?1) AND art = 'abrechnung'
+    AND NOT EXISTS (SELECT 1 FROM buchungen s WHERE s.storno_von = b.id)`).all(k).map((x) => (n ? x : x.betrag_ct));
+  // „Speichern & buchen“ a second time (again after opening the saved statement) charged the tenant a second time:
+  // 123.45 € arrears became 246.90 € on the account (F-026).
+  gleich('B-29 erste Buchung der Abrechnung', t.abrechnungBuchen(ob, 'nk_ergebnis', '2026-03-01', 'BK-Abrechnung 2025', [{ konto_id: k, ergebnis_ct: 12345 }]), 1);
+  gleich('B-29/F-026 dieselbe Abrechnung ein zweites Mal buchen wird abgelehnt',
+    /schon gebucht/.test(fehlerVon(() => t.abrechnungBuchen(ob, 'nk_ergebnis', '2026-03-02', 'BK-Abrechnung 2025', [{ konto_id: k, ergebnis_ct: 12345 }]))), true);
+  gleich('B-29/F-026 Nachzahlung steht nur einmal auf dem Mieterkonto', abr(), [12345]);
+  // A corrected statement: cancel the old posting, then book again – that has to keep working.
+  t.buchungStornieren(abr(true)[0].id, '2026-03-05');
+  gleich('B-29/F-026 nach Storno lässt sich die berichtigte Abrechnung buchen', t.abrechnungBuchen(ob, 'nk_ergebnis', '2026-03-05', 'BK-Abrechnung 2025', [{ konto_id: k, ergebnis_ct: 10000 }]), 1);
+  gleich('B-29/F-026 danach gilt nur die berichtigte Nachzahlung', abr(), [10000]);
+  // A credit (Guthaben) is guarded the same way; another year is another statement.
+  gleich('B-29/F-026 Guthaben ebenso geschützt', /schon gebucht/.test(fehlerVon(() => t.abrechnungBuchen(ob, 'nk_ergebnis', '2026-03-06', 'BK-Abrechnung 2025', [{ konto_id: k, ergebnis_ct: -5000 }]))), true);
+  gleich('B-29/F-026 Abrechnung eines anderen Jahres geht', t.abrechnungBuchen(ob, 'nk_ergebnis', '2027-03-01', 'BK-Abrechnung 2026', [{ konto_id: k, ergebnis_ct: -5000 }]), 1);
+
+  // A unit or a contract with postings cannot be deleted („Trage stattdessen ein Vertragsende ein“) – deleting the house
+  // took them all with it, after a mere „Wirklich löschen?“: payments, statements, the whole books (F-027).
+  t.buchen({ objekt_id: ob, datum: '2026-02-01', text: 'Miete Februar', positionen: [{ soll_id: bank, haben_id: k, betrag_ct: 50000 }] });
+  const vorher = r.prepare('SELECT count(*) AS n FROM buchungen WHERE objekt_id = ?').get(ob).n;
+  gleich('B-29/F-027 Haus mit Zahlungen nicht löschbar', /Buchungen/.test(fehlerVon(() => t.remove('objekte', ob))), true);
+  gleich('B-29/F-027 Buchungen bleiben vollständig', r.prepare('SELECT count(*) AS n FROM buchungen WHERE objekt_id = ?').get(ob).n, vorher);
+  // A house entered by mistake – only the automatic monthly charges of its contract – can still be deleted.
+  const ob2 = t.neuesObjekt({ bezeichnung: 'Versehen', art: 'miete', strasse: 'Irrweg 2', plz: '10115', ort: 'Berlin' });
+  const e2 = t.save('einheiten', { objekt_id: ob2, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 40 });
+  t.save('mietverhaeltnisse', { einheit_id: e2, person_id: t.save('personen', { anrede: 'Herr', vorname: 'V', nachname: 'Versehen' }), beginn: '2026-01-01', kaltmiete_ct: 40000 });
+  gleich('B-29/F-027 Haus nur mit automatischen Monats-Sollstellungen bleibt löschbar',
+    [r.prepare(`SELECT count(*) AS n FROM buchungen WHERE objekt_id = ? AND art = 'soll'`).get(ob2).n > 0, fehlerVon(() => t.remove('objekte', ob2)), r.prepare('SELECT count(*) AS n FROM objekte WHERE id = ?').get(ob2).n],
+    [true, 'kein Fehler', 0]);
+}
+
+// ---------- B-29 (same cause): „Auszahlung buchen“ of a loan stays on screen and booked the full amount every time ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank } = mietshaus(t, { bezeichnung: 'Auszahlhaus' });
+  const dl = t.darlehenSpeichern({ objekt_id: ob, bank: 'Testbank', betrag_ct: 10000000, zinssatz: 3, tilgung_satz: 2, erste_rate: '2026-01-30', auszahlung: '2026-01-02' });
+  const dk = r.prepare('SELECT konto_id FROM darlehen WHERE id = ?').get(dl).konto_id;
+  const g = t.darlehenAuszahlungBuchen(dl, bank);
+  gleich('B-29 Auszahlung 100.000 € gebucht: Darlehenskonto −100.000 €', t.saldoBis(dk, '2026-12-31'), -10000000);
+  // A second click: the debt doubled to 200,000 € (rest_ist in the Steckbrief), the bank showed 200,000 € received (F-029).
+  gleich('B-29/F-029 zweite Auszahlung wird abgelehnt', /schon eine Auszahlung gebucht/.test(fehlerVon(() => t.darlehenAuszahlungBuchen(dl, bank))), true);
+  gleich('B-29/F-029 Darlehenskonto bleibt bei −100.000 €', t.saldoBis(dk, '2026-12-31'), -10000000);
+  // A cancelled payout (wrong bank account chosen) can be booked again; cancelled instalments do not count as payouts.
+  const rate = t.darlehenRateBuchen(dl, bank, '2026-01-30', 41667);
+  t.buchungStornieren(r.prepare('SELECT min(id) AS id FROM buchungen WHERE gruppe = ?').get(rate).id, '2026-01-31'); // the whole instalment (group)
+  t.buchungStornieren(g, '2026-01-31');
+  gleich('B-29/F-029 nach Storno lässt sich die Auszahlung wieder buchen', [fehlerVon(() => t.darlehenAuszahlungBuchen(dl, bank)), t.saldoBis(dk, '2026-12-31')], ['kein Fehler', -10000000]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

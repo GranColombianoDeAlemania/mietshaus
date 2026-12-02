@@ -231,6 +231,7 @@ function client(adresse) {
     pruefe('Ben löscht keinen Beschluss', await nein(ben.call('remove', 'beschluesse', bs)));
     const pe = (await ben.call('protokoll', { tabelle: 'beschluesse' })).find((x) => x.datensatz === bs && x.aktion === 'angelegt');
     pruefe('F-020 Ben löscht keinen Beschluss über „Rückgängig“', !!pe && await nein(ben.call('protokollRueckgaengig', pe.id)) && !!raw.prepare('SELECT 1 FROM beschluesse WHERE id = ?').get(bs));
+    pruefe('F-027 Ben löscht kein Haus samt Beschluss-Sammlung', await nein(ben.call('remove', 'objekte', o)) && !!raw.prepare('SELECT 1 FROM beschluesse WHERE id = ?').get(bs));
     const annaDarf = await anna.call('protokollRueckgaengig', pe?.id).then(() => '', (e) => e.message);
     pruefe('F-020/F-021 Anna (Verwalter) nimmt die Neuanlage zurück', !annaDarf && !raw.prepare('SELECT 1 FROM beschluesse WHERE id = ?').get(bs), annaDarf);
   }

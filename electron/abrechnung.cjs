@@ -767,6 +767,13 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh }) {
     abrechnungBuchen: (objektId, kategorie, datum, text, liste) => tx(() => {
       const gegen = get(`SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'einnahme' AND kategorie = ? ORDER BY nr LIMIT 1`, objektId, kategorie);
       if (!gegen) throw new Error('Das Ergebniskonto der Abrechnung fehlt im Kontenplan.');
+      // A statement is booked once (F-026): a second „Speichern & buchen“ – also after opening the saved statement –
+      // would charge or credit every account again. A corrected statement: cancel the old posting first.
+      const schon = db.prepare(`SELECT b.datum FROM buchungen b WHERE b.art = 'abrechnung' AND (b.soll_id = ?1 OR b.haben_id = ?1)
+        AND b.text IN (?2, ?3) AND NOT EXISTS (SELECT 1 FROM buchungen s WHERE s.storno_von = b.id) LIMIT 1`);
+      const doppelt = liste.filter((e) => e.konto_id && e.ergebnis_ct).map((e) => [e.konto_id, schon.get(e.konto_id, `${text} Nachzahlung`, `${text} Guthaben`)])
+        .filter(([, x]) => x).map(([k, x]) => `${get('SELECT bezeichnung FROM konten WHERE id = ?', k)?.bezeichnung ?? 'Konto'} (am ${x.datum.split('-').reverse().join('.')})`);
+      if (doppelt.length) throw new Error(`„${text}“ ist schon gebucht: ${doppelt.join(', ')}. Soll die Abrechnung neu gelten, storniere zuerst die alte Buchung.`);
       const st = db.prepare(`INSERT INTO buchungen (objekt_id, datum, text, betrag_ct, soll_id, haben_id, art) VALUES (?, ?, ?, ?, ?, ?, 'abrechnung')`);
       let n = 0;
       for (const e of liste) {

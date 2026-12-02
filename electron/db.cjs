@@ -1783,6 +1783,15 @@ function api(db) {
           WHERE (k.vertrag_typ = 'miete' AND k.vertrag_id IN (SELECT id FROM mietverhaeltnisse WHERE einheit_id = ?1))
              OR (k.vertrag_typ = 'weg' AND k.vertrag_id IN (SELECT id FROM eigentum WHERE einheit_id = ?1))`, id).n)
         throw new Error('Für Verträge dieser Einheit gibt es Buchungen; die Einheit kann nicht gelöscht werden.');
+      // The same for the whole house: its books stay (F-027). Only the automatic monthly charges of a house entered by
+      // mistake go with it, as with a contract.
+      if (table === 'objekte') {
+        if (get(`SELECT count(*) AS n FROM buchungen WHERE objekt_id = ? AND NOT (art = 'soll' AND monat IS NOT NULL)`, id).n)
+          throw new Error('Zu diesem Haus gibt es Zahlungen oder andere Buchungen; sie müssen erhalten bleiben. Das Haus kann deshalb nicht gelöscht werden.');
+        if (get(`SELECT (SELECT count(*) FROM mahnungen WHERE konto_id IN (SELECT id FROM konten WHERE objekt_id = ?1))
+            + (SELECT count(*) FROM ratenplaene WHERE konto_id IN (SELECT id FROM konten WHERE objekt_id = ?1)) AS n`, id).n)
+          throw new Error('Zu diesem Haus gibt es Mahnungen oder Ratenpläne; sie müssen erhalten bleiben. Das Haus kann deshalb nicht gelöscht werden.');
+      }
       remove(table, id);
       if (SYNC.has(table)) bh.syncKonten();
     },
