@@ -744,5 +744,57 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-15 ohne Welt (Claude, Hintergrund) ist alles erreichbar', !!t.get('vorgaenge', vg) && !!t.get('projekte', pj2) && !!weg, true);
 }
 
+// ---------- B-11: default interest (§ 288 BGB) – edge cases with hand values ----------
+// Base rates (§ 247 BGB) checked against public sources on 2026-12-02: 1.27 % from 1 Jan 2026, 1.52 % from 1 Jul 2026.
+{
+  const bz = require('../electron/basiszins.cjs');
+  gleich('B-11 Basiszins 01.01.2026 = 1,27 %, 01.07.2026 = 1,52 %, 31.12.2022 = −0,88 %', [bz.basiszinsAm('2026-03-01'), bz.basiszinsAm('2026-07-01'), bz.basiszinsAm('2022-12-31')], [1.27, 1.52, -0.88]);
+  // 1,000 € from 25 Jun to 5 Jul 2025 (both days included): 6 days at 2.27 + 5 = 7.27 %, 5 days at 1.27 + 5 = 6.27 %.
+  // 100,000 × 7.27 % × 6/365 = 119.51 ct; × 6.27 % × 5/365 = 85.89 ct → 205 ct. Between businesses 11.27 % / 10.27 %:
+  // 185.26 + 140.68 = 325.94 → 326 ct.
+  gleich('B-11 Verbraucher über den Wechsel 1.7.2025', bz.verzugszins(100000, '2025-06-25', '2025-07-05', 5).ct, 205);
+  gleich('B-11 Unternehmer (+9 Punkte, § 288 Abs. 2 BGB)', bz.verzugszins(100000, '2025-06-25', '2025-07-05', 9).ct, 326);
+  // Negative base rate until 2022: 12 days at 4.12 % (135.45 ct) and 10 days at 6.62 % (181.37 ct) → 317 ct.
+  gleich('B-11 negativer Basiszins bis 31.12.2022', bz.verzugszins(100000, '2022-12-20', '2023-01-10', 5).ct, 317);
+  gleich('B-11 Stichtag vor Verzugsbeginn: kein Zins', [bz.verzugszins(100000, '2026-02-10', '2026-02-09', 5).ct, bz.verzugszins(100000, '2026-02-10', '2026-02-09', 5).tage], [0, 0]);
+  // The year counts 365 days also in a leap year (as documented): 28 Feb – 1 Mar 2024 = 3 days at 8.62 % → 70.85 → 71 ct.
+  gleich('B-11 Schaltjahr: 3 Tage, 365er-Jahr', bz.verzugszins(100000, '2024-02-28', '2024-03-01', 5).ct, 71);
+}
+{
+  // Rent due by the 3rd working day (§ 556b Abs. 1 BGB, Saturday not counted). January 2026: 1 Jan holiday, Fri 2, Mon 5,
+  // Tue 6 → due 6 Jan in Berlin; in Bavaria 6 Jan is a holiday → due Wed 7 Jan. Interest from the day after.
+  for (const [land, faellig, tage] of [['BE', '2026-01-06', 25], ['BY', '2026-01-07', 24]]) {
+    const r = open(':memory:');
+    const t = api(r);
+    const { ob } = mietshaus(t, { bezeichnung: `Zinshaus ${land}`, bundesland: land });
+    t.setzeEinstellungen({ auto_soll_ab: '2026-01' }); // charges from January (automation started then)
+    const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+    const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: t.save('personen', { anrede: 'Herr', vorname: 'Z', nachname: 'Zins' }), beginn: '2026-01-01', kaltmiete_ct: 50000 });
+    const k = t.kontoVon('miete', v).id;
+    const z = t.verzugszinsen(k, '2026-01-31');
+    // 500 € × 6.27 % × 25/365 = 214.73 → 215 ct (Berlin); × 24/365 = 206.14 → 206 ct (Bavaria).
+    gleich(`B-11 ${land}: fällig ${faellig}, ${tage} Zinstage, 6,27 %`, [z.posten.map((p) => [p.ab, p.tage, p.ct]), z.satz],
+      [[[faellig.slice(0, 8) + String(Number(faellig.slice(8)) + 1).padStart(2, '0'), tage, Math.round(50000 * 0.0627 * tage / 365)]], 6.27]);
+    if (land !== 'BE') continue;
+    // A dunning fee bears no interest; a partial payment reduces the base – for the whole period (documented: the
+    // interest is never too high). Exact would be 500 € for 13 days and 300 € for 12 days = 1.74 €; shown: 1.29 € (F-036).
+    const { kat, bank } = { kat: (x) => t.konten(ob).find((y) => y.kategorie === x)?.id, bank: t.konten(ob).find((y) => y.klasse === 'geld').id };
+    t.buchen({ objekt_id: ob, datum: '2026-01-10', text: 'Mahngebühr', positionen: [{ soll_id: k, haben_id: kat('mahngebuehr'), betrag_ct: 500 }] });
+    t.buchen({ objekt_id: ob, datum: '2026-01-20', text: 'Teilzahlung', positionen: [{ soll_id: bank, haben_id: k, betrag_ct: 20000 }] });
+    const z2 = t.verzugszinsen(k, '2026-01-31');
+    gleich('B-11 Mahngebühr ohne Zins, Miete nach Teilzahlung auf 300 € (ganzer Zeitraum)', z2.posten.map((p) => [p.basis_ct, p.ct]).sort((a, b) => a[0] - b[0]),
+      [[0, 0], [30000, Math.round(30000 * 0.0627 * 25 / 365)]]);
+  }
+  // Commercial unit: 9 points → 500 € × 10.27 % × 25/365 = 351.71 → 352 ct.
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob } = mietshaus(t, { bezeichnung: 'Ladenhaus' });
+  t.setzeEinstellungen({ auto_soll_ab: '2026-01' });
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'Laden', art: 'Gewerbe', wohnflaeche: 80 });
+  const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: t.save('personen', { anrede: 'Firma', nachname: 'Laden GmbH' }), beginn: '2026-01-01', kaltmiete_ct: 50000 });
+  const z = t.verzugszinsen(t.kontoVon('miete', v).id, '2026-01-31');
+  gleich('B-11 Gewerbe: 9 Punkte (10,27 %), 352 ct', [z.aufschlag, z.satz, z.posten.map((p) => p.ct)], [9, 10.27, [352]]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

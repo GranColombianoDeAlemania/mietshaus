@@ -275,3 +275,16 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Erwartet (Vorschlag):** Zähler in `PROTOKOLLIERT` aufnehmen, denn die Ablesewerte sind Grundlage der Heizkostenabrechnung (§§ 4–6 HeizkostenV). Für Vorgänge und Termine entscheidet der Eigentümer.
 - **Rechtsgrundlage:** § 6 HeizkostenV (Verbrauchserfassung als Abrechnungsgrundlage). Prüfdatum 2026-12-02.
 - **Status:** offen. Kein eindeutiger Fehler, deshalb nicht geändert.
+
+## F-036 · Verzugszinsen nach einer Teilzahlung zu niedrig ausgewiesen (bewusste Vereinfachung)
+- **Schwere:** niedrig · **Typ:** VERBESSERUNG
+- **Ort:** electron/buchhaltung.cjs `verzugszinsen` (Zins auf den heute offenen Betrag für den ganzen Verzugszeitraum; so im Kommentar beschrieben)
+- **Reproduktion (Test B-11, Handwerte):** Miete 500 €, fällig am 06.01.2026, Teilzahlung von 200 € am 20.01.2026, Stichtag 31.01.2026, Zinssatz 6,27 %.
+  - Gesetzlich geschuldet: 500 € für 13 Tage (1,12 €) plus 300 € für 12 Tage (0,62 €) = 1,74 €.
+  - Ausgewiesen: 300 € für 25 Tage = 1,29 €.
+- **Erwartet (Vorschlag):** Den Zins abschnittsweise auf den jeweils offenen Betrag rechnen; die Zahlungen sind über die Zuordnung (§ 366 BGB) bekannt.
+- **Rechtsgrundlage:** § 288 Abs. 1 BGB (Verzinsung der Geldschuld während des Verzugs). Basiszins nach § 247 BGB: 1,27 % ab 01.01.2026 und 1,52 % ab 01.07.2026, öffentlich bestätigt. Prüfdatum 2026-12-02.
+- **Status:** offen. Die Abweichung geht nie zulasten des Mieters, deshalb nicht geändert; Entscheidung beim Eigentümer. Ebenfalls in B-11 geprüft und grün:
+  - Wechsel des Basiszinssatzes, negativer Basiszins bis 2022 und Schaltjahr (365er-Jahr wie dokumentiert)
+  - Fälligkeit am 3. Werktag ohne Samstag mit Feiertagen je Land (BE 06.01., BY 07.01.2026)
+  - Gewerbe mit 9 Punkten und Mahngebühr ohne Zins
