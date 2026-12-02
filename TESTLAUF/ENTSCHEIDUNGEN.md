@@ -5,3 +5,11 @@
 - **E-03:** Neue Tests kommen in `scripts/testlauf.cjs` (eigene Datei, gleiche Hilfsfunktionen wie der Rechentest), damit sie klar vom Bestand getrennt sind; am Ende wird die Datei in `npm test` aufgenommen. **Umgesetzt am 2026-12-02** (vorgezogen, damit alle weiteren Änderungen gegen die Testlauf-Prüfungen laufen; die Tests hängen nicht vom heutigen Datum ab).
 - **E-04:** Externe Dienste (SMTP, FinTS, Push) nur gegen nicht erreichbare Adressen oder Mocks.
 - **E-05:** Paket-Updates (F-001) werden nicht eigenmächtig eingespielt, sondern als Empfehlung berichtet.
+- **E-06 (2026-12-02):** Die Erwartung „CO₂ kg/m²“ im Rechentest steht jetzt auf dem gesetzlich gerundeten Wert 46,2 statt auf dem ungerundeten 46,1835 (F-049, § 5 Abs. 1 S. 3 CO2KostAufG).
+  - Das schwächt den Test nicht ab: Die Prüfung ist jetzt exakt, vorher verglich sie auf 4 Nachkommastellen.
+  - Die Prüfung der Stufe (70 %) bleibt unverändert.
+- **E-07 (2026-12-02):** Für Abrechnungszeiträume unter einem Jahr bleibt die bisherige CO₂-Umrechnung (Wert × 365/Tage, ungerundet), bis der Eigentümer über F-053 entscheidet.
+  - Das ist die konservative Wahl: Das Gesetz kürzt die Tabelle „anteilig“, legt aber weder Tage oder Monate noch die Reihenfolge von Rundung und Kürzung fest.
+- **E-08 (2026-12-02):** Tests nehmen „heute“ als Ortsdatum (`electron/zeit.cjs`), so wie das Programm (F-048).
+  - Die Läufe unter fremden Zeitzonen (UTC, Los Angeles, Kiritimati, Lord Howe) waren eine einmalige Probe.
+  - Sie gehören nicht in `npm test`, weil sie die Laufzeit vervierfachen würden.

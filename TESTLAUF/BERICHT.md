@@ -5,14 +5,14 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 ## Funde nach Schwere
 | kritisch | hoch | mittel | niedrig | gesamt |
 |---|---|---|---|---|
-| 0 | 10 | 21 | 16 | 47 |
+| 0 | 10 | 22 | 21 | 53 |
 
-- **Behoben: 34**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
-- **Offen: 13**
-  - Rechtsfragen: F-008, F-018, F-042
+- **Behoben: 39**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
+- **Offen: 14**
+  - Rechtsfragen: F-008, F-018, F-042, F-053
   - Risiken: F-001, F-028, F-030, F-032, F-039, F-041, F-043, F-045
   - Verbesserungen: F-035, F-036
-- **Typen** (ausgezählt aus FUNDE.md): 33 BUG (davon 4 Sicherheit, 1 Datenschutz, 2 Leistung), 3 RECHTSFRAGE, 9 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
+- **Typen** (ausgezählt aus FUNDE.md): 38 BUG (davon 4 Sicherheit, 1 Datenschutz, 2 Leistung, 4 Stichtage/Rundung, 1 Testtechnik), 4 RECHTSFRAGE, 9 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
 
 ## Die zehn wichtigsten Funde
 1. **F-026** – hoch, behoben. „Speichern & buchen“ bei Betriebskosten- und WEG-Abrechnung buchte bei jedem Klick erneut. Mieter bzw. Eigentümer wurden doppelt belastet, Mahnung und Zinsen liefen auf den doppelten Betrag.
@@ -30,6 +30,7 @@ Weitere wichtige Funde, alle behoben:
 - **F-037** Bei Indexmiete meldete die App „Erhöhung möglich“ gleich nach einer schon eingetragenen Anpassung.
 - **F-038** Die Hausgeld-Mahnung nannte im GiroCode den Verwalter statt der WEG als Empfänger. Die Empfängerüberprüfung der Bank (seit 09.10.2025) meldete deshalb „Name stimmt nicht überein“.
 - **F-047** Setzte der Verwalter ein neues Passwort, blieb ein alter Einladungs- oder Rücksetz-Link gültig. Damit war eine Kontoübernahme möglich.
+- **F-049** Die CO₂-Einstufung rundete den Wert nicht auf eine Nachkommastelle (§ 5 Abs. 1 S. 3 CO2KostAufG): Bei 11,96 kg/m² druckte der Brief „12,0 kg“ und gab dem Vermieter trotzdem 0 % statt 10 %. Im Schaltjahr kam eine Umrechnung mit 365/366 dazu (F-050).
 - **F-046** Journal und Kontoauszug durchsuchten je Buchung alle Belege (1,4 s statt 11 ms bei 3.000 Belegen).
 - **F-031** Kautionszahlungen gingen beim Löschen von Vertrag, Einheit oder Haus verloren.
 - **F-033** Wiederherstellen aus dem Protokoll mischte die Welten Privat/WEG; ein WEG-Projekt kam als privates zurück.
@@ -64,8 +65,9 @@ Weitere wichtige Funde, alle behoben:
 | Teilmonate (anteilig, Teilbetrag, Folgemonat), Mieterwechsel, Wohntage | testlauf B-18 | grün (F-042, F-043 offen) |
 | Leistung großer Bestände (250 Verträge, 35.750 Buchungen) | testlauf B-22 (Abfrageplan), Probe | grün nach F-044/F-046 (F-045 offen) |
 | Sitzungen (Ablauf, Abmelden, Sperre, Rollen, Passwort-Links) | testlauf B-28 | grün nach F-047 |
+| Stichtage quer: 4 Zeitzonen, Schaltjahr, Monatsende, Jahresfristen; CO₂-Einstufung (§ 5 CO2KostAufG), Glasfaser-Grenze | testlauf R2-S, Zeitzonen-Probe | grün nach F-048–F-052 (F-053 offen) |
 
-Zahlen: Rechentest 813, Testlauf 206, Server 214, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
+Zahlen: Rechentest 813, Testlauf 212, Server 214, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
 
 ## Offene Fragen an den Eigentümer
 **Rechtsfragen** (Prüfdatum jeweils 2026-12-02):
@@ -73,6 +75,7 @@ Zahlen: Rechentest 813, Testlauf 206, Server 214, Sicherung 31, Claude/Rückgän
 2. **F-013 (bitte bestätigen):** Eine bauliche Veränderung gilt jetzt mit einfacher Mehrheit als beschlossen (§ 20 Abs. 1, § 25 Abs. 1 WEG). Die doppelt qualifizierte Mehrheit entscheidet nur, ob alle Eigentümer die Kosten tragen (§ 21 Abs. 2, 3 WEG).
 3. **F-018:** Dürfen Buchungstexte mit Namen nach Ablauf der Aufbewahrungsfrist bereinigt werden, obwohl der Zeitraum festgeschrieben ist? (Art. 17 DSGVO, § 147 AO)
 4. **F-042:** Erste Miete bei Einzug mitten im Monat: fällig am Einzugstag (heute, auch sonntags) oder am 3. Werktag ab Einzug (§ 556b Abs. 1 BGB)? Mindestens nächster Werktag (§ 193 BGB).
+5. **F-053:** CO₂-Einstufung bei einem Abrechnungszeitraum unter einem Jahr: dem Wortlaut folgen (Wert auf eine Nachkommastelle runden, Tabelle anteilig kürzen – nach Tagen oder nach Monaten)? Heute rechnet das Programm den Wert mit 365/Tage hoch; bei 595 kg im Halbjahr (100 m²) ergibt das 0 % statt 10 %. (§ 5 Abs. 1 S. 3, 4 CO2KostAufG)
 
 **Risiken, nicht eigenmächtig geändert:**
 1. **F-028:** Soll das Ergebnis eines angefochtenen Beschlusses im Formular gesperrt sein? Status, Vermerk und Gericht blieben änderbar. (§ 24 Abs. 7 S. 3, § 44 WEG)

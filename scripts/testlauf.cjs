@@ -1142,5 +1142,75 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-28 nur der Hash der Sitzung steht in der Datenbank', r.prepare('SELECT count(*) AS n FROM sitzungen WHERE token_hash = ?').get(fremd).n, 0);
 }
 
+// ---------- Runde 2 · Stichtage: Schaltjahr, Monatsende, Jahresfristen quer über die Rechenkerne ----------
+// Hand values. CO2KostAufG § 5 Abs. 1 (read 2026-12-02 on gesetze-im-internet.de): the kg CO2 per m² and year are
+// rounded to one decimal before the step is looked up (S. 3), and only a period under one year is converted (S. 4) –
+// a leap year of 366 days is a full year.
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const h = mietshaus(t, { bezeichnung: 'Stichtaghaus' });
+  const pers = (n) => t.save('personen', { anrede: 'Frau', vorname: 'S', nachname: n });
+  const [s1, s2] = [1, 2].map((nr) => t.save('einheiten', { objekt_id: h.ob, nr, bezeichnung: `S${nr}`, art: 'Wohnung', wohnflaeche: 50 }));
+  [s1, s2].forEach((e, i) => t.save('mietverhaeltnisse', { einheit_id: e, person_id: pers(`Stich${i + 1}`), beginn: '2022-01-01', kaltmiete_ct: 50000, bk_vz_ct: 10000 }));
+  const co2 = (von, bis, kg) => {
+    const c = t.nkAbrechnung(h.ob, von, bis, { heizung: 'ohne', co2_kg: kg, co2_kosten_ct: 100000 }).co2;
+    return [c.kg_pro_qm, c.stufe_prozent];
+  };
+  // 100 m²: 1,196 kg = 11.96 → 12.0 kg/m²·a → step "12 to < 17" → landlord 10 %; 1,195 kg = 11.95 → 12.0 (half up);
+  // 1,194 kg = 11.94 → 11.9 → 0 %.
+  gleich('R2-S CO₂-Wert auf eine Nachkommastelle gerundet, dann eingestuft (§ 5 Abs. 1 S. 3 CO2KostAufG)',
+    [co2('2025-01-01', '2025-12-31', 1196), co2('2025-01-01', '2025-12-31', 1195), co2('2025-01-01', '2025-12-31', 1194)],
+    [[12, 10], [12, 10], [11.9, 0]]);
+  // 2024 has 366 days and is one year: 1,200 kg → 12.0 → 10 % (not × 365 / 366 = 11.97 → 0 %); 01.07.2023–30.06.2024
+  // (366 days, with 29.02.) likewise: 1,700 kg → 17.0 → 20 %.
+  gleich('R2-S CO₂ im Schaltjahr nicht umgerechnet (§ 5 Abs. 1 S. 4 CO2KostAufG: nur unter einem Jahr)',
+    [co2('2024-01-01', '2024-12-31', 1200), co2('2023-07-01', '2024-06-30', 1700)], [[12, 10], [17, 20]]);
+  // Under one year (181 days) unchanged until the owner decides (F-053): converted to the year by days, not rounded –
+  // 600 kg → 6.0 × 365 / 181 = 12.0994 → 10 %; 594 kg → 11.9785 → 0 %.
+  const kurz = (kg) => { const [w, p] = co2('2025-01-01', '2025-06-30', kg); return [+w.toFixed(4), p]; };
+  gleich('R2-S CO₂ bei einem Zeitraum unter einem Jahr unverändert (Methode offen, F-053)', [kurz(600), kurz(594)], [[12.0994, 10], [11.9785, 0]]);
+
+  // § 556 Abs. 3 S. 1 BGB: at most twelve months. 01.01.2025–01.01.2026 is twelve months and a day although it has only
+  // 366 days; 01.03.2023–29.02.2024 is exactly twelve months with 366 days.
+  const zuLang = (von, bis) => t.nkPruefung(h.ob, von, bis, { heizung: 'ohne' }).punkte
+    .some((p) => p.stufe === 'fehler' && /länger als zwölf Monate/.test(p.text));
+  gleich('R2-S Abrechnungszeitraum über zwölf Monate erkannt, auch mit nur 366 Tagen (§ 556 Abs. 3 S. 1 BGB)',
+    [zuLang('2025-01-01', '2026-01-01'), zuLang('2023-03-01', '2024-03-01'), zuLang('2024-01-01', '2024-12-31'),
+      zuLang('2023-03-01', '2024-02-29'), zuLang('2024-03-01', '2025-02-28'), zuLang('2025-07-01', '2026-06-30')],
+    [true, true, false, false, false, false]);
+
+  // § 6 Abs. 1 Nr. 1a EStG: the three years after a purchase on 29.02.2020 end on 28.02.2023 (§ 108 AO, § 188 Abs. 2, 3
+  // BGB: the day with the same number is missing, so the month's last day). An invoice of 01.03.2023 is outside.
+  const k = t.neuesObjekt({ bezeichnung: 'Schaltjahrkauf', art: 'miete', strasse: 'Teststraße 2', plz: '10115', ort: 'Berlin',
+    kaufpreis_ct: 20000000, kaufdatum: '2020-02-29', gebaeudeanteil: 100, afa_satz: 2 });
+  t.save('einheiten', { objekt_id: k, nr: 1, bezeichnung: 'K1', art: 'Wohnung', wohnflaeche: 80 });
+  const kk = t.konten(k);
+  const ih = kk.find((x) => x.kategorie === 'instandhaltung').id, bankK = kk.find((x) => x.klasse === 'geld').id;
+  t.buchen({ objekt_id: k, datum: '2023-02-28', text: 'Malerarbeiten', positionen: [{ soll_id: ih, haben_id: bankK, betrag_ct: 119000 }] });
+  t.buchen({ objekt_id: k, datum: '2023-03-01', text: 'Dachreparatur', positionen: [{ soll_id: ih, haben_id: bankK, betrag_ct: 238000 }] });
+  const an = t.anschaffungsnah(k, true)[0];
+  gleich('R2-S 15-%-Grenze: drei Jahre ab Kauf am 29.02.2020 enden am 28.02.2023 (Rechnung vom 01.03.2023 zählt nicht)',
+    [an.frist, an.summe_brutto_ct, an.summe_netto_ct], ['2023-02-28', 119000, 100000]);
+}
+
+// Same cause as F-050: the 60 € per flat and year for the fibre fee (§ 2 Nr. 15 c BetrKV, § 72 TKG) apply to a leap
+// year unchanged – 2 flats × 60.10 € in 2024 exceed it (before: × 365 / 366 = 59.94 € passed); 2 × 60.00 € in 2025 not.
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const h = mietshaus(t, { bezeichnung: 'Glasfaserhaus' });
+  const pers = (n) => t.save('personen', { anrede: 'Frau', vorname: 'G', nachname: n });
+  [1, 2].forEach((nr) => {
+    const e = t.save('einheiten', { objekt_id: h.ob, nr, bezeichnung: `G${nr}`, art: 'Wohnung', wohnflaeche: 60 });
+    t.save('mietverhaeltnisse', { einheit_id: e, person_id: pers(`Glas${nr}`), beginn: '2022-01-01', kaltmiete_ct: 50000, bk_vz_ct: 10000 });
+  });
+  t.buchen({ objekt_id: h.ob, datum: '2024-06-03', text: 'Glasfaser 2024', positionen: [{ soll_id: h.kat('bk15c'), haben_id: h.bank, betrag_ct: 12020 }] });
+  t.buchen({ objekt_id: h.ob, datum: '2025-06-03', text: 'Glasfaser 2025', positionen: [{ soll_id: h.kat('bk15c'), haben_id: h.bank, betrag_ct: 12000 }] });
+  const glas = (von, bis) => t.nkPruefung(h.ob, von, bis, { heizung: 'ohne' }).punkte.filter((p) => /Glasfaser/.test(p.text)).map((p) => p.stufe);
+  gleich('R2-S Glasfaser-Höchstbetrag 60 € je Wohnung und Jahr gilt auch im Schaltjahr (§ 72 TKG)',
+    [glas('2024-01-01', '2024-12-31'), glas('2025-01-01', '2025-12-31')], [['fehler'], ['info']]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

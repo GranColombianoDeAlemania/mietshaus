@@ -478,3 +478,99 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
     - Link nur einmal einlösbar; fremde Sitzungen nur für den Verwalter beendbar
     - in der Datenbank nur der Hash des Tokens
   - Server: Cookie HttpOnly, SameSite=Strict, Secure unter HTTPS; POST nur mit Kopf `X-Mietshaus` (Code gelesen).
+
+## F-048 · Tests rechneten „heute“ in UTC, das Programm in Ortszeit
+- **Schwere:** niedrig · **Typ:** BUG (Testtechnik, Robustheit)
+- **Ort:**
+  - scripts/rechentest.cjs, Block „Vertragsseite“ (`HEUTE`)
+  - scripts/servertest.cjs, Kalender und Pflichten (`heute`, `morgen`)
+- **Reproduktion:** Alle sechs Testsuiten liefen unter vier fremden Zeitzonen.
+  - Grün: UTC, Pacific/Kiritimati (UTC+14), Australia/Lord_Howe (Umstellung um 30 Minuten).
+  - Rot unter America/Los_Angeles. Der Lauf war am 02.12.2026 um 04:26 MEZ, dort war noch der 01.12.:
+    - Rechentest „Vertragsseite: Rückstand“: ist 80.000, soll 40.000. Die Zahlung mit dem UTC-Datum lag für das Programm in der Zukunft.
+    - Der Servertest brach ab mit „Das Datum liegt in der Zukunft“.
+  - In Berlin kann dasselbe zwischen 0 und 1 Uhr (MEZ) bzw. 2 Uhr (MESZ) passieren, denn `toISOString()` liefert dann noch den Vortag.
+- **Erwartet:** Test und Programm verwenden dasselbe „heute“. Das Programm rechnet richtig: `electron/zeit.cjs` arbeitet in Ortszeit, und Docker setzt `TZ=Europe/Berlin`.
+- **Rechtsgrundlage:** keine (Testtechnik).
+- **Status:** behoben.
+  - Die Tests nehmen jetzt `zeit.heute()` und `zeit.inTagen(1)`.
+  - Rechentest und Servertest sind unter Los Angeles und unter Berlin grün.
+  - Die Rechenkerne rechnen durchweg mit UTC-Kalenderdaten (`Date.UTC`, `T00:00:00Z`, `T12:00:00Z`). Die Zeitumstellung wirkt deshalb nicht auf Fristen oder Tageszahlen.
+  - Ohne Änderung, weil folgenlos: Den Listenfilter „vor 14 Tagen“ in `aufgaben.cjs` und den Dateinamen in `Rueckmeldungen.tsx` bildet das Programm aus dem UTC-Datum. Höchstens ein Tag Unterschied.
+
+## F-049 · CO₂-Einstufung ohne die vorgeschriebene Rundung auf eine Nachkommastelle
+- **Schwere:** mittel · **Typ:** BUG (Rechenfehler, Widerspruch zum Brieftext)
+- **Ort:** electron/abrechnung.cjs `nkAbrechnung`, CO₂-Block
+- **Reproduktion (Test R2-S):**
+  - 100 m² im Zeitraum 2025 mit 1.196 kg CO₂ ergeben 11,96 kg/m²·a.
+  - Gesetzlich gerundet sind das 12,0, also die Stufe „12 bis < 17“ mit 10 % Vermieteranteil.
+  - Das Programm stufte die ungerundeten 11,96 ein (< 12) und kam auf 0 %.
+  - Der Brief druckte dazu „12,0 kg je m² … trägt der Vermieter 0 %“ (Anzeige mit `toFixed(1)`). Das widerspricht der Stufentabelle.
+  - Dasselbe gilt für 1.195 kg (11,95, kaufmännisch gerundet 12,0).
+- **Erwartet:** erst runden, dann einstufen.
+- **Rechtsgrundlage:**
+  - § 5 Abs. 1 S. 3 CO2KostAufG („ist auf die erste Nachkommastelle zu runden“)
+  - Anlage Teil 1 (Stufen)
+  - gelesen auf gesetze-im-internet.de am 2026-12-02
+- **Status:** behoben für Zeiträume von genau einem Jahr.
+  - Die Rundung ist robust gegen Gleitkommafehler (11,95 → 12,0).
+  - Die Erwartung im Rechentest stand auf dem ungerundeten Wert (46,1835). Sie steht jetzt auf dem gerundeten Wert 46,2. Das schwächt den Test nicht ab (E-06).
+  - Zeiträume unter einem Jahr bleiben bewusst unverändert (F-053, E-07).
+
+## F-050 · Volles Schaltjahr auf 365 Tage heruntergerechnet
+- **Schwere:** niedrig · **Typ:** BUG (Rechenfehler)
+- **Ort:** electron/abrechnung.cjs
+  - CO₂-Einstufung
+  - Höchstgrenze für das Glasfaser-Bereitstellungsentgelt in `nkPruefung`
+- **Reproduktion (Test R2-S):**
+  - CO₂ 2024 mit 1.200 kg auf 100 m²: Das Programm rechnete × 365/366 = 11,97 und kam auf 0 %. Richtig sind 12,0 und 10 %.
+  - CO₂ vom 01.07.2023 bis 30.06.2024 (366 Tage) mit 1.700 kg: Das Programm kam auf 16,95 und 10 %, richtig sind 17,0 und 20 %.
+  - Glasfaser 2024 mit 2 × 60,10 € je Wohnung: Das Programm meldete nur eine Info mit 59,94 € statt eines Fehlers.
+- **Erwartet:** Ein Zeitraum von genau einem Jahr zählt als Jahr, auch mit 366 Tagen.
+- **Rechtsgrundlage:**
+  - § 5 Abs. 1 S. 4 CO2KostAufG: Umgerechnet wird nur bei einem Abrechnungszeitraum „von unter einem Jahr“.
+  - § 72 Abs. 2 S. 2 TKG: Das Bereitstellungsentgelt darf „im Jahr höchstens 60 Euro“ betragen.
+  - § 2 Nr. 15 Buchst. c BetrKV.
+  - Beide Gesetze gelesen am 2026-12-02.
+- **Status:** behoben mit den gemeinsamen Helfern `genauEinJahr` und `jahresFaktor`. Andere Zeiträume rechnen wie bisher.
+
+## F-051 · Plausibilitätsprüfung ließ einen Abrechnungszeitraum von zwölf Monaten und einem Tag durch
+- **Schwere:** niedrig · **Typ:** BUG (Prüflogik)
+- **Ort:** electron/abrechnung.cjs `nkPruefung` (bisher `tageP > 366`)
+- **Reproduktion:** Der Zeitraum 01.01.2025–01.01.2026 hat 366 Tage. Es kam kein Fehler, obwohl der Zeitraum einen Tag länger als zwölf Monate ist (typischer Tippfehler beim Enddatum).
+- **Erwartet:**
+  - Fehler „länger als zwölf Monate“, sobald das Ende das gleiche Datum ein Jahr später erreicht.
+  - 01.03.2023–29.02.2024 hat ebenfalls 366 Tage, ist aber genau zwölf Monate lang und bleibt ohne Fehler.
+- **Rechtsgrundlage:** § 556 Abs. 3 S. 1 BGB (jährlich abzurechnen; der Hinweis im Programm sagt „höchstens ein Jahr“). Prüfdatum 2026-12-02.
+- **Status:** behoben. Die Prüfung vergleicht jetzt mit dem Kalenderdatum statt mit einer Tageszahl. Sechs Grenzfälle stehen im Test.
+
+## F-052 · 15-%-Grenze: Die drei Jahre nach einem Kauf am 29.02. liefen bis zum 01.03.
+- **Schwere:** niedrig · **Typ:** BUG (Fristberechnung)
+- **Ort:** electron/auswertung.cjs `anschaffungsnah`. `Date.UTC(y + 3, m - 1, 29)` springt in einem Februar ohne 29. auf den 01.03.
+- **Reproduktion (Test R2-S):**
+  - Kauf am 29.02.2020. Rechnungen am 28.02.2023 über 1.190 € und am 01.03.2023 über 2.380 €.
+  - Vorher: Frist 01.03.2023, gezählt wurden 3.570 € brutto bzw. 3.000 € netto.
+  - Richtig: Frist 28.02.2023, zu zählen sind 1.190 € bzw. 1.000 €.
+  - Die Rechnung vom 01.03. hätte die Grenze überschreiten und damit Erhaltungsaufwand zu Herstellungskosten machen können, die nur über die AfA abziehbar sind.
+- **Rechtsgrundlage:**
+  - § 6 Abs. 1 Nr. 1a S. 1 EStG („innerhalb von drei Jahren nach der Anschaffung des Gebäudes“)
+  - § 108 Abs. 1 AO i. V. m. § 188 Abs. 2, 3 BGB
+  - gelesen am 2026-12-02
+- **Status:** behoben. Die Frist endet am gleichen Datum drei Jahre später, aus dem 29.02. wird der 28.02. So rechnet auch `plusJahre` in kennzahlen.cjs.
+  - Gleiche Ursache in `sicherung.cjs`, folgenlos und nicht geändert: Die Aufräumgrenze rechnet mit `setFullYear(−1)`. Am 29.02. wird dadurch die Monatssicherung vom Februar des Vorjahres einen Tag früher entfernt.
+
+## F-053 · CO₂-Einstufung bei Abrechnungszeiträumen unter einem Jahr: Methode gesetzlich offen
+- **Schwere:** niedrig · **Typ:** RECHTSFRAGE
+- **Ort:** electron/abrechnung.cjs, CO₂-Block, Zweig für Zeiträume, die kein volles Jahr sind
+- **Sachstand:**
+  - Das Programm rechnet den Wert mit 365/Tage auf ein Jahr hoch und stuft ihn ungerundet ein.
+  - Das Gesetz kürzt stattdessen die Tabellenwerte „anteilig“, und der Wert ist auf eine Nachkommastelle zu runden.
+  - Ob nach Tagen oder Monaten gekürzt wird, sagt das Gesetz nicht.
+- **Beleg (Probe mit erfundenen Daten):** Halbjahr 01.01.–30.06.2025 (181 Tage), 100 m².
+  - Bei 595 kg kommt das Programm auf 11,9986 kg/m²·a und damit 0 %.
+  - Nach dem Wortlaut wird der gerundete Wert 6,0 mit der gekürzten Grenze verglichen: nach Tagen 12 × 181/365 = 5,95, nach Monaten 6,0. Beides ergibt 10 %.
+  - Bei 594 kg und bei 600 kg stimmen Programm und Wortlaut überein.
+  - Eine erste Fassung des Fixes zu F-049 rundete erst nach dem Hochrechnen. Damit änderte sich der Fall 594 kg von 0 % auf 10 %. Das wurde zurückgenommen (E-07).
+- **Frage an den Eigentümer:** Soll die Einstufung bei kurzen Zeiträumen dem Wortlaut folgen, also den Wert runden und die Tabelle kürzen? Wenn ja: nach Tagen oder nach Monaten?
+- **Rechtsgrundlage:** § 5 Abs. 1 S. 3 und 4 CO2KostAufG, gelesen am 2026-12-02.
+- **Status:** offen. Bis zur Entscheidung bleibt das bisherige Verhalten. Der Test R2-S hält es fest.

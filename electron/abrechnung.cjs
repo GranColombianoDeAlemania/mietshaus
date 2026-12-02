@@ -7,6 +7,15 @@ const tage = (von, bis) => tageZwischen(von, bis) + 1;
 const monatPlus = (monat, n) => new Date(Date.UTC(Number(monat.slice(0, 4)), Number(monat.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7);
 const max = (a, b) => (a > b ? a : b);
 const min = (a, b) => (a < b ? a : b);
+// The same date one year later; 29.02. becomes 28.02. (§ 188 Abs. 3 BGB).
+const einJahrSpaeter = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${y + 1}-${String(m).padStart(2, '0')}-${String(Math.min(d, new Date(Date.UTC(y + 1, m, 0)).getUTCDate())).padStart(2, '0')}`;
+};
+// A period of exactly one year: it ends the day before the same date a year on – a leap year of 366 days too (F-050).
+const genauEinJahr = (von, bis) => tage(von, bis) === tageZwischen(von, einJahrSpaeter(von));
+// Turns an amount of the period into one per year: 1 for exactly one year, otherwise by days.
+const jahresFaktor = (von, bis) => (genauEinJahr(von, bis) ? 1 : 365 / tage(von, bis));
 
 // CO2KostAufG stage model for residential buildings: kg CO2 per m² and year → landlord share.
 const CO2_STUFEN = [[12, 0], [17, 10], [22, 20], [27, 30], [32, 40], [37, 50], [42, 60], [47, 70], [52, 80], [Infinity, 95]];
@@ -238,7 +247,12 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh }) {
     let co2 = null;
     if (o.co2_kg > 0 && o.co2_kosten_ct > 0) {
       const flaeche = get('SELECT coalesce(sum(wohnflaeche), 0) AS f FROM einheiten WHERE objekt_id = ?', objektId).f || 1;
-      const kgProQm = o.co2_kg / flaeche * (365 / tage(von, bis));
+      // § 5 Abs. 1 CO2KostAufG: for a period of exactly one year – a leap year of 366 days too (F-050) – the kg per m² of
+      // the period, rounded to one decimal before the step is looked up (S. 3, F-049). A shorter period is converted to the
+      // year by days as before: how S. 3 and the pro-rata shortened table of S. 4 combine there is open (F-053).
+      const kgProQm = genauEinJahr(von, bis)
+        ? Math.round(Number((o.co2_kg / flaeche * 10).toPrecision(12))) / 10
+        : o.co2_kg / flaeche * (365 / tage(von, bis));
       // Non-residential buildings (only business premises etc.): half each (§ 8 CO2KostAufG); a public-law obstacle to
       // modernising (listed building, conservation area) halves the landlord's share (§ 9).
       const nurGewerbe = !get(`SELECT 1 FROM einheiten WHERE objekt_id = ? AND coalesce(art, 'Wohnung') = 'Wohnung'`, objektId);
@@ -333,7 +347,9 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh }) {
     const tageP = tage(von, bis);
 
     // Period and deadline (§ 556 Abs. 3 BGB).
-    if (tageP > 366) add('fehler', `Der Abrechnungszeitraum ist länger als zwölf Monate (${tageP} Tage).`, '§ 556 Abs. 3 Satz 1 BGB: höchstens ein Jahr.');
+    // Twelve months at most: the end may not reach the same date a year on – 01.01.2025–01.01.2026 has only 366 days
+    // and is still a day too long (F-051).
+    if (bis >= einJahrSpaeter(von)) add('fehler', `Der Abrechnungszeitraum ist länger als zwölf Monate (${tageP} Tage).`, '§ 556 Abs. 3 Satz 1 BGB: höchstens ein Jahr.');
     const frist = a.frist.frist;
     const rest = Math.round((Date.parse(frist) - Date.parse(heuteIso)) / 864e5);
     if (rest < 0 && a.frist.grund) add('warnung', `Die Abrechnungsfrist ist am ${datumDe(frist)} abgelaufen. Nachzahlungen werden trotzdem verlangt, weil du die Verspätung begründest: „${a.frist.grund}“. Der Grund steht im Brief.`, '§ 556 Abs. 3 Satz 3 BGB: nur zulässig, wenn der Vermieter die Verspätung nicht zu vertreten hat (z. B. Bescheid kam zu spät). Im Streit musst du das belegen.');
@@ -375,7 +391,7 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh }) {
     const wohnungen = get(`SELECT count(*) AS n FROM einheiten WHERE objekt_id = ? AND art IN ('Wohnung', 'Gewerbe')`, objektId).n || 1;
     for (const k of umlagefaehig.filter((k) => k.kategorie === 'bk15c')) {
       const b = kosten(k);
-      const jeWohnungJahr = b / wohnungen * 365 / tageP;
+      const jeWohnungJahr = b / wohnungen * jahresFaktor(von, bis); // a leap year is a year too (F-050)
       if (jeWohnungJahr > 6000.5) add('fehler', `Glasfaser-Bereitstellungsentgelt: ${euro(Math.round(jeWohnungJahr))} je Wohnung und Jahr – erlaubt sind höchstens 60 €.`,
         '§ 2 Nr. 15 c BetrKV i. V. m. § 72 TKG; insgesamt höchstens 540 € je Wohnung, längstens 5 Jahre (in Ausnahmefällen 9).');
       else if (b) add('info', `Glasfaser-Bereitstellungsentgelt ${euro(Math.round(jeWohnungJahr))} je Wohnung und Jahr (Grenze 60 €).`, 'Nur umlegbar, wenn die Mieter ihren Anbieter frei wählen können; höchstens 5 Jahre (9 in Ausnahmefällen).');

@@ -358,7 +358,8 @@ const nk = db.nkAbrechnung(o, '2025-01-01', '2025-12-31', { heizung: 'intern', v
   ];
   gleich('NK Posten', nk.posten.filter((p) => !p.co2).map((p) => [p.label, p.gesamt_ct]).sort(), POSTEN.map(([l, ct]) => [l, ct]).sort());
   const kg = 18000 / flaecheGesamt;
-  gleich('CO₂ kg/m²', +nk.co2.kg_pro_qm.toFixed(4), +kg.toFixed(4));
+  // § 5 Abs. 1 S. 3 CO2KostAufG: the value is rounded to one decimal before the step is looked up (F-049) – exact check.
+  gleich('CO₂ kg/m² (auf eine Nachkommastelle gerundet)', nk.co2.kg_pro_qm, Math.round(kg * 10) / 10);
   gleich('CO₂ Stufe (42–47 kg → 70 %)', nk.co2.vermieter_prozent, 70);
   const heizGesamt = 987654;
   // Shares in whole cents by the largest remainder (Hare-Niemeyer): each exact share rounded down, then the largest
@@ -528,7 +529,7 @@ const wa = db.wegAbrechnung(w, '2025-01-01', '2025-12-31');
 {
   const rohDb = open(':memory:');
   const t = api(rohDb);
-  const HEUTE = new Date().toISOString().slice(0, 10);
+  const HEUTE = require('../electron/zeit.cjs').heute(); // local date like the program (F-048)
   const monatPlus = (m, n) => { const [y, mm] = m.split('-').map(Number); return new Date(Date.UTC(y, mm - 1 + n, 1)).toISOString().slice(0, 7); };
   const M = HEUTE.slice(0, 7), VM = monatPlus(M, -1), VVM = monatPlus(M, -2), NM = monatPlus(M, 1);
   const letzterTag = (m) => `${m}-${pad(tageImMonat(...m.split('-').map(Number)))}`;

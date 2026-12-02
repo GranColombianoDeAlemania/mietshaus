@@ -126,8 +126,8 @@ function client(adresse) {
 
   // ---------- 1c. calendar and its subscription ----------
   {
-    const heute = new Date().toISOString().slice(0, 10);
-    const morgen = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+    const heute = require('../electron/zeit.cjs').heute(); // local date like the server (F-048)
+    const morgen = require('../electron/zeit.cjs').inTagen(1);
     const oid = await anna.call('save', 'objekte', { bezeichnung: 'Kalenderhaus', art: 'miete' });
     await anna.call('save', 'termine', { titel: 'Heizungswartung', datum: morgen, uhrzeit: '9:30', dauer_min: 90, objekt_id: oid, ort: 'Keller' });
     await anna.call('save', 'vorgaenge', { titel: 'Dachrinne reinigen', objekt_id: oid, faellig: morgen, zustaendig: 1 });
@@ -669,7 +669,7 @@ function client(adresse) {
 
   // ---------- 5'''. duties, inventory and workflows over the server ----------
   {
-    const heute = new Date().toISOString().slice(0, 10);
+    const heute = require('../electron/zeit.cjs').heute(); // local date like the server (F-048)
     const [pid] = await anna.call('pflichtenAnlegen', o, [{ art: 'rauchmelder', naechste: heute }]);
     await anna.call('automatikLauf');
     await anna.call('automatikLauf');

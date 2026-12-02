@@ -372,7 +372,9 @@ module.exports = function auswertung({ db, all, get, tx, bh, ab }) {
     const t = ortszeit.heute();
     return all(`SELECT * FROM objekte WHERE kaufdatum IS NOT NULL AND kaufpreis_ct > 0 AND (?1 IS NULL OR id = ?1)`, objektId).map((o) => {
       const [y, m, d] = o.kaufdatum.split('-').map(Number);
-      const frist = new Date(Date.UTC(y + 3, m - 1, d)).toISOString().slice(0, 10);
+      // Three years on, the same day; 29.02. becomes 28.02. (§ 108 AO, § 188 Abs. 2, 3 BGB) – Date.UTC would roll over
+      // into 01.03. and count an invoice of that day (F-052).
+      const frist = `${y + 3}-${String(m).padStart(2, '0')}-${String(Math.min(d, new Date(Date.UTC(y + 3, m, 0)).getUTCDate())).padStart(2, '0')}`;
       // With self-use the rented part is a building part of its own: the limit and the costs count for it only.
       const perioden = selbstPerioden(o.id);
       const va = vermietAnteil(o.id, o.kaufdatum, frist, perioden);
