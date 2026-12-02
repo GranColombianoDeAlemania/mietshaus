@@ -214,6 +214,26 @@ function client(adresse) {
   pruefe('Datensatz nennt Ben', zeile.geaendert_benutzer === benId, JSON.stringify(zeile));
   const prot = raw.prepare(`SELECT benutzer, aktion FROM protokoll WHERE tabelle = 'objekte' AND datensatz = ? ORDER BY id`).all(o);
   pruefe('Protokoll: Anna legt an, Ben ändert', prot[0]?.benutzer === 1 && prot.at(-1)?.benutzer === benId && prot.at(-1)?.aktion === 'geändert', JSON.stringify(prot));
+  // F-021 (Testlauf): the change stamp written after every save is no second change in the log.
+  pruefe('F-021 kein Protokolleintrag nur für den Änderungsstempel', raw.prepare(`SELECT count(*) AS n FROM protokoll WHERE alt LIKE '%geaendert_benutzer%' OR neu LIKE '%geaendert_benutzer%'`).get().n === 0
+    && prot.slice(-2).map((x) => `${x.benutzer}:${x.aktion}`).join() === `1:geändert,${benId}:geändert`, JSON.stringify(prot));
+  {
+    const pb = raw.prepare(`SELECT id FROM protokoll WHERE tabelle = 'objekte' AND datensatz = ? AND aktion = 'geändert' ORDER BY id DESC`).get(o).id;
+    const zurueck = await ben.call('protokollRueckgaengig', pb).then(() => '', (e) => e.message);
+    pruefe('F-021 Ben nimmt seine Änderung an Annas Haus zurück', !zurueck && raw.prepare('SELECT notiz FROM objekte WHERE id = ?').get(o).notiz == null, zurueck);
+    await ben.call('save', 'objekte', { id: o, notiz: 'von Ben' });
+  }
+  // F-020 (Testlauf): only a Verwalter deletes an entry of the resolution register (§ 24 Abs. 7 WEG) – also not by
+  // undoing its creation in the change log.
+  {
+    const bs = await anna.call('save', 'beschluesse', { objekt_id: o, nr: 1, datum: '2026-05-04', art: 'Versammlung', titel: 'Testbeschluss Fassade', ergebnis: 'angenommen', status: 'gültig' });
+    const nein = (p) => p.then(() => false, (e) => e.status === 403);
+    pruefe('Ben löscht keinen Beschluss', await nein(ben.call('remove', 'beschluesse', bs)));
+    const pe = (await ben.call('protokoll', { tabelle: 'beschluesse' })).find((x) => x.datensatz === bs && x.aktion === 'angelegt');
+    pruefe('F-020 Ben löscht keinen Beschluss über „Rückgängig“', !!pe && await nein(ben.call('protokollRueckgaengig', pe.id)) && !!raw.prepare('SELECT 1 FROM beschluesse WHERE id = ?').get(bs));
+    const annaDarf = await anna.call('protokollRueckgaengig', pe?.id).then(() => '', (e) => e.message);
+    pruefe('F-020/F-021 Anna (Verwalter) nimmt die Neuanlage zurück', !annaDarf && !raw.prepare('SELECT 1 FROM beschluesse WHERE id = ?').get(bs), annaDarf);
+  }
   // ---------- 2b. both edit the same record ----------
   const geladen = await anna.call('get', 'objekte', o);
   await ben.call('save', 'objekte', { ...(await ben.call('get', 'objekte', o)), notiz: 'Ben war schneller' });

@@ -793,6 +793,9 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
       const b = get('SELECT * FROM buchungen WHERE id = ?', id);
       if (!b) throw new Error('Buchung nicht gefunden');
       if (get('SELECT 1 FROM buchungen WHERE storno_von = ?', id)) throw new Error('Diese Buchung wurde bereits storniert.');
+      // As on the screens: a cancellation is not cancelled again. A chain would count in the balance but not in the open
+      // items (F-019); a posting that is to apply after all is entered anew.
+      if (b.storno_von != null) throw new Error('Eine Stornobuchung lässt sich nicht stornieren. Soll die ursprüngliche Buchung doch gelten, buche sie neu.');
       const gruppe = b.gruppe ? all('SELECT * FROM buchungen WHERE gruppe = ? ORDER BY id', b.gruppe) : [b];
       let neueGruppe = null;
       for (const [i, x] of gruppe.entries()) {

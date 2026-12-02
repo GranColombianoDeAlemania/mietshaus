@@ -1443,7 +1443,9 @@ function open(file, quelle = 'app', geraet = null, { ohneUpdateSicherung = false
 const PROTOKOLLIERT = ['interessenten', 'uebergaben', 'objekte', 'einheiten', 'personen', 'mietverhaeltnisse', 'eigentum', 'konten', 'buchungen', 'anpassungen',
   'kautionen', 'kautionsbewegungen', 'dokumente', 'darlehen', 'beschluesse', 'projekte', 'projektposten', 'zaehlerstaende', 'mahnungen', 'abrechnungen',
   'ratenplaene', 'erhaltungsverteilung', 'selbstnutzung', 'pflichten', 'pflicht_erledigt', 'inventar', 'begehungen', 'dauerausgaben', 'zusatzfelder', 'notizen'];
-const NICHT_PROTOKOLLIEREN = new Set(['journal_nr', 'daten', 'erfasst', 'unterschrift_mieter', 'unterschrift_vermieter', 'erechnung', 'geaendert_am', 'geaendert_von']);
+// The change stamp (time, device, user) is not logged: who changed what is in the log's own columns, and the stamp
+// written right after every insert or change would otherwise add a second entry on the server (F-021).
+const NICHT_PROTOKOLLIEREN = new Set(['journal_nr', 'daten', 'erfasst', 'unterschrift_mieter', 'unterschrift_vermieter', 'erechnung', 'geaendert_am', 'geaendert_von', 'geaendert_benutzer']);
 // The recognised text of a document is large; the text of a booking or a dunning letter belongs in the log.
 const nichtProtokollieren = (tabelle, spalte) => NICHT_PROTOKOLLIEREN.has(spalte) || (tabelle === 'dokumente' && spalte === 'text');
 
@@ -2015,6 +2017,19 @@ function api(db) {
   // Undoes one entry of the change log: a new record is removed, a change reversed, a deleted record comes back. Only
   // while the record still looks as that entry left it – a later change has to be undone first. A booking is cancelled
   // by a reversing entry (Storno), never deleted.
+  // Data added since that hangs on a record (foreign key ON DELETE CASCADE or SET NULL): undoing the record's creation
+  // would delete or detach it without a word – meters with their readings, units, documents (F-022).
+  const ANHANG_NAMEN = { einheiten: 'Einheiten', konten: 'Konten', zaehler: 'Zähler', zaehlerstaende: 'Zählerstände', dokumente: 'Dokumente',
+    projektposten: 'Projektposten', inventar: 'Inventar', vorgaenge: 'Vorgänge', termine: 'Termine', pflichten: 'Pflichten', begehungen: 'Begehungen',
+    kautionsbewegungen: 'Kautionsbewegungen', umlageschluessel: 'Umlageschlüssel', versicherungen: 'Versicherungen', mietverhaeltnisse: 'Mietverträge', eigentum: 'Eigentum' };
+  function anhaenge(tabelle, id) {
+    const namen = new Set();
+    for (const { name } of all(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`))
+      for (const fk of all(`PRAGMA foreign_key_list(${name})`))
+        if (fk.table === tabelle && /CASCADE|SET NULL/.test(fk.on_delete) && get(`SELECT 1 FROM ${name} WHERE ${fk.from} = ? LIMIT 1`, id))
+          namen.add(ANHANG_NAMEN[name] ?? name);
+    return [...namen];
+  }
   function rueckgaengig(protokollId) {
     return tx(() => {
       const p = get('SELECT * FROM protokoll WHERE id = ?', protokollId);
@@ -2024,7 +2039,6 @@ function api(db) {
       if (alt?.anonymisiert || neu?.anonymisiert) throw new Error('Diese Daten wurden aus Datenschutzgründen gelöscht und lassen sich nicht wiederherstellen.');
       const jetzt = get(`SELECT * FROM ${p.tabelle} WHERE id = ?`, p.datensatz);
       const gleich = (a, b) => a === b || (a == null && b == null) || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9);
-      const unveraendert = (soll) => !!jetzt && Object.entries(soll ?? {}).every(([k, v]) => !(k in jetzt) || gleich(jetzt[k], v));
       if (p.tabelle === 'buchungen') {
         if (p.aktion !== 'angelegt') throw new Error('Bei Buchungen lässt sich nur eine neue Buchung zurücknehmen – durch eine Stornobuchung.');
         if (!jetzt) throw new Error('Die Buchung gibt es nicht mehr.');
@@ -2034,9 +2048,15 @@ function api(db) {
       }
       if (!TABLES[p.tabelle]) throw new Error('Änderungen in diesem Bereich bitte dort zurücknehmen, wo sie gemacht wurden.');
       const spalten = TABLES[p.tabelle];
+      // Only what a user can change counts as a later change: the change stamp (older entries still carry
+      // geaendert_benutzer), the world of a project or the chart of accounts of a house are set by the program right
+      // after saving (F-021).
+      const unveraendert = (soll) => !!jetzt && Object.entries(soll ?? {}).every(([k, v]) => !spalten.includes(k) || !(k in jetzt) || gleich(jetzt[k], v));
       if (p.aktion === 'angelegt') {
         if (!jetzt) throw new Error('Der Datensatz ist bereits gelöscht.');
         if (!unveraendert(neu)) throw new Error('Der Datensatz wurde danach noch geändert. Bitte zuerst die spätere Änderung rückgängig machen.');
+        const dran = anhaenge(p.tabelle, p.datensatz);
+        if (dran.length) throw new Error(`Daran hängen inzwischen weitere Daten (${dran.join(', ')}), die Rückgängig mitlöschen würde. Bitte zuerst diese entfernen oder den Eintrag bewusst in seiner Ansicht löschen.`);
         basis.remove(p.tabelle, p.datensatz);
         return 'gelöscht';
       }
@@ -2045,6 +2065,8 @@ function api(db) {
         if (!unveraendert(neu)) throw new Error('Der Datensatz wurde danach noch einmal geändert. Bitte zuerst die spätere Änderung rückgängig machen.');
         const row = { id: p.datensatz };
         for (const k of spalten) if (k in (alt ?? {}) && !gleich(alt[k], neu?.[k])) row[k] = alt[k];
+        // Nothing a user can change: do not report „zurückgesetzt“ for a change that is not taken back.
+        if (Object.keys(row).length === 1) throw new Error('Diese Änderung hat das Programm selbst vorgenommen (z. B. Bereich oder Kontenplan); sie lässt sich nicht zurücknehmen.');
         basis.save(p.tabelle, row);
         return 'zurückgesetzt';
       }

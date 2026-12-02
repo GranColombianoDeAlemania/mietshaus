@@ -138,3 +138,34 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Beobachtung:** Buchungstexte aus dem Bankimport („Otto Altmieter – Miete 03/2012“) enthalten den Namen. In festgeschriebenen Zeiträumen sind sie unveränderbar (GoBD). Anonymisieren ist erst zehn Jahre nach Vertragsende möglich – dann ist die Aufbewahrungsfrist (§ 147 AO: 10 Jahre bzw. 8 Jahre für Buchungsbelege seit 2025) meist abgelaufen.
 - **Frage an den Eigentümer:** Sollen Buchungen nach Ablauf der Aufbewahrungsfrist gelöscht oder ihre Texte bereinigt werden dürfen (Ausnahme von der Festschreibung nur für abgelaufene Fristen)? Prüfdatum 2026-12-02.
 - **Status:** offen.
+
+## F-019 · „Rückgängig“ auf eine Stornobuchung: Kontosaldo und offene Posten liefen auseinander
+- **Schwere:** mittel · **Typ:** BUG (Rechenfehler, Widerspruch zur Oberfläche)
+- **Ort:** electron/buchhaltung.cjs `buchungStornieren`; erreichbar über electron/db.cjs `rueckgaengig` (Änderungsprotokoll)
+- **Reproduktion:** Miete Jan–März je 500 €, Februar storniert; im Änderungsprotokoll „Rückgängig“ auf den Storno → es entsteht ein Storno vom Storno. Test B-23.
+- **Erwartet/tatsächlich:** Summe der offenen Posten = Kontosaldo. Tatsächlich: Saldo 2.000 € (Februar gilt wieder), offene Posten 1.500 € (Februar fehlt) – Mahnung und Verzugszinsen gingen nach der Liste. Buchungsliste und Kontextmenü bieten bei Stornobuchungen kein „Storno“ an; nur das Backend erlaubte es.
+- **Rechtsgrundlage:** – (Rechenfehler); Storno statt Löschen bleibt (GoBD). Prüfdatum 2026-12-02.
+- **Status:** behoben – Storno einer Stornobuchung wird abgelehnt („buche sie neu“), auch über „Rückgängig“.
+
+## F-020 · Nicht-Verwalter konnte Beschlüsse über „Rückgängig“ löschen
+- **Schwere:** mittel · **Typ:** BUG (Rechte)
+- **Ort:** server/server.cjs (Sperre galt nur für `remove`), electron/db.cjs `rueckgaengig`
+- **Reproduktion:** Servertest: Anna (Verwalter) trägt einen Beschluss ein; Ben (kein Verwalter) ruft `protokollRueckgaengig` für dessen Eintrag „angelegt“ auf → Beschluss gelöscht.
+- **Erwartet:** wie bei „Löschen“: 403 „Einträge der Beschluss-Sammlung darf nur ein Verwalter löschen“.
+- **Rechtsgrundlage:** § 24 Abs. 7, 8 WEG (Beschluss-Sammlung), Prüfdatum 2026-12-02.
+- **Status:** behoben – dieselbe Sperre gilt jetzt auch für „Rückgängig“ einer Neuanlage in der Beschluss-Sammlung.
+
+## F-021 · „Rückgängig“ scheiterte an automatischen Folgeänderungen (Server: Änderungsstempel; WEG: Projekt-Bereich)
+- **Schwere:** mittel · **Typ:** BUG (Widerspruch zum Code-Kommentar und zur Funktion)
+- **Ort:** electron/db.cjs `NICHT_PROTOKOLLIEREN`, `aenderungenAktivieren`, `rueckgaengig`
+- **Reproduktion:** (1) Server mit Benutzern: jede Neuanlage schrieb zwei Protokolleinträge – den Stempel `geaendert_benutzer` als eigene „Änderung“. „Rückgängig“ der Neuanlage meldete immer „Der Datensatz wurde danach noch geändert“, ebenso das Zurücknehmen einer Änderung, wenn zuvor ein anderer Benutzer zuletzt gespeichert hatte. (2) Ein Projekt in einem WEG-Haus bekommt direkt nach dem Speichern seinen Bereich: die Neuanlage war nie zurücknehmbar, und „Rückgängig“ der Folgeänderung meldete „zurückgesetzt“, ohne etwas zu ändern. Tests: Servertest F-021, Testlauf B-23.
+- **Erwartet:** Der Kommentar an `aenderungenAktivieren` sagt, der Stempel erzeuge keinen zweiten Eintrag; „Rückgängig“ entfernt eine Neuanlage.
+- **Status:** behoben – Stempel wird nicht mehr protokolliert; als spätere Änderung zählen nur Felder, die ein Benutzer ändern kann; eine reine Programm-Änderung meldet ehrlich, dass sie sich nicht zurücknehmen lässt.
+
+## F-022 · „Rückgängig“ einer Neuanlage löschte später erfasste Daten per Kaskade mit (z. B. Zähler mit Ständen)
+- **Schwere:** hoch · **Typ:** BUG (Datenverlust)
+- **Ort:** electron/db.cjs `rueckgaengig` (Zweig „angelegt“), Fremdschlüssel mit ON DELETE CASCADE / SET NULL
+- **Reproduktion:** Einheit anlegen, danach Kaltwasserzähler mit Zählerstand erfassen; im Protokoll „Rückgängig“ auf „Einheit angelegt“ → Einheit, Zähler und Zählerstände weg (Zähler werden nicht protokolliert, sind also nicht wiederherstellbar); Inventar verliert die Zuordnung. Der Dialog sagt nur „Der angelegte Datensatz wird wieder gelöscht“. Mit dem Fix zu F-021 wäre dasselbe auch für Häuser (mit Einheiten, Dokumenten) erreichbar gewesen. Test B-23.
+- **Erwartet:** Rückgängig nimmt nur die Neuanlage zurück, nichts, was danach dazukam.
+- **Rechtsgrundlage:** Zählerstände sind Grundlage der Heizkostenabrechnung (§§ 6, 7 HeizkostenV) – Verlust gefährdet die Abrechnung. Prüfdatum 2026-12-02.
+- **Status:** behoben – hängen inzwischen Daten am Eintrag (Fremdschlüssel mit CASCADE oder SET NULL), lehnt „Rückgängig“ mit Nennung dieser Daten ab.

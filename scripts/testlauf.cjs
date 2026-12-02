@@ -416,5 +416,78 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-21 der Vorgang selbst bleibt (anonym)', t.get('vorgaenge', vg)?.titel, 'Vorgang (anonymisiert)');
 }
 
+// ---------- B-23: undo from the change log leaves consistent data ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank } = mietshaus(t, { bezeichnung: 'Rückhaus' });
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: t.save('personen', { anrede: 'Frau', vorname: 'R', nachname: 'Rück' }), beginn: '2026-01-01', kaltmiete_ct: 50000 });
+  t.sollstellung(ob, '2026-01', '2026-03');
+  const k = t.kontoVon('miete', v).id;
+  const saldo = (kid, d) => r.prepare(`SELECT coalesce(sum(CASE WHEN soll_id = ?1 THEN betrag_ct ELSE -betrag_ct END), 0) AS s FROM buchungen WHERE (soll_id = ?1 OR haben_id = ?1) AND datum <= ?2`).get(kid, d).s;
+  const angelegt = (id) => r.prepare(`SELECT id FROM protokoll WHERE tabelle = 'buchungen' AND datensatz = ? AND aktion = 'angelegt'`).get(id).id;
+  // February cancelled by mistake. Undoing the cancellation in the change log cancelled the cancellation: the balance
+  // owed February again (4 × 500 €), the open items did not (1,500 €) – reminders and interest went by the list (F-019).
+  // The screens never offer „Storno“ on a cancellation; the backend now refuses it too.
+  const feb = r.prepare(`SELECT id FROM buchungen WHERE soll_id = ? AND monat = '2026-02'`).get(k).id;
+  t.buchungStornieren(feb, '2026-02-10');
+  const st = r.prepare('SELECT id FROM buchungen WHERE storno_von = ?').get(feb).id;
+  gleich('B-23/F-019 Storno einer Stornobuchung abgelehnt', /Stornobuchung lässt sich nicht stornieren/.test(fehlerVon(() => t.buchungStornieren(st))), true);
+  gleich('B-23/F-019 auch über „Rückgängig“ im Protokoll', /Stornobuchung lässt sich nicht stornieren/.test(fehlerVon(() => t.protokollRueckgaengig(angelegt(st)))), true);
+  // Far ahead, so a cancellation dated today (whenever the test runs) is included.
+  gleich('B-23 offene Posten = Kontosaldo', t.offenePostenKonto(k, '2099-12-31').summe_ct, saldo(k, '2099-12-31'));
+  gleich('B-23 Januar und März offen, Februar storniert', t.offenePostenKonto(k, '2026-03-31').offen.map((o) => o.monat), ['2026-01', '2026-03']);
+
+  // A split invoice (120 € caretaker + 80 € garden from the bank): undoing one part cancels the whole posting, never half.
+  const kosten = t.konten(ob).filter((x) => x.klasse === 'kosten').slice(0, 2).map((x) => x.id);
+  const vorher = saldo(bank, '2026-12-31');
+  const g = t.buchen({ objekt_id: ob, datum: '2026-04-02', text: 'Rechnung Hausmeister und Garten', positionen: [{ soll_id: kosten[0], haben_id: bank, betrag_ct: 12000 }, { soll_id: kosten[1], haben_id: bank, betrag_ct: 8000 }] });
+  const teile = r.prepare('SELECT id FROM buchungen WHERE gruppe = ? ORDER BY id').all(g).map((x) => x.id);
+  gleich('B-23 Splitbuchung: Bank um 200 € gemindert', saldo(bank, '2026-12-31'), vorher - 20000);
+  gleich('B-23 Rückgängig eines Teils storniert beide Teile', [t.protokollRueckgaengig(angelegt(teile[1])), r.prepare(`SELECT count(*) AS n FROM buchungen WHERE storno_von IN (${teile.join(',')})`).get().n], ['storniert', 2]);
+  gleich('B-23 Bank wieder wie vorher', saldo(bank, '2026-12-31'), vorher);
+  gleich('B-23 zweiter Teil: bereits storniert', /bereits storniert/.test(fehlerVon(() => t.protokollRueckgaengig(angelegt(teile[0])))), true);
+
+  // A tenancy entered by mistake (only automatic charges) is deleted and brought back: one account again, no orphans.
+  const e2 = t.save('einheiten', { objekt_id: ob, nr: 2, bezeichnung: 'W2', art: 'Wohnung', wohnflaeche: 40 });
+  const v2 = t.save('mietverhaeltnisse', { einheit_id: e2, person_id: t.save('personen', { anrede: 'Herr', vorname: 'I', nachname: 'Irrtum' }), beginn: '2026-01-01', kaltmiete_ct: 40000 });
+  t.remove('mietverhaeltnisse', v2);
+  const konten = () => r.prepare(`SELECT count(*) AS n FROM konten WHERE vertrag_typ = 'miete' AND vertrag_id = ?`).get(v2).n;
+  gleich('B-23 Vertrag gelöscht: kein Personenkonto übrig', konten(), 0);
+  const pv = r.prepare(`SELECT id FROM protokoll WHERE tabelle = 'mietverhaeltnisse' AND datensatz = ? AND aktion = 'gelöscht'`).get(v2).id;
+  gleich('B-23 Vertrag wiederhergestellt, genau ein Personenkonto', [t.protokollRueckgaengig(pv), konten()], ['wiederhergestellt', 1]);
+  gleich('B-23 gelöschte Sollbuchung nicht einzeln zurückholbar (nur Storno)', /nur eine neue Buchung/.test(fehlerVon(() => t.protokollRueckgaengig(r.prepare(`SELECT id FROM protokoll WHERE tabelle = 'buchungen' AND aktion = 'gelöscht' ORDER BY id DESC`).get().id))), true);
+
+  // A change is undone field by field – unless the record was changed again afterwards.
+  t.save('einheiten', { id: e2, wohnflaeche: 42 });
+  t.save('einheiten', { id: e2, zimmer: 2 });
+  const aenderungen = r.prepare(`SELECT id FROM protokoll WHERE tabelle = 'einheiten' AND datensatz = ? AND aktion = 'geändert' ORDER BY id`).all(e2).map((x) => x.id);
+  gleich('B-23 ältere Änderung erst nach der späteren', /danach noch einmal geändert/.test(fehlerVon(() => t.protokollRueckgaengig(aenderungen[0]))), true);
+  t.protokollRueckgaengig(aenderungen[1]);
+  t.protokollRueckgaengig(aenderungen[0]);
+  gleich('B-23 beide Änderungen zurückgenommen', (({ wohnflaeche, zimmer }) => [wohnflaeche, zimmer])(r.prepare('SELECT wohnflaeche, zimmer FROM einheiten WHERE id = ?').get(e2)), [40, null]);
+
+  // F-021: a project in a WEG house gets its world right after saving. That follow-up counted as a later change: the
+  // creation could never be undone, and undoing the follow-up reported „zurückgesetzt“ without changing anything.
+  const weg = t.neuesObjekt({ bezeichnung: 'WEG Rückhof', art: 'weg', strasse: 'Hofweg 2', plz: '10117', ort: 'Berlin' });
+  const pj = t.save('projekte', { objekt_id: weg, titel: 'Dachsanierung' });
+  const pp = r.prepare(`SELECT id, aktion FROM protokoll WHERE tabelle = 'projekte' AND datensatz = ? ORDER BY id`).all(pj);
+  gleich('B-23/F-021 interne Folgeänderung meldet kein falsches „zurückgesetzt“', /Programm selbst/.test(fehlerVon(() => t.protokollRueckgaengig(pp.find((x) => x.aktion === 'geändert').id))), true);
+  gleich('B-23/F-021 Neuanlage eines WEG-Projekts lässt sich zurücknehmen', [t.protokollRueckgaengig(pp.find((x) => x.aktion === 'angelegt').id), !!r.prepare('SELECT 1 FROM projekte WHERE id = ?').get(pj)], ['gelöscht', false]);
+
+  // F-022: undoing the creation of a unit deleted the meter added later, with its readings (foreign key cascade).
+  const e3 = t.save('einheiten', { objekt_id: ob, nr: 3, bezeichnung: 'W3', art: 'Wohnung', wohnflaeche: 60 });
+  const z3 = t.save('zaehler', { objekt_id: ob, einheit_id: e3, art: 'kaltwasser', nummer: 'KW-3' });
+  t.save('zaehlerstaende', { zaehler_id: z3, datum: '2026-01-01', stand: 10 });
+  const pe3 = r.prepare(`SELECT id FROM protokoll WHERE tabelle = 'einheiten' AND datensatz = ? AND aktion = 'angelegt'`).get(e3).id;
+  gleich('B-23/F-022 Rückgängig löscht keine später erfassten Zähler mit', /weitere Daten \(Zähler\)/.test(fehlerVon(() => t.protokollRueckgaengig(pe3))), true);
+  gleich('B-23/F-022 Einheit, Zähler und Stand bleiben', [!!t.get('einheiten', e3), r.prepare('SELECT count(*) AS n FROM zaehlerstaende WHERE zaehler_id = ?').get(z3).n], [true, 1]);
+  // A house comes with its chart of accounts: undoing its creation would take the accounts – and everything added since.
+  const ob2 = t.neuesObjekt({ bezeichnung: 'Irrtumshaus', art: 'miete', strasse: 'Irrweg 1', plz: '10115', ort: 'Berlin' });
+  t.save('einheiten', { objekt_id: ob2, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  gleich('B-23/F-022 Haus mit Einheit nicht über Rückgängig löschbar', /weitere Daten \(.*Einheiten/.test(fehlerVon(() => t.protokollRueckgaengig(r.prepare(`SELECT id FROM protokoll WHERE tabelle = 'objekte' AND datensatz = ? AND aktion = 'angelegt'`).get(ob2).id))), true);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

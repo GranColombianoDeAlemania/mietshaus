@@ -402,8 +402,10 @@ async function starten(o) {
     if (fn === 'mitteilungAnlegen') throw new Fehler(403, 'Nicht erlaubt.');
     if (fn === 'setzeEinstellungen' && o.modus === 'server' && !w.benutzer?.verwalter && zugangGeaendert(argumente[0]))
       throw new Fehler(403, 'Mail-Server, Zugangsdaten und die Adresse für Passwort-Links darf nur ein Verwalter ändern.');
-    // The resolution register is a record (§ 24 Abs. 7 WEG): only a Verwalter may delete an entry.
-    if (fn === 'remove' && argumente[0] === 'beschluesse' && o.modus === 'server' && !w.benutzer?.verwalter)
+    // The resolution register is a record (§ 24 Abs. 7 WEG): only a Verwalter may delete an entry – also by undoing its
+    // creation in the change log (F-020).
+    if (o.modus === 'server' && !w.benutzer?.verwalter && ((fn === 'remove' && argumente[0] === 'beschluesse') || (fn === 'protokollRueckgaengig'
+      && !!raw.prepare(`SELECT 1 FROM protokoll WHERE id = ? AND tabelle = 'beschluesse' AND aktion = 'angelegt'`).get(Number(argumente[0]) || 0))))
       throw new Fehler(403, 'Einträge der Beschluss-Sammlung darf nur ein Verwalter löschen. Sonst den Status auf „aufgehoben“ setzen.');
     // The server's own functions (e.g. „Meine Aufgaben“) see this request's user and world too.
     if (NUR_SERVER.has(fn)) { kontext(req, w); return [await fachlich(() => serverFunktion(fn, args, w)), {}]; }
