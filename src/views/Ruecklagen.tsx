@@ -39,7 +39,8 @@ export function Ruecklagen(props: { objekt: Row }) {
               <tr><td>− Entnahmen</td><td className="num">{euro(-r.entnahmen_ct)}</td></tr>
               <tr className="zwischen"><td>Soll-Stand am {datum(bis)}</td><td className="num">{euro(r.ende_ct)}</td></tr>
               {r.offen_zufuehrung_ct !== 0 && <tr><td>− noch nicht gezahlte Zuführungen</td><td className="num">{euro(-r.offen_zufuehrung_ct)}</td></tr>}
-              {r.zinsen_ct !== 0 && <tr><td>Zinserträge im Zeitraum</td><td className="num">{euro(r.zinsen_ct)}</td></tr>}
+              {r.zinsen_vorher_ct ? <tr><td>+ Zinserträge vor dem {datum(von)}</td><td className="num">{euro(r.zinsen_vorher_ct)}</td></tr> : null}
+              {r.zinsen_ct !== 0 && <tr><td>+ Zinserträge im Zeitraum</td><td className="num">{euro(r.zinsen_ct)}</td></tr>}
               <tr className="zwischen"><td>Ist-Stand am {datum(bis)} (mit Zinsen)</td><td className="num">{euro(r.ist_ende_ct)}</td></tr>
               {r.bankkonto_ct != null && <tr><td>zum Vergleich: Saldo Rücklagen-Bankkonto</td><td className="num">{euro(r.bankkonto_ct)}</td></tr>}
             </tbody>

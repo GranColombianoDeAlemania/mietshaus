@@ -550,6 +550,31 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   const b = weg('Hauptanteilhaus', [500, 300, 200]);
   gleich('B-26 Sonderumlage nach MEA mit Restcent', t.sonderumlage(b.ob, { betrag_ct: 100001, schluessel_id: b.mea, datum: '2026-05-01', text: 'Umlage Fenster' }).map((x) => [x.einheit, x.betrag_ct]),
     [['W1', 50001], ['W2', 30000], ['W3', 20000]]);
+
+  // Reserve development (§ 28 Abs. 4 WEG). Hausgeld includes the reserve („davon Erhaltungsrücklage“): W1 200 € (50 €),
+  // W2 150 € (30 €). W2 leaves December unpaid. 200 € taken from the reserve; interest 1.50 € on the reserve account and
+  // 0.70 € on the current account.
+  const ob = t.neuesObjekt({ bezeichnung: 'WEG Rücklage', art: 'weg', strasse: 'Rückweg 1', plz: '10115', ort: 'Berlin' });
+  const kt = t.konten(ob);
+  const bank = kt.find((k) => k.klasse === 'geld' && k.kategorie !== 'ruecklage').id, bankRl = kt.find((k) => k.klasse === 'geld' && k.kategorie === 'ruecklage').id;
+  const zins = kt.find((k) => k.klasse === 'einnahme' && k.kategorie === 'zins').id, aus = kt.find((k) => k.aus_ruecklage).id;
+  const eig = [[600, 20000, 5000], [400, 15000, 3000]].map(([mea, hg, rl], i) => t.save('eigentum', { einheit_id: t.save('einheiten', { objekt_id: ob, nr: i + 1, bezeichnung: `W${i + 1}`, art: 'Wohnung', wohnflaeche: 50, mea }),
+    person_id: t.save('personen', { anrede: 'Frau', vorname: 'R', nachname: `Rücklage ${i + 1}` }), beginn: '2020-01-01', hausgeld_ct: hg, ruecklage_ct: rl }));
+  t.sollstellung(ob, '2025-01', '2025-12');
+  const zahle = (v, ct) => t.buchen({ objekt_id: ob, datum: '2025-12-15', text: 'Hausgeld', positionen: [{ soll_id: bank, haben_id: t.kontoVon('weg', v).id, betrag_ct: ct }] });
+  zahle(eig[0], 240000); zahle(eig[1], 165000);
+  t.buchen({ objekt_id: ob, datum: '2025-06-10', text: 'Dach aus Rücklage', positionen: [{ soll_id: aus, haben_id: bankRl, betrag_ct: 20000 }] });
+  const zinsen = (d, rl, giro) => { t.buchen({ objekt_id: ob, datum: d, text: 'Zinsen Rücklage', positionen: [{ soll_id: bankRl, haben_id: zins, betrag_ct: rl }] }); t.buchen({ objekt_id: ob, datum: d, text: 'Zinsen Giro', positionen: [{ soll_id: bank, haben_id: zins, betrag_ct: giro }] }); };
+  zinsen('2025-12-31', 150, 70);
+  const geht = (x) => x.ende_ct - x.offen_zufuehrung_ct + (x.zinsen_vorher_ct ?? 0) + x.zinsen_ct === x.ist_ende_ct;
+  const j1 = t.ruecklagen(ob, '2025-01-01', '2025-12-31');
+  // By hand: 12 × 80 € = 960 € in, 200 € out → 760 €; 30 € unpaid; + 1.50 € interest → 731.50 €.
+  gleich('B-26 Rücklage 2025: Zuführung, Entnahme, Soll-Stand, offen', [j1.zufuehrung_soll_ct, j1.entnahmen_ct, j1.ende_ct, j1.offen_zufuehrung_ct], [96000, 20000, 76000, 3000]);
+  gleich('B-26/F-025 Rücklage 2025: nur Zinsen des Rücklagenkontos, Tabelle geht auf', [j1.zinsen_ct, j1.ist_ende_ct, geht(j1)], [150, 73150, true]);
+  zinsen('2026-03-31', 160, 80);
+  const j2 = t.ruecklagen(ob, '2026-01-01', '2026-06-30');
+  // 760 € − 30 € unpaid + 1.50 € (2025) + 1.60 € (2026) = 733.10 €.
+  gleich('B-26/F-025 Rücklage im Folgejahr: Zinsen früherer Jahre ausgewiesen, Tabelle geht auf', [j2.zinsen_vorher_ct, j2.zinsen_ct, j2.ist_ende_ct, geht(j2)], [150, 160, 73310, true]);
 }
 
 // ---------- B-27: loans – annuity schedule and the split of each instalment into interest and repayment ----------

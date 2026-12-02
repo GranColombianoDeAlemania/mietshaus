@@ -144,6 +144,7 @@ export function wegGesamt(a: Row, objekt: Row) {
     ['Entnahmen', `#r${euro(-r.entnahmen_ct)}`], ...(r.eroeffnung_ct ? [['Eröffnung / Übernahme', `#r${euro(r.eroeffnung_ct)}`]] : []),
     ['Soll-Stand am Ende', `#r${euro(r.ende_ct)}`],
     ...(r.offen_zufuehrung_ct ? [['noch nicht gezahlte Zuführungen', `#r${euro(-r.offen_zufuehrung_ct)}`]] : []),
+    ...(r.zinsen_vorher_ct ? [['Zinserträge früherer Jahre', `#r${euro(r.zinsen_vorher_ct)}`]] : []),
     ...(r.zinsen_ct ? [['Zinserträge im Jahr', `#r${euro(r.zinsen_ct)}`]] : []),
   ], { summe: ['Ist-Stand am Ende', `#r${euro(r.ist_ende_ct ?? r.ende_ct)}`] });
   const v = a.vermoegen;

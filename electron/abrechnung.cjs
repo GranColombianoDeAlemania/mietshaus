@@ -609,8 +609,6 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh }) {
     const eroeffnungBis = (d) => (rlKonto ? -bh.saldoBis(rlKonto.id, d) : 0);
     const stand = (d) => eroeffnungBis(d) + zufuehrungBis(d) - entnahmeBis(d);
     const vorher = vorTag(von);
-    const zinsen = summe(`SELECT sum(b.betrag_ct) AS s FROM buchungen b JOIN konten e ON e.id = b.haben_id
-      WHERE e.objekt_id = ? AND e.kategorie = 'zins' AND b.datum BETWEEN ? AND ?`, objektId, von, bis);
     const entnahmen = all(`SELECT b.datum, b.text, b.betrag_ct, k.bezeichnung FROM buchungen b JOIN konten k ON k.id = b.soll_id
       WHERE k.objekt_id = ? AND k.aus_ruecklage = 1 AND b.datum BETWEEN ? AND ? ORDER BY b.datum`, objektId, von, bis);
     const bankRl = get(`SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'geld' AND kategorie = 'ruecklage'`, objektId);
@@ -624,6 +622,9 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh }) {
         return s2 + (x.soll_ct ? Math.round(x.offen_ct * rl / x.soll_ct) : 0);
       }, 0), 0);
     const ist = (d) => stand(d) - offenBis(d) + zinsenBis(d);
+    // Interest shown is the interest of the reserve – the same as in the actual reserve (not that of the current account),
+    // with that of earlier years on a line of its own: so the table adds up to the actual reserve (F-025).
+    const zinsen = zinsenBis(bis) - zinsenBis(vorher);
     return {
       ist_anfang_ct: ist(vorher),
       ist_ende_ct: ist(bis),
@@ -633,6 +634,7 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh }) {
       entnahmen_ct: entnahmeBis(bis) - entnahmeBis(vorher),
       eroeffnung_ct: eroeffnungBis(bis) - eroeffnungBis(vorher),
       zinsen_ct: zinsen,
+      zinsen_vorher_ct: zinsenBis(vorher),
       ende_ct: stand(bis),
       entnahmen,
       bankkonto_ct: bankRl ? bh.saldoBis(bankRl.id, bis) : null,

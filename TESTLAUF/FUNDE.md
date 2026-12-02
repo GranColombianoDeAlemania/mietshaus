@@ -181,7 +181,15 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 ## F-024 · Nach einer Sondertilgung wurden Raten mit zu hohen Zinsen gebucht (Anlage V, Darlehenskonto)
 - **Schwere:** hoch · **Typ:** BUG (Rechenfehler, steuerlich relevant)
 - **Ort:** electron/darlehen.cjs `rateAufteilen` (genutzt von `darlehenRateBuchen` und dem Bankimport), `darlehenListe`
-- **Reproduktion (Test B-27, Handwerte):** 100.000 € zu 3 %, 2 % Tilgung → Rate 416,67 €. Im Januar zusätzlich 20.000 € Sondertilgung. Für Februar zeigt der Tilgungsplan 199,58 € Zins (79.833,33 € × 3 % / 12). Gebucht wurden 249,58 € Zins und 166,69 € Tilgung: Aufgeteilt wurde nach dem Plan ohne Sondertilgung.
+- **Reproduktion (Test B-27, Handwerte):** 100.000 € zu 3 %, 2 % Tilgung → Rate 416,67 €. Im Januar zusätzlich 20.000 € Sondertilgung. Für Februar zeigt der Tilgungsplan 199,58 € Zins (79.833,33 € × 3 % / 12). Gebucht wurden 249,58 € Zins und 167,09 € Tilgung: Aufgeteilt wurde nach dem Plan ohne Sondertilgung.
 - **Erwartet/tatsächlich:** Gebuchte Aufteilung = Tilgungsplan; Darlehenskonto = Restschuld laut Plan (79.616,24 €). Tatsächlich: 50 € Zins je Monat zu viel (≈ 600 € im Jahr zu hohe Schuldzinsen), Darlehenskonto 79.666,24 €. Auch Steckbrief („Rest laut Plan“, „Zinsen dieses Jahr“) rechnete ohne Sondertilgung.
 - **Rechtsgrundlage:** Schuldzinsen sind Werbungskosten nur in der tatsächlich gezahlten Höhe (§ 9 Abs. 1 S. 3 Nr. 1, § 11 Abs. 2 EStG; Anlage V). Prüfdatum 2026-12-02.
 - **Status:** behoben – Aufteilung und Steckbrief nutzen den Plan mit den gebuchten Sondertilgungen (wie die Ansicht „Tilgungsplan“). Bereits gebuchte Raten bleiben unverändert; der Eigentümer sollte Raten nach einer Sondertilgung prüfen und ggf. umbuchen (Kontoauszug der Bank als Beleg).
+
+## F-025 · Rücklagenentwicklung (Ansicht und WEG-Gesamtabrechnung) ging rechnerisch nicht auf
+- **Schwere:** niedrig · **Typ:** BUG (Widerspruch im Dokument)
+- **Ort:** electron/abrechnung.cjs `ruecklagen`; src/views/Ruecklagen.tsx; src/abrechnungDocs.ts `wegGesamt`
+- **Reproduktion (Test B-26, Handwerte):** Zinsen 1,50 € auf dem Rücklagenkonto, 0,70 € auf dem Girokonto. Die Zeile „Zinserträge“ zeigte 2,20 €, der Ist-Stand rechnete mit 1,50 €: 760,00 − 30,00 + 2,20 ≠ 731,50 €. Im Folgejahr fehlten zusätzlich die Zinsen der Vorjahre, die im Ist-Stand enthalten sind.
+- **Erwartet:** Soll-Stand − nicht gezahlte Zuführungen + Zinserträge = Ist-Stand, wie die Tabelle es darstellt.
+- **Rechtsgrundlage:** Vermögensbericht mit Stand der Erhaltungsrücklage (§ 28 Abs. 4 WEG). Prüfdatum 2026-12-02.
+- **Status:** behoben – angezeigt werden nur die Zinsen des Rücklagenkontos (wie im Ist-Stand), Zinsen früherer Jahre in eigener Zeile.
