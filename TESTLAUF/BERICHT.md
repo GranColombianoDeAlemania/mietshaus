@@ -75,6 +75,8 @@ Weitere wichtige Funde, alle behoben:
 Zahlen: Rechentest 813, Testlauf 239, Server 216, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
 
 ## Offene Fragen an den Eigentümer
+**Dringend vor dem nächsten Release:** F-001. Die CI bricht seit dem 01.12.2026 am Audit-Schritt ab (siehe Risiken, Punkt 4).
+
 **Rechtsfragen** (Prüfdatum jeweils 2026-12-02):
 1. **F-008:** Sollen Garagen und Stellplätze beim Schlüssel „Einheiten“ als ganze Einheit mitzählen? (§ 556a BGB)
 2. **F-013 (bitte bestätigen):** Eine bauliche Veränderung gilt jetzt mit einfacher Mehrheit als beschlossen (§ 20 Abs. 1, § 25 Abs. 1 WEG). Die doppelt qualifizierte Mehrheit entscheidet nur, ob alle Eigentümer die Kosten tragen (§ 21 Abs. 2, 3 WEG).
@@ -87,7 +89,7 @@ Zahlen: Rechentest 813, Testlauf 239, Server 216, Sicherung 31, Claude/Rückgän
 1. **F-028:** Soll das Ergebnis eines angefochtenen Beschlusses im Formular gesperrt sein? Status, Vermerk und Gericht blieben änderbar. (§ 24 Abs. 7 S. 3, § 44 WEG)
 2. **F-030:** Rückfrage, wenn eine gleich lautende Sonderumlage am selben Tag schon gebucht ist?
 3. **F-032:** Soll die Kautionsabrechnung aufgelaufene Zinsen selbst vorschlagen? (§ 551 Abs. 3 BGB)
-4. **F-001:** Abhängigkeiten aktualisieren? (E-05)
+4. **F-001 (vor dem nächsten Release nötig):** Die CI bricht seit dem 01.12.2026 am Audit-Schritt ab, Mac-App und Docker-Image werden nicht gebaut. Grund ist cross-spawn 7.0.6 über das MCP-SDK, als kritisch eingestuft; betroffen ist aber nur Windows, hier also nicht ausnutzbar. Abhilfe ohne Änderung an package.json: `npm update cross-spawn` (auf 7.1.2). Darf ich das machen, oder aktualisierst du die Abhängigkeiten selbst? (E-05)
 5. **F-041:** Sollen Zahlungsbriefe (Dauerrechnung, Serienbrief mit Rückstand) auch in der Fußzeile das Hauskonto zeigen? Heute stehen dort zwei verschiedene IBANs. (§§ 9a, 27 WEG)
 6. **F-039:** Den Verwendungszweck im GiroCode byte-genau kürzen? Die EPC-Grenze von 331 Byte wird nur in Extremfällen überschritten.
 7. **F-043:** Bei „Mietmonat ab Einzug“ den Vorauszahlungs-Zeitraum über den Jahreswechsel tageweise auf beide Abrechnungsjahre teilen?

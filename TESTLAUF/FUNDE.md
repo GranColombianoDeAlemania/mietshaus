@@ -7,7 +7,12 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ort:** package-lock.json
 - **Reproduktion:** `npm audit` (2026-12-02): 7 Funde (1 kritisch, 5 mittel, 1 niedrig), u. a. cross-spawn (kritisch), fast-xml-parser, hono/@hono/node-server, glob, minimatch.
 - **Bewertung:** Die CI bricht nur bei „high“ in Laufzeit-Abhängigkeiten ab (`npm audit --omit=dev --audit-level=high`); der kritische Fund betrifft eine Entwicklungsabhängigkeit. Laufzeit-Funde (mittel/niedrig) sind im Server erreichbar, wenn die betroffenen Pakete Eingaben von außen verarbeiten (fast-xml-parser: E-Rechnungen; hono: MCP-SDK).
-- **Status:** offen (Paket-Updates nicht eigenmächtig – Risiko für Laufzeitverhalten; Empfehlung im Bericht).
+- **Wiedervorlage (2026-12-02, Runde 2):** Die Bewertung oben stimmt nicht mehr.
+  - `npm audit --omit=dev` meldet den kritischen Fund im **Laufzeitbaum**: cross-spawn 7.0.6 über `@modelcontextprotocol/sdk` 1.32.2, GHSA-ghv9-86vm-4v8m „Command injection on Windows when spawning batch files“, betroffen ist 7.0.0 bis unter 7.1.0.
+  - **Ausnutzbar hier nicht:** Die Lücke betrifft nur Windows, und die App nutzt vom SDK nur `StdioServerTransport` (electron/mcp.cjs). cross-spawn braucht nur die Client-Seite.
+  - **Aber die CI bricht ab:** `npm audit --omit=dev --audit-level=high` endet mit Code 1, lokal geprüft. Der letzte CI-Lauf (01.12.2026, Lauf 46761516573) scheiterte genau an diesem Schritt, Mac-Build und Docker-Image wurden übersprungen. master hat dieselbe Version im Lockfile. Das nächste Release würde also nicht gebaut.
+  - **Kleinste Abhilfe:** `npm update cross-spawn`. Das SDK verlangt `^7.0.5`, also hebt ein reines Lockfile-Update auf 7.1.2 ohne Änderung an package.json; das SDK selbst ist schon die neueste Version. Daneben sind hono und @hono/node-server (mittel) sowie fast-xml-parser (mittel) offen.
+- **Status:** offen (Paket-Updates nicht eigenmächtig, E-05 – Risiko für Laufzeitverhalten; Empfehlung im Bericht). **Vor dem nächsten Release nötig.**
 
 ## F-002 · Sperre der Festschreibung prüfte beim Ändern nur das alte Datum
 - **Schwere:** niedrig · **Typ:** RISIKO
@@ -632,6 +637,10 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Abgesichert (geprüft):** Rückgängig weist alle alten Einträge auf dem neuen Datensatz ab. Es vergleicht mit dem Schnappschuss bzw. meldet „Unter dieser Nummer gibt es schon wieder einen Datensatz“. Die Meldung „wurde danach noch geändert“ passt allerdings nicht ganz.
 - **Mögliche weitere Folge:** Der Doppel-Schutz speichert Antworten 60 Tage. Eine darin genannte Nummer kann inzwischen gelöscht und neu vergeben sein; ein spät abgleichendes Gerät könnte dann eine Folgeänderung, etwa ein Foto, an den neuen Datensatz hängen. Das setzt eine seltene Abfolge voraus: neu angelegt, gelöscht, neu vergeben, erst dann wiederholt.
 - **Empfehlung:** Nummern nicht wiederverwenden (`AUTOINCREMENT`, das braucht einen Tabellenumbau), oder im Protokoll nur verlinken, wenn nach dem Eintrag kein „gelöscht“ für dieselbe Nummer folgt.
+- **Wiedervorlage (2026-12-02):**
+  - Die Suche nach Folgen der Neuvergabe führte zu F-059 und F-060: Verknüpfungen ohne Weltprüfung, beide behoben.
+  - Seitdem kann eine neu vergebene Nummer keinen Verweis über die Weltgrenze mehr erzeugen.
+  - Innerhalb derselben Welt bleibt das Risiko. Beispiel: Die Fotoliste einer offenen Begehung (`begehungen.bereiche`, JSON ohne Fremdschlüssel) zeigt nach endgültigem Löschen und Neuvergabe auf ein anderes Dokument.
 - **Status:** offen. Kein eindeutiger Fehler mit kleinem Fix, deshalb keine Codeänderung.
 
 ## F-057 · Mietpreisbremse: Grenze in Gleitkomma gerechnet – bei manchen Flächen 1 ct zu niedrig, genau 110 % galt als zu hoch
