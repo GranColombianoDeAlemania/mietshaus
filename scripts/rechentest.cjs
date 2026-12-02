@@ -43,6 +43,12 @@ function dritterWerktagMiete(monat) {
 }
 
 // An agreed calendar day on a Saturday, Sunday or holiday: the next working day (§ 193 BGB).
+// Moving in during a month: the third working day counted from the day of moving in (that day counts, Saturday does
+// not), but never past the end of the month, so the part month is charged in its own month (owner's decision E-13, F-042).
+function dritterWerktagAbHand(s) {
+  for (let n = 0; ; s = plusTage(s, 1)) if (wochentag(s) !== 0 && wochentag(s) !== 6 && !FEIERTAGE_BE.has(s) && ++n === 3) return s;
+}
+
 function werktagAbHand(s) {
   while (wochentag(s) === 0 || wochentag(s) === 6 || FEIERTAGE_BE.has(s)) s = plusTage(s, 1);
   return s;
@@ -137,7 +143,7 @@ function erwartetesSoll(k, monat) {
   }
   if (v.ust_satz && netto) posten[`USt ${v.ust_satz} %`] = Math.round(netto * v.ust_satz / 100);
   let datum = v.faelligkeitstag === 0 ? dritterWerktagMiete(monat) : werktagAbHand(`${monat}-${pad(Math.min(v.faelligkeitstag, T))}`);
-  if (beginntHier && datum < v.beginn) datum = v.beginn;
+  if (beginntHier && datum < v.beginn) datum = [dritterWerktagAbHand(v.beginn), letzter].sort()[0];
   return { datum, posten, summe: Object.values(posten).reduce((s, x) => s + x, 0) };
 }
 const zeilen = db.sollstellung(o, '2025-01', '2026-12');
@@ -153,10 +159,12 @@ for (const [k, v] of Object.entries(V)) {
 // Schulz moves out on 20 June and pays June in full, Wagner August (full), Neumann first in November.
 gleich('Becker 03/2025 voller Monat 600 € (Einzug 15.3., nicht 17/31)', zeilen.find((x) => x.vertrag_id === V.v2.id && x.monat === '2025-03' && x.posten === 'Miete')?.betrag_ct, 60000);
 gleich('Becker gespeichert als „voller Monat“', db.get('mietverhaeltnisse', V.v2.id).teilmonat_beginn, 'voll');
-gleich('Becker 03/2025 fällig am Einzug', zeilen.find((x) => x.vertrag_id === V.v2.id && x.monat === '2025-03')?.datum, '2025-03-15');
+// Sat 15.03.: Mon 17. is the 1st, Tue 18. the 2nd, Wed 19. the 3rd working day (E-13, F-042).
+gleich('Becker 03/2025 fällig am 3. Werktag ab Einzug', zeilen.find((x) => x.vertrag_id === V.v2.id && x.monat === '2025-03')?.datum, '2025-03-19');
 gleich('Schulz 06/2025 voller Monat 900 € (Auszug 20.6., nicht 20/30)', zeilen.find((x) => x.vertrag_id === V.v3.id && x.monat === '2025-06' && x.posten === 'Miete')?.betrag_ct, 90000);
-gleich('Wagner 08/2025 voller Monat, fällig 16.8.', zeilen.filter((x) => x.vertrag_id === V.v3b.id && x.monat === '2025-08').map((x) => [x.datum, x.betrag_ct]),
-  [['2025-08-16', 98000], ['2025-08-16', 18000], ['2025-08-16', 11000]]);
+// Sat 16.08.: Mon 18., Tue 19., Wed 20.
+gleich('Wagner 08/2025 voller Monat, fällig 20.8.', zeilen.filter((x) => x.vertrag_id === V.v3b.id && x.monat === '2025-08').map((x) => [x.datum, x.betrag_ct]),
+  [['2025-08-20', 98000], ['2025-08-20', 18000], ['2025-08-20', 11000]]);
 gleich('Neumann erst ab 11/2025', zeilen.filter((x) => x.vertrag_id === V.v4.id && x.monat <= '2025-10').length, 0);
 gleich('Krume USt 19 % auf 1.900 €', zeilen.find((x) => x.vertrag_id === V.v5.id && x.monat === '2025-01' && /^USt/.test(x.posten))?.betrag_ct, 36100);
 
@@ -568,7 +576,7 @@ const wa = db.wegAbrechnung(w, '2025-01-01', '2025-12-31');
   // Start on the 15th of last month: the full month (rent is a monthly amount, never by day), due on the day of moving in.
   t.save('mietverhaeltnisse', { id: vt, beginn: `${VM}-15` });
   gleich('Beginn am 15.: voller Monat, nicht tageweise', soll(vt), { [VM]: 90000, [M]: 90000 });
-  gleich('... fällig am Einzug', [...new Set(t.buchungen(ob, {}).filter((b) => b.art === 'soll' && b.monat === VM).map((b) => b.datum))], [`${VM}-15`]);
+  gleich('... fällig am 3. Werktag ab Einzug (E-13, F-042)', [...new Set(t.buchungen(ob, {}).filter((b) => b.art === 'soll' && b.monat === VM).map((b) => b.datum))], [dritterWerktagAbHand(`${VM}-15`)]);
   t.save('mietverhaeltnisse', { id: vt, teilmonat_beginn: 'anteilig' });
   gleich('... „anteilig“ (alte Einstellung) wird zum vollen Monat', [t.get('mietverhaeltnisse', vt).teilmonat_beginn, soll(vt)], ['voll', { [VM]: 90000, [M]: 90000 }]);
   t.save('mietverhaeltnisse', { id: vt, teilmonat_beginn: 'folgemonat' });
@@ -931,26 +939,33 @@ const wa = db.wegAbrechnung(w, '2025-01-01', '2025-12-31');
   // ----- Julian's case with every start and end: 800 € warm, 500 € paid on 17.10.2026 -----
   const H = haus();
   const FAELLE = [
-    // [name, start, extra, payments, expected months up to 11/2026 {monat: [ct, due]}, [overdue, due today, credit] on 17.10.]
+    // [name, start, extra, payments, expected months up to 11/2026 {monat: [ct, due]}, [overdue, due today, credit] on 17.10.,
+    //  optional [day, [overdue, due today, credit]] after a later due day]. Moving in during the month is due on the
+    // third working day from that day (E-13, F-042): Thu 15.10. → Mon 19.10., Sat 17.10. → Wed 21.10., Wed 16.09. → Fri 18.09.;
+    // 30.09. would be 02.10., kept on 30.09. so the part month stays in September. Before that day the 500 € are credit.
     ['Beginn 01.10.', '2026-10-01', {}, [[S, 50000]], { '2026-10': [80000, '2026-10-05'], '2026-11': [80000, '2026-11-04'] }, [30000, 0, 0]],
     ['Beginn 02.10.', '2026-10-02', {}, [[S, 50000]], { '2026-10': [80000, '2026-10-05'], '2026-11': [80000, '2026-11-04'] }, [30000, 0, 0]],
-    ['Beginn 15.10.', '2026-10-15', {}, [[S, 50000]], { '2026-10': [80000, '2026-10-15'], '2026-11': [80000, '2026-11-04'] }, [30000, 0, 0]],
-    ['Beginn 17.10. (heute fällig)', '2026-10-17', {}, [[S, 50000]], { '2026-10': [80000, '2026-10-17'], '2026-11': [80000, '2026-11-04'] }, [0, 30000, 0]],
-    ['Beginn 16.09. (Monat mit 30 Tagen)', '2026-09-16', {}, [[S, 50000]], { '2026-09': [80000, '2026-09-16'], '2026-10': [80000, '2026-10-05'], '2026-11': [80000, '2026-11-04'] }, [110000, 0, 0]],
+    ['Beginn 15.10.', '2026-10-15', {}, [[S, 50000]], { '2026-10': [80000, '2026-10-19'], '2026-11': [80000, '2026-11-04'] }, [0, 0, 50000], ['2026-10-20', [30000, 0, 0]]],
+    ['Beginn 17.10. (Samstag)', '2026-10-17', {}, [[S, 50000]], { '2026-10': [80000, '2026-10-21'], '2026-11': [80000, '2026-11-04'] }, [0, 0, 50000], ['2026-10-21', [0, 30000, 0]]],
+    ['Beginn 16.09. (Monat mit 30 Tagen)', '2026-09-16', {}, [[S, 50000]], { '2026-09': [80000, '2026-09-18'], '2026-10': [80000, '2026-10-05'], '2026-11': [80000, '2026-11-04'] }, [110000, 0, 0]],
     ['Beginn 30.09. (ein Tag im September)', '2026-09-30', {}, [[S, 50000]], { '2026-09': [80000, '2026-09-30'], '2026-10': [80000, '2026-10-05'], '2026-11': [80000, '2026-11-04'] }, [110000, 0, 0]],
     ['Auszug 15.10.', '2026-09-01', { ende: '2026-10-15' }, [['2026-09-03', 80000], [S, 50000]], { '2026-09': [80000, '2026-09-03'], '2026-10': [80000, '2026-10-05'] }, [30000, 0, 0]],
     ['Beginn 01.11. (nichts fällig)', '2026-11-01', {}, [[S, 50000]], { '2026-11': [80000, '2026-11-04'] }, [0, 0, 50000]],
     ['Beginn 17.10., erst ab Folgemonat', '2026-10-17', { teilmonat_beginn: 'folgemonat' }, [[S, 50000]], { '2026-11': [80000, '2026-11-04'] }, [0, 0, 50000]],
-  ].map(([name, beginn, x, z, mon, stand]) => ({ name, vid: H.vertrag(H.einheit(), beginn, x), z, mon, stand }));
+  ].map(([name, beginn, x, z, mon, stand, spaeter]) => ({ name, vid: H.vertrag(H.einheit(), beginn, x), z, mon, stand, spaeter }));
   H.t.sollstellung(H.ob, '2026-01', '2027-03');
   for (const f of FAELLE) for (const [d, ct] of f.z) H.zahle(f.vid, d, ct);
   for (const f of FAELLE) {
     gleich(`800/500 ${f.name}: Monate voll`, H.monate17(f.vid, '2026-11'), f.mon);
     const ks = H.t.kontoStatus(H.konto(f.vid), S);
     gleich(`800/500 ${f.name}: überfällig, heute fällig, Guthaben`, [ks.ueberfaellig_ct, ks.heute_faellig_ct, ks.guthaben_ct], f.stand);
+    if (f.spaeter) {
+      const k2 = H.t.kontoStatus(H.konto(f.vid), f.spaeter[0]);
+      gleich(`800/500 ${f.name}: am ${f.spaeter[0]}`, [k2.ueberfaellig_ct, k2.heute_faellig_ct, k2.guthaben_ct], f.spaeter[1]);
+    }
   }
   gleich('800/500: nirgends ein Tagesanteil im Buchungstext', FAELLE.flatMap((f) => H.lasten(f.vid)).filter((b) => /anteilig|Tage\)/.test(b.text)).length, 0);
-  gleich('800/500 Beginn 15.10.: Vertragsseite zeigt 300 € Rückstand', H.t.vertragAkte('miete', FAELLE[2].vid).vertrag.ueberfaellig_ct >= 0 && H.t.offenePostenKonto(H.konto(FAELLE[2].vid), S).offen.map((o) => [o.monat, o.soll_ct, o.bezahlt_ct, o.offen_ct, o.status]),
+  gleich('800/500 Beginn 15.10.: Vertragsseite zeigt 300 € Rückstand', H.t.vertragAkte('miete', FAELLE[2].vid).vertrag.ueberfaellig_ct >= 0 && H.t.offenePostenKonto(H.konto(FAELLE[2].vid), '2026-10-20').offen.map((o) => [o.monat, o.soll_ct, o.bezahlt_ct, o.offen_ct, o.status]),
     [['2026-10', 80000, 50000, 30000, 'teilweise bezahlt']]);
   gleich('800/500 Beginn 16.09.: September und Oktober voll, 500 € auf den September', H.t.offenePostenKonto(H.konto(FAELLE[4].vid), S).offen.map((o) => [o.monat, o.offen_ct]),
     [['2026-09', 30000], ['2026-10', 80000]]);
@@ -1076,7 +1091,7 @@ const wa = db.wegAbrechnung(w, '2025-01-01', '2025-12-31');
   const um = U.t.umstellungMonatlich();
   gleich('Umstellung: Teilmonat umgebucht, festgeschriebener bleibt', um.map((x) => [x.vertrag_id, x.monat, x.alt_ct, x.neu_ct, x.gebucht]),
     [[vu1, '2026-09', 30000 + 6000 + 4000, 80000, true], [vu2, '2026-08', Math.round(60000 * 17 / 31) + Math.round(12000 * 17 / 31) + Math.round(8000 * 17 / 31), 80000, false]]);
-  gleich('... September jetzt voll, August unverändert', [U.monate17(vu1)['2026-09'], U.monate17(vu2)['2026-08'][0]], [[80000, '2026-09-16'], Math.round(60000 * 17 / 31) + Math.round(12000 * 17 / 31) + Math.round(8000 * 17 / 31)]);
+  gleich('... September jetzt voll, August unverändert', [U.monate17(vu1)['2026-09'], U.monate17(vu2)['2026-08'][0]], [[80000, '2026-09-18'], Math.round(60000 * 17 / 31) + Math.round(12000 * 17 / 31) + Math.round(8000 * 17 / 31)]);
   gleich('... Hinweis im Cockpit, nur einmal', [U.t.hinweise().some((h) => h.schluessel === 'umstellung:monatlich' && /400,00\s€ → 800,00\s€/.test(h.text)), U.t.umstellungMonatlich()], [true, null]);
 
   // ----- Optional part months (pick of 17.10.2026: "1 ja 2 ok aber als option") -----
@@ -1089,8 +1104,9 @@ const wa = db.wegAbrechnung(w, '2025-01-01', '2025-12-31');
   const t3 = T.vertrag(T.einheit(), '2026-09-01', { ende: '2026-10-20', teilmonat_ende: 'teilbetrag' });
   const t4 = T.vertrag(T.einheit(), '2026-10-10', { ende: '2026-10-20', teilmonat_beginn: 'teilbetrag', teilmonat_ende: 'teilbetrag' });
   T.t.sollstellung(T.ob, '2026-01', '2026-12');
-  gleich('Einzug 20.10. anteilig: 12/31 je Betrag, fällig am Einzug, ab November voll', T.monate17(t1, '2026-11'),
-    { '2026-10': [teil(12, 31), '2026-10-20'], '2026-11': [80000, '2026-11-04'] });
+  // Tue 20.10.: Tue 20., Wed 21., Thu 22. – the part amount is due on 22.10., still in October (E-13, F-042).
+  gleich('Einzug 20.10. anteilig: 12/31 je Betrag, fällig am 3. Werktag ab Einzug, ab November voll', T.monate17(t1, '2026-11'),
+    { '2026-10': [teil(12, 31), '2026-10-22'], '2026-11': [80000, '2026-11-04'] });
   gleich('... Text nennt die Tage', [...new Set(T.lasten(t1).filter((b) => b.monat === '2026-10').map((b) => b.text))].sort(),
     ['BK-Vorauszahlung 10/2026 (20.10.–31.10.)', 'HK-Vorauszahlung 10/2026 (20.10.–31.10.)', 'Miete 10/2026 (20.10.–31.10.)']);
   gleich('Einzug 20.10. mit vereinbarten 300 €: aufgeteilt wie die Monatsbeträge', T.lasten(t2).filter((b) => b.monat === '2026-10').map((b) => [b.text.split(' ')[0], b.betrag_ct]).sort(),
@@ -1101,7 +1117,7 @@ const wa = db.wegAbrechnung(w, '2025-01-01', '2025-12-31');
   gleich('Teilbetrag 309,68 €, 200 € gezahlt: 109,68 € offen', T.t.kontoStatus(T.konto(t1), '2026-10-25').ueberfaellig_ct, teil(12, 31) - 20000);
   const fi = T.t.mietbeginnInfo('miete', { beginn: '2026-10-20', ende: '', teilmonat_beginn: 'teilbetrag', mietmonat_ab: 'erster', faelligkeitstag: 0, kaltmiete_ct: 60000, bk_vz_ct: 12000, hk_vz_ct: 8000 });
   gleich('... Formular zeigt Teilbetrag, Tage und Fälligkeit', [fi.erste.von, fi.erste.bis, fi.erste.betrag_ct, fi.erste.datum, fi.erste.teil.tage, fi.erste.teil.tage_periode],
-    ['2026-10-20', '2026-10-31', teil(12, 31), '2026-10-20', 12, 31]);
+    ['2026-10-20', '2026-10-31', teil(12, 31), '2026-10-22', 12, 31]);
   const fe = T.t.mietbeginnInfo('miete', { beginn: '2026-09-01', ende: '2026-10-20', teilmonat_ende: 'teilbetrag', faelligkeitstag: 0, kaltmiete_ct: 60000, bk_vz_ct: 12000, hk_vz_ct: 8000 });
   gleich('... und den letzten Teilmonat', [fe.letzte.von, fe.letzte.bis, fe.letzte.betrag_ct], ['2026-10-01', '2026-10-20', teil(20, 31)]);
   gleich('Teilbetrag nur bei Mietverhältnissen, „anteilig“ bleibt voll', (() => {

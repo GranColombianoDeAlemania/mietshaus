@@ -29,8 +29,10 @@ function modul({ db, all, get, tx, bh }) {
       if (!geld) continue;
       // A day inside the locked period is booked on the first open day, its text naming the day it was due (GoBD: a
       // late entry in an open period; owner's decision on F-061). If that day is still ahead, it waits.
-      const gesperrt = get(`SELECT wert FROM einstellungen WHERE schluessel = 'festgeschrieben_bis'`)?.wert ?? '0000-00-00';
-      const ersterOffener = plusTage(gesperrt, 1);
+      // Nothing locked (no setting, or an empty one) means no day is late.
+      const fest = get(`SELECT wert FROM einstellungen WHERE schluessel = 'festgeschrieben_bis'`)?.wert;
+      const gesperrt = /^\d{4}-\d{2}-\d{2}$/.test(fest ?? '') ? fest : '0000-00-00';
+      const ersterOffener = gesperrt === '0000-00-00' ? '0000-00-01' : plusTage(gesperrt, 1);
       try {
         n += tx(() => {
           let datum = d.naechste;

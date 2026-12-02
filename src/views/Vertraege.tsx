@@ -39,9 +39,13 @@ const ART = {
       { key: 'faelligkeitstag', label: 'Fällig', type: 'select', required: true, options: FAELLIG },
       { key: 'ust_satz', label: 'Umsatzsteuer (nur Gewerbe mit Option)', type: 'select', required: true, options: [[0, 'keine'], [19, 'zzgl. 19 %'], [7, 'zzgl. 7 %']] },
       ...(mitteImMonat(f) ? [
-        { key: 'mietmonat_ab', label: 'Mietmonat läuft', type: 'select', required: true, section: 'Ein- und Auszug mitten im Monat – die Miete ist ein voller Monatsbetrag, außer du wählst „anteilig“',
-          options: [['erster', 'vom 1. bis zum Monatsende'], ['einzug', `vom ${Number(String(f.beginn).slice(8, 10))}. bis zum ${Number(String(f.beginn).slice(8, 10)) - 1}. des Folgemonats`]] } as Field,
+        // Rent runs by calendar month (E-13, F-043): the choice „from the day of moving in“ is gone for new contracts and
+        // only shown on an old contract that still has it; once switched to the calendar month it is gone.
+        ...(f.mietmonat_ab === 'einzug' ? [{ key: 'mietmonat_ab', label: 'Mietmonat läuft', type: 'select', required: true,
+          section: 'Ein- und Auszug mitten im Monat – dieser Vertrag rechnet noch ab dem Einzugstag; neu gilt der Kalendermonat',
+          options: [['erster', 'vom 1. bis zum Monatsende'], ['einzug', `vom ${Number(String(f.beginn).slice(8, 10))}. bis zum ${Number(String(f.beginn).slice(8, 10)) - 1}. des Folgemonats`]] } as Field] : []),
         ...(f.mietmonat_ab === 'einzug' ? [] : [{ key: 'teilmonat_beginn', label: 'Einzugsmonat', type: 'select', required: true,
+          section: 'Ein- und Auszug mitten im Monat – Standard ist der anteilige Betrag bis Monatsende',
           options: [['voll', 'voller Monat'], ['teilbetrag', 'anteilig bis Monatsende'], ['folgemonat', 'erst ab dem Folgemonat']] } as Field]),
         ...(f.mietmonat_ab !== 'einzug' && f.teilmonat_beginn === 'teilbetrag'
           ? [{ key: 'teilbetrag_beginn_ct', label: 'Vereinbarter Betrag Einzugsmonat (leer = nach Tagen)', type: 'money' } as Field] : []),
@@ -104,8 +108,9 @@ const ersterNaechsterMonat = () => {
 };
 
 // What a new contract starts with.
+// A tenancy starting or ending in mid-month is charged for its part of the month (E-13, F-042/F-043); ownership stays full.
 export const neuerVertrag = (modus: Modus, x: Row = {}): Row => ({ beginn: ersterNaechsterMonat(), faelligkeitstag: modus === 'weg' ? 1 : 0, personen_anzahl: 1,
-  teilmonat_beginn: 'voll', teilmonat_ende: 'voll', ust_satz: 0, ...(modus === 'weg' ? {} : { mietmonat_ab: 'erster', bk_abrechnung: 'mietmonate', bk_art: 'vorauszahlung' }), ...x });
+  teilmonat_beginn: modus === 'weg' ? 'voll' : 'teilbetrag', teilmonat_ende: modus === 'weg' ? 'voll' : 'teilbetrag', ust_satz: 0, ...(modus === 'weg' ? {} : { mietmonat_ab: 'erster', bk_abrechnung: 'mietmonate', bk_art: 'vorauszahlung' }), ...x });
 
 // The contract form: new or existing tenancy/ownership. The tenant can be entered right here (a person form on top,
 // saved into the address book), and a new contract can be for any house of the mode with its units.

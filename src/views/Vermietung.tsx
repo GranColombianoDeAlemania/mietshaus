@@ -206,7 +206,7 @@ function EinheitVermietung(props: { einheit: Row; objekt: Row; reload: () => voi
 // Acceptance: the first rent month, and why it is the next month when the previous tenant still pays this one.
 function ZusageMonat(props: { einheitId: number; beginn: string }) {
   const gueltig = /^\d{4}-\d{2}-\d{2}$/.test(props.beginn ?? '');
-  const [info] = useLoad<Row | null>(() => (gueltig ? call('mietbeginnInfo', 'miete', { einheit_id: props.einheitId, beginn: props.beginn, teilmonat_beginn: 'voll', mietmonat_ab: 'erster', faelligkeitstag: 0 })
+  const [info] = useLoad<Row | null>(() => (gueltig ? call('mietbeginnInfo', 'miete', { einheit_id: props.einheitId, beginn: props.beginn, teilmonat_beginn: 'teilbetrag', mietmonat_ab: 'erster', faelligkeitstag: 0 })
     : Promise.resolve(null)), [props.einheitId, props.beginn]);
   if (!info?.erste) return null;
   const monatName = (m: string) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1)).toLocaleDateString('de-DE', { month: 'long', year: 'numeric', timeZone: 'UTC' });

@@ -422,7 +422,13 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     const teilEnde = !!v.ende && v.ende < pBis && v.teilmonat_ende === 'teilbetrag';
     const von = teilBeginn ? v.beginn : pVon, bis = teilEnde ? v.ende : pBis;
     let datum = faelligAb(v.faelligkeitstag, pVon);
-    if (datum < v.beginn) datum = v.beginn;
+    // Moving in after the due day: the first rent month runs from the move-in day, so it is due by the 3rd working day
+    // from then (§ 556b Abs. 1 BGB, never on a Sunday, § 193 BGB – owner's decision on F-042) – but within the rent
+    // month, so the charge stays in its month and year for the statement (F-043).
+    if (datum < v.beginn) {
+      datum = kalender.mieteFaelligAb(v.beginn, land());
+      if (datum > pBis) datum = pBis;
+    }
     return { monat, von, bis, anker, datum, stichtag: beginntHier ? v.beginn : pVon,
       teil: teilBeginn || teilEnde ? { tage: tageZwischen(von, bis) + 1, tage_periode: tageZwischen(pVon, pBis) + 1, beginn: teilBeginn, ende: teilEnde } : null };
   }

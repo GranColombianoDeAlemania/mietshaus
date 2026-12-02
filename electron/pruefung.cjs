@@ -177,6 +177,14 @@ module.exports = function pruefung({ all, get, PERSON_NAME, bh, aw, einstellunge
                 hilfe: typ === 'weg' ? 'Beim neuen Eigentümer „erst ab dem Folgemonat“ wählen – oder es ist so vereinbart.' : 'Beim neuen Mieter „erst ab dem Folgemonat“ wählen – oder es ist so vereinbart.' });
           }
         }
+        // Rent month from the day of moving in: no longer offered (E-13, F-043). Running contracts keep it until switched by
+        // hand, because switching moves the month boundary and the month of the switch would need a decision.
+        for (const v of all(`SELECT m.*, e.bezeichnung AS einheit, ${PERSON_NAME} AS name FROM mietverhaeltnisse m JOIN einheiten e ON e.id = m.einheit_id
+            JOIN personen p ON p.id = m.person_id WHERE e.objekt_id = ? AND m.mietmonat_ab = 'einzug' AND (m.ende IS NULL OR m.ende = '' OR m.ende >= ?)`, o.id, t)) {
+          add('Verträge', `mietmonat-einzug:${v.id}`, 'info', `${v.name} (${v.einheit}): Der Mietmonat läuft noch ab dem Einzugstag (${datumDe(v.beginn)}).`,
+            { links: [{ text: v.name, ziel: { vertrag: v.id, typ: 'miete' } }], ziel: { vertrag: v.id, typ: 'miete' },
+              hilfe: 'Neue Verträge rechnen nach Kalendermonat. Zum Umstellen im Vertrag „vom 1. bis zum Monatsende“ wählen und den Übergangsmonat prüfen.' });
+        }
         // A flat fee for operating costs without an amount.
         for (const v of all(`SELECT m.*, e.bezeichnung AS einheit, ${PERSON_NAME} AS name FROM mietverhaeltnisse m JOIN einheiten e ON e.id = m.einheit_id
             JOIN personen p ON p.id = m.person_id WHERE e.objekt_id = ? AND m.bk_art = 'pauschale' AND (m.ende IS NULL OR m.ende = '' OR m.ende >= ?)`, o.id, t)) {

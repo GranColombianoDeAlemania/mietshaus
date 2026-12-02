@@ -201,14 +201,14 @@ function mcpServer(db, { dokumente }) {
   werkzeug('person_aendern', 'Ändert Angaben einer Person (nur die übergebenen Felder).', { id: z.number().int(), ...personFelder },
     mitFreigabe('person_aendern'));
 
-  werkzeug('mietvertrag_anlegen', 'Legt ein Mietverhältnis an. Miete ist immer ein Monatsbetrag: der Ein- und Auszugsmonat wird voll gefordert '
-    + '(beim Einzug mitten im Monat wahlweise erst ab dem Folgemonat); tageweise nur, wenn es ausdrücklich vereinbart ist (einzugsmonat/auszugsmonat '
-    + '„teilbetrag“, beim Einzug optional mit teilbetrag_eur). betriebskosten: vorauszahlung (wird abgerechnet), pauschale '
-    + '(bk_vz_eur ist dann die Pauschale) oder inklusiv (in der Kaltmiete enthalten). mietmonat_ab einzug: Mietmonat vom Einzugstag bis zum Tag davor im Folgemonat.', {
+  werkzeug('mietvertrag_anlegen', 'Legt ein Mietverhältnis an. Die Miete läuft nach Kalendermonat; beim Ein- und Auszug mitten im Monat wird '
+    + 'standardmäßig der anteilige Betrag gefordert (einzugsmonat/auszugsmonat „teilbetrag“, beim Einzug optional mit teilbetrag_eur), fällig am '
+    + '3. Werktag ab Einzug. Andere Vereinbarung: „voll“ (ganzer Monat) oder beim Einzug „folgemonat“. betriebskosten: vorauszahlung (wird abgerechnet), pauschale '
+    + '(bk_vz_eur ist dann die Pauschale) oder inklusiv (in der Kaltmiete enthalten).', {
     einheit_id: z.number().int(), person_id: z.number().int(), person2_id: z.number().int().optional(), beginn: z.string(), ende: z.string().optional(),
     kaltmiete_eur: z.number(), bk_vz_eur: z.number().optional(), hk_vz_eur: z.number().optional(), sonstiges_eur: z.number().optional(),
     kaution_eur: z.number().optional(), personen_anzahl: z.number().optional(), faelligkeitstag: z.number().int().optional(),
-    betriebskosten: z.enum(['vorauszahlung', 'pauschale', 'inklusiv']).optional(), mietmonat_ab: z.enum(['erster', 'einzug']).optional(),
+    betriebskosten: z.enum(['vorauszahlung', 'pauschale', 'inklusiv']).optional(),
     einzugsmonat: z.enum(['voll', 'teilbetrag', 'folgemonat']).optional(), auszugsmonat: z.enum(['voll', 'teilbetrag']).optional(),
     teilbetrag_eur: z.number().optional(), abrechnung_nach: z.enum(['mietmonate', 'wohntage']).optional(),
   }, mitFreigabe('mietvertrag_anlegen'));

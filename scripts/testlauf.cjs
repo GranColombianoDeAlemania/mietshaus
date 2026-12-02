@@ -1054,8 +1054,31 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   // In and out in the same month (10.–25.04.2026): 16 of 30 days. 900 € → 480 €; 150 € → 80 €; 80 € → 42.666… → 42.67 €.
   const vC = vertrag(3, { beginn: '2026-04-10', ende: '2026-04-25', teilmonat_beginn: 'teilbetrag', teilmonat_ende: 'teilbetrag' });
   const c4 = soll(vC, '2026-04');
-  gleich('B-18 Ein- und Auszug im selben Monat: 16/30, fällig am Einzugstag', [c4.ct, c4.texte[0].endsWith('(10.04.–25.04.)'), c4.datum, soll(vC, '2026-05').texte.length],
-    [{ miete: 48000, bk: 8000, hk: 4267 }, true, ['2026-04-10'], 0]);
+  // Due date (owner's decision on F-042, E-13): the 3rd working day from moving in – Fri 10.04. (1), Sat not counted,
+  // Mon 13.04. (2), Tue 14.04. (3). Before the decision it was the move-in day itself.
+  gleich('B-18/F-042 Ein- und Auszug im selben Monat: 16/30, fällig am 3. Werktag ab Einzug', [c4.ct, c4.texte[0].endsWith('(10.04.–25.04.)'), c4.datum, soll(vC, '2026-05').texte.length],
+    [{ miete: 48000, bk: 8000, hk: 4267 }, true, ['2026-04-14'], 0]);
+  // Moving in on Sunday 15.03.2026: Mon 16. (1), Tue 17. (2), Wed 18. (3) – not the Sunday itself.
+  gleich('F-042 Einzug Sonntag 15.03.: erste Miete fällig Mittwoch 18.03.', a3.datum, ['2026-03-18']);
+  // Moving in on Wed 30.12.2026: 30. (1), 31. (2), 1.1. holiday, Sat 2.1. not counted, Mon 4.1.2027 (3) – kept within
+  // December (31.12.) so the December advance payments stay in the 2026 statement (F-043 caution).
+  const vJ = vertrag(9, { beginn: '2026-12-30', teilmonat_beginn: 'teilbetrag' });
+  gleich('F-042 Einzug 30.12.: Fälligkeit bleibt im Dezember (31.12.), nicht im Folgejahr', soll(vJ, '2026-12').datum, ['2026-12-31']);
+  // F-043 (E-13): rent runs by calendar month; contracts made by the app outside the form (acceptance of an applicant,
+  // Claude's action) charge the part month by default, and a running contract still counted from move-in gets a note.
+  {
+    const ez = einheit(ob, 43);
+    t.angebotSpeichern(ez, { kaltmiete_ct: 60000, bk_vz_ct: 12000, hk_vz_ct: 8000, kaution_ct: 180000, frei_ab: '2026-10-20' });
+    const zr = t.zusage(t.save('interessenten', { einheit_id: ez, name: 'Test Neu' }), '2026-10-20');
+    const zv = t.get('mietverhaeltnisse', zr.vertrag_id);
+    gleich('F-043 Zusage ohne Vormieter: Ein- und Auszugsmonat anteilig', [zv.teilmonat_beginn, zv.teilmonat_ende, zv.mietmonat_ab], ['teilbetrag', 'teilbetrag', 'erster']);
+    const { AKTIONEN } = require('../electron/claudeAktionen.cjs');
+    const text = AKTIONEN.mietvertrag_anlegen.ausfuehren(t, { einheit_id: einheit(ob, 44), person_id: pers('C44'), beginn: '2026-10-20', kaltmiete_eur: 500, mietmonat_ab: 'einzug' });
+    const cv = t.get('mietverhaeltnisse', Number(/id (\d+)/.exec(text)[1]));
+    gleich('F-043 Claude-Aktion: anteilig, Mietmonat nach Kalender (auch wenn „einzug“ übergeben wird)', [cv.teilmonat_beginn, cv.teilmonat_ende, cv.mietmonat_ab], ['teilbetrag', 'teilbetrag', 'erster']);
+    const alt = vertrag(45, { beginn: '2026-05-15', mietmonat_ab: 'einzug' });
+    gleich('F-043 Prüfbericht nennt Vertrag mit Mietmonat ab Einzug', t.pruefbericht().punkte.filter((x) => x.schluessel.startsWith('mietmonat-einzug:')).map((x) => x.schluessel), [`mietmonat-einzug:${alt}`]);
+  }
   // Agreed amount 500 € for the month of moving in, split like the monthly amounts (1,130 € in all): rent 500 × 900/1,130
   // = 398.230… → 398.23 €, operating costs 500 × 150/1,130 = 66.371… → 66.37 €, heating takes the rest 35.40 €.
   const vD = vertrag(4, { beginn: '2026-05-20', teilmonat_beginn: 'teilbetrag', teilbetrag_beginn_ct: 50000 });

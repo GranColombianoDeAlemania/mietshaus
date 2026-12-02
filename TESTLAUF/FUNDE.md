@@ -376,7 +376,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - Rückt ein Einzug am Samstag, 31.12., die Fälligkeit in den Januar, wandert die Dezember-Vorauszahlung in das Folgejahr.
   - Deshalb ist das Datum nicht eigenmächtig geändert.
 - **Rechtsgrundlage:** § 556b Abs. 1 BGB, § 193 BGB, § 286 Abs. 2 Nr. 1 BGB. Prüfdatum 2026-12-02.
-- **Status:** offen.
+- **Status:** behoben (E-13): fällig am 3. Werktag ab Einzug (Einzugstag zählt, Samstag nicht), höchstens am Monatsende, damit der Teilbetrag im Einzugsmonat gebucht wird. Tests: testlauf B-18/F-042 (3), rechentest Handreferenz dritterWerktagAbHand und 800/500-Fälle mit Prüfung nach dem Fälligkeitstag.
 
 ## F-043 · Mietmonat ab Einzug: Die Vorauszahlung über den Jahreswechsel zählt ganz zum alten Jahr
 - **Schwere:** niedrig · **Typ:** RISIKO
@@ -391,8 +391,8 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - Wird die letzte Abrechnung verspätet erstellt (§ 556 Abs. 3 S. 3 BGB), bleibt der Vermieter auf diesem Betrag sitzen.
   - Betroffen sind nur Verträge mit „Mietmonat ab Einzug“.
 - **Rechtsgrundlage:** § 556 Abs. 3 BGB (Abrechnung über die Vorauszahlungen für den Abrechnungszeitraum). Prüfdatum 2026-12-02.
-- **Status:** offen. Vorschlag: den Zeitraum über den Jahreswechsel tageweise auf beide Jahre teilen. Das ist eine fachliche Gestaltung und wurde nicht eigenmächtig geändert.
-  - In B-18 geprüft und grün (11 Prüfungen):
+- **Status:** behoben (E-13): Option „Mietmonat ab Einzug“ für neue Verträge entfernt (Formular, Claude-Aktion, MCP); neue Mietverträge rechnen Ein- und Auszugsmonat anteilig. Laufende Verträge mit „einzug“ werden nicht automatisch umgestellt (Übergangsmonat bräuchte eine Entscheidung) – der Prüfbericht nennt sie. Tests: testlauf F-043 (3).
+  - Zuvor in B-18 geprüft und grün (11 Prüfungen):
     - anteiliger Einzug und Auszug, Ein- und Auszug im selben Monat, vereinbarter Teilbetrag centgenau, Standard „voller Monat“, „ab Folgemonat“
     - Fälligkeit nach Ostern
     - NK bei Mieterwechsel 15./16.06. mit doppeltem Juni, NK mit vollem Einzugsmonat, NK nach Wohntagen
@@ -733,7 +733,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ursache:** Fehler werden nicht je Dauerausgabe abgefangen. Die Stapelbuchung von Rechnungen (`bekannteBuchen`) fängt dagegen je Beleg ab und meldet die Fehlschläge.
 - **Rechtsgrundlage:** keine unmittelbare Norm (Robustheit). Die Festschreibung selbst beruht auf § 146 Abs. 4 AO und GoBD Rz. 58 ff. Prüfdatum 2026-12-02.
 - **Nachtrag (2026-12-02, Paket 2):** Der Fehlschlag stand bisher nur im Serverprotokoll. Jetzt zeigt das Cockpit jede Dauerausgabe, die „buchen“ hat und deren Tag ungebucht vorbei ist, als orangen Hinweis mit Haus und Betrag (`dauerausgabenHaengend`, Schlüssel `dauer-fehler:<id>:<tag>`). Das erfasst auch den bisher stillen Fall „kein Geldkonto“. Test R2-H: ohne Fix rot, mit Fix grün.
-- **Status:** behoben. Die Blockade ist behoben (Paket 2), und nach Entscheidung des Eigentümers (E-13, ersetzt E-10) wird ein Termin im festgeschriebenen Zeitraum am ersten offenen Tag gebucht, der Text nennt den eigentlichen Termin („Grundsteuer (fällig 15.01.2026)“). Liegt der erste offene Tag noch in der Zukunft, wartet er. Was dann noch hängen bleibt, etwa ohne Geldkonto, meldet das Cockpit. Test R2-H (ohne Fix rot).
+- **Status:** behoben. Die Blockade ist behoben (Paket 2), und nach Entscheidung des Eigentümers (E-13, ersetzt E-10) wird ein Termin im festgeschriebenen Zeitraum am ersten offenen Tag gebucht, der Text nennt den eigentlichen Termin („Grundsteuer (fällig 15.01.2026)“). Liegt der erste offene Tag noch in der Zukunft, wartet er. Was dann noch hängen bleibt, etwa ohne Geldkonto, meldet das Cockpit. Test R2-H (ohne Fix rot). Nachtrag: Die erste Fassung stürzte ohne Festschreibung ab (`plusTage('0000-00-00')`, fiel im Rechentest auf); behoben, ein leerer oder fehlender Wert gilt als „nichts festgeschrieben“.
 - **Offen (Frage an den Eigentümer, nicht eigenmächtig geändert, siehe E-10):**
   - Was soll mit einem Termin im festgeschriebenen Zeitraum geschehen?
     - Überspringen, wie es die automatische Sollstellung für gesperrte Monate tut (`sollVorschau`: „Months in a closed (locked) period are not charged automatically any more“).
