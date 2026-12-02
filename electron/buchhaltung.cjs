@@ -360,8 +360,9 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     }
     // A payment with a stated purpose (§ 366 Abs. 1 BGB: the debtor decides which debt it pays) settles that charge
     // first; only the rest of the payments follows the statutory order below (§ 366 Abs. 2 BGB).
+    // The purpose of a cancelled payment (returned transfer) no longer steers anything (F-016).
     const bestimmt = new Map(all(`SELECT z.posten_id, sum(z.betrag_ct) AS ct FROM zahlung_zuordnung z JOIN buchungen zb ON zb.id = z.zahlung_id
-      WHERE zb.haben_id = ? AND zb.datum <= ? GROUP BY z.posten_id`, kontoId, stichtag).map((x) => [x.posten_id, x.ct]));
+      WHERE zb.haben_id = ?1 AND zb.datum <= ?2 AND ${NICHT_STORNIERT('zb')} GROUP BY z.posten_id`, kontoId, stichtag).map((x) => [x.posten_id, x.ct]));
     if (bestimmt.size) for (const p of posten) {
       const wunsch = p.teile.reduce((s, t) => s + (bestimmt.get(t.id) ?? 0), 0);
       const ct = Math.max(0, Math.min(wunsch, p.soll_ct, zahlungen));

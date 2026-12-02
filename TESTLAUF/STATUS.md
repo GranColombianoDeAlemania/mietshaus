@@ -12,14 +12,14 @@
 
 ## Stand
 - Startphase abgeschlossen. Prüfrunde 1 läuft (Backlog von oben).
-- Erledigt: B-01 (F-002, F-003 behoben), B-02 (F-004 behoben), B-03 (F-005 behoben, F-008 Rechtsfrage), B-04/B-06 (F-006, F-007 behoben; Kalender und Kündigungsfristen geprüft, grün).
+- Erledigt: B-01 (F-002, F-003), B-02 (F-004, F-015), B-03 (F-005; F-008 Rechtsfrage), B-04/B-06 (F-006, F-007), B-05 grün, B-07 grün, B-09/B-10 grün, B-12 (F-009, F-010), B-13 grün, B-14 grün, F-011 (Rechte, aus B-28/F), B-16 (F-012), B-17 (F-013, F-014), B-19 (F-016).
 
 ## Nächste fünf Schritte
-1. B-05 WEG-Abrechnung und Wirtschaftsplan: Summen centgenau
-2. B-07 Mieterhöhung § 558 (Fristen, Kappung)
-3. B-08 Kaution § 551
-4. B-12 CSV-Formel-Injection
-5. B-29 weitere Regeln, die nur die Oberfläche prüft (Beschluss unter Anfechtung u. a.)
+1. B-21 Anonymisierung: personenbezogene Reste in anderen Tabellen
+2. B-23 Rückgängig: Konsistenz bei Buchungsgruppen und Zuordnungen
+3. B-20 Deutsche Zahlenformate (parseCent, parseZahl)
+4. B-26/B-27 Rücklage, Sonderumlage, Tilgungsplan centgenau
+5. B-29 weitere Regeln, die nur die Oberfläche prüft
 
 ## Zähler
-- Funde: 8 (kritisch 0, hoch 3, mittel 2, niedrig 2, Rechtsfrage 1) · behoben: 6 · Backlog-Punkte erledigt: 5
+- Funde: 16 (kritisch 0, hoch 5, mittel 7, niedrig 4; davon 1 Rechtsfrage) · behoben: 14 · Backlog-Punkte erledigt: 15

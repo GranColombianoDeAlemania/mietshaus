@@ -368,5 +368,32 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-17 MEA-Prinzip: Summe = alle Anteile', m.reduce((s, x) => s + x.stimmen, 0), 1000);
 }
 
+// ---------- B-19: purpose of a payment (§ 366) and cancellations ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank } = mietshaus(t);
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: t.save('personen', { anrede: 'Frau', vorname: 'Z', nachname: 'Zweck' }), beginn: '2026-01-01', kaltmiete_ct: 50000 });
+  t.sollstellung(ob, '2026-01', '2026-02');
+  const k = t.kontoVon('miete', v).id;
+  const nk = t.konten(ob).find((x) => x.kategorie === 'nk_ergebnis').id;
+  const nach = t.buchen({ objekt_id: ob, datum: '2026-01-20', text: 'BK-Abrechnung 2025 Nachzahlung', positionen: [{ soll_id: k, haben_id: nk, betrag_ct: 30000 }] });
+  // Payment A (300 € „Nachzahlung“) is designated, then returned (cancelled); payment B (500 €) has no purpose.
+  const a = t.buchen({ objekt_id: ob, datum: '2026-02-01', text: 'A', positionen: [{ soll_id: bank, haben_id: k, betrag_ct: 30000 }] });
+  t.zahlungZuordnen(a, [{ posten_id: nach, betrag_ct: 30000 }]);
+  t.buchungStornieren(a, '2026-02-05');
+  t.buchen({ objekt_id: ob, datum: '2026-02-10', text: 'B', positionen: [{ soll_id: bank, haben_id: k, betrag_ct: 50000 }] });
+  // B follows the statutory order: January's rent first. Open: February's rent and the back payment.
+  const o = t.offenePostenKonto(k, '2026-02-28');
+  gleich('B-19/F-016 Zweck einer stornierten Zahlung lenkt andere Zahlungen nicht um', o.offen.map((x) => [x.monat ?? 'NK', x.offen_ct]).sort(), [['2026-02', 50000], ['NK', 30000]].sort());
+  // A designated charge that is cancelled: the designation is ignored, the money settles the oldest debt.
+  const z = t.buchen({ objekt_id: ob, datum: '2026-02-15', text: 'C', positionen: [{ soll_id: bank, haben_id: k, betrag_ct: 30000 }] });
+  t.zahlungZuordnen(z, [{ posten_id: nach, betrag_ct: 30000 }]);
+  t.buchungStornieren(nach, '2026-02-20');
+  const o2 = t.offenePostenKonto(k, '2026-02-28');
+  gleich('B-19 stornierte Forderung mit Zweck: Geld geht an die älteste Schuld', [o2.summe_ct, o2.offen.map((x) => [x.monat, x.offen_ct])], [20000, [['2026-02', 20000]]]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

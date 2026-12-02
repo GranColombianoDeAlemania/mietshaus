@@ -116,3 +116,10 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ort:** electron/buchhaltung.cjs `offenePostenKonto`
 - **Reproduktion:** Rückzahlung von 34,20 € an einen Mieter ohne vorheriges Guthaben → Kontosaldo 34,20 € höher als die Summe der offenen Posten; der Betrag wurde nie gemahnt. Gefunden durch den Zufallstest B-02 (14 von 25 Saaten betroffen).
 - **Status:** behoben – Überschuss der Auszahlungen über die Zahlungen erscheint als Posten „Auszahlung ohne Guthaben“. Der Zufallstest läuft jetzt mit festen Saaten (reproduzierbar) statt `ORDER BY random()`.
+
+## F-016 · Zweck einer stornierten Zahlung lenkte andere Zahlungen um
+- **Schwere:** mittel · **Typ:** BUG
+- **Ort:** electron/buchhaltung.cjs `offenePostenKonto` (Zahlungszweck)
+- **Reproduktion:** Zahlung A (300 €) für die BK-Nachzahlung bestimmt, dann storniert (Rücküberweisung); Zahlung B (500 €) ohne Zweck → B wurde zu 300 € auf die Nachzahlung verrechnet, Januarmiete blieb mit 300 € offen. Test B-19.
+- **Erwartet:** B folgt der gesetzlichen Reihenfolge (§ 366 Abs. 2 BGB); offen bleiben Februar und die Nachzahlung.
+- **Status:** behoben – Zweckbestimmungen stornierter Zahlungen zählen nicht.
