@@ -691,7 +691,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - Ein Dokument ohne Welt (Postfach ohne Zuordnung) darf wie bisher an jedes Haus.
   - Test R2-W prüft drei Fotos: privat neben dem WEG-Haus, WEG neben dem WEG-Haus, privat neben dem Privathaus. Die Gegenprobe ohne Fix ist rot (`[2,2,1]` statt `[null,2,1]`).
 
-## F-060 · Fünf Fachfunktionen verknüpfen Dokumente ohne Weltprüfung (Begehungsmangel, Pflicht-Nachweis, Bankbuchung, Zählerfoto, Begehungsprotokoll)
+## F-060 · Acht Fachfunktionen verknüpfen Dokumente, Zähler oder Projektrechnungen ohne Weltprüfung (Begehung, Pflicht, Bank, Zählerfoto, Kündigung, Übergabe)
 - **Schwere:** niedrig · **Typ:** BUG (Trennung der Welten, Widerspruch zur Doku). Gefunden bei der Wiedervorlage von F-056.
 - **Ort:**
   - electron/begehung.cjs `begehungMangel` (`UPDATE dokumente SET vorgang_id …` für jede übergebene Foto-Nummer).
@@ -699,6 +699,10 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - electron/buchhaltung.cjs `bankBuchen` (`z.dokument_id` → `dokumente.buchung_id`).
   - electron/buchhaltung.cjs `ablesung` (`fotos` → `zaehlerstaende.dokument_id`).
   - electron/db.cjs bzw. begehung.cjs `begehungAbschliessen` (`dokument_id`).
+  - Zweite Suche über alle Module:
+    - electron/mieterwechsel.cjs `kuendigungDokument` (`mieterwechsel.dokument_id`).
+    - electron/mieterwechsel.cjs `uebergabeAbschliessen`: das Protokoll-Dokument sowie Zählerstände und Schlüssel aus den JSON-Listen der Übergabe, die `uebergabeSpeichern` ungeprüft übernimmt.
+    - electron/buchhaltung.cjs `bankBuchen` (`z.projektposten_id` → `projektposten.buchung_id`).
 - **Reproduktion (Test R2-W, erfundene Daten):** Ein Dokument des Privathauses wird an Vorgang, Pflicht, Buchung, Zählerstand oder Begehung eines WEG-Hauses gegeben. Ohne Fix nehmen alle fünf Funktionen die Verknüpfung an, beim Begehungsmangel entsteht dazu ein Vorgang.
 - **Erwartet:** Die Verknüpfung wird abgewiesen, laut PLAN.md 0.28.0 „Linking records of both worlds is refused always (cases, documents …)“.
   - Das vorgesehene Muster zeigt `belegBuchen`: erst `wl.gleich`, dann verknüpfen. Ebenso prüfen das allgemeine Speichern und `dokumentSpeichern`, über das auch Claudes Werkzeug `buchen` den Beleg setzt.
@@ -707,4 +711,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Status:** behoben.
   - `begehungMangel` prüft jedes Foto gegen das Haus der Begehung, bevor ein Vorgang entsteht; das Modul bekommt dafür `wl`.
   - Die Hüllen in db.cjs für `pflichtErledigen`, `bankBuchen`, `ablesung` und `begehungAbschliessen` prüfen mit `wl.gleich` gegen das Haus der Pflicht, der Buchung, des Zählers bzw. der Begehung.
-  - Test R2-W mit fünf Fällen; Gegenprobe ohne Fix rot. Die übrigen Verknüpfungen (allgemeines Speichern, Archiv, Projekte, Belegbuchung) prüfen schon.
+  - Zweite Suche: Die Hüllen für `kuendigungDokument` und `uebergabeAbschliessen` prüfen gegen die Einheit, die zweite auch alle Zähler und Schlüssel der Listen. `bankBuchen` prüft zusätzlich die Projektrechnung.
+  - Test R2-W mit neun Fällen; Gegenprobe ohne Fix jeweils rot.
+  - Gesucht wurde nach `UPDATE … SET dokument_id/vorgang_id/buchung_id/objekt_id = ?` und `dokument_id) VALUES` in allen Modulen. Die übrigen Treffer prüfen schon: allgemeines Speichern, Archiv mit `weltPruefen`, `belegBuchen` und `projektRechnungBuchen` mit `wl.gleich`.
+  - Korrektur: Die erste Fassung dieses Eintrags nannte die Suche schon vollständig. Sie hatte aber `mieterwechsel.cjs` und die Projektrechnung im Bankimport nicht erfasst.

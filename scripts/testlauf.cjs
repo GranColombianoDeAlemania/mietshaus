@@ -1475,5 +1475,35 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
     r.prepare('SELECT abgeschlossen, dokument_id FROM begehungen WHERE id = ?').get(b)], [true, { abgeschlossen: 0, dokument_id: null }]);
 }
 
+{
+  // R2-W/F-060, same cause – second search over all modules: the notice letter, the hand-over protocol (its document,
+  // and the meters from its JSON list) and a project invoice matched in the bank import.
+  const r = open(':memory:');
+  const t = api(r);
+  const welt = (w) => kontextSetzen(r, { welt: w });
+  const grenze = (f) => /beiden Welten/.test(fehlerVon(f));
+  welt('weg');
+  const W = t.neuesObjekt({ bezeichnung: 'WEG-Haus Grenze 3', art: 'weg', strasse: 'Gemeinschaftsweg 3', plz: '10115', ort: 'Berlin' });
+  const DW = t.save('dokumente', { objekt_id: W, titel: 'WEG-Unterlage', datei: 'grenze3-weg.pdf', status: 'abgelegt' });
+  const zW = t.save('zaehler', { objekt_id: W, art: 'wasser', nummer: 'G3', einheit: 'm³', faktor: 1 });
+  const ppW = t.save('projektposten', { projekt_id: t.save('projekte', { titel: 'WEG-Projekt Grenze' }), art: 'rechnung', titel: 'Gutachten', betrag_ct: 5000 });
+  welt('privat');
+  const { ob: P, bank, kat } = mietshaus(t, { bezeichnung: 'Privathaus Grenze 3' });
+  const e = t.save('einheiten', { objekt_id: P, nr: 1, bezeichnung: 'P1', art: 'Wohnung', wohnflaeche: 50 });
+  const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: t.save('personen', { anrede: 'Frau', vorname: 'G', nachname: 'Grenze' }), beginn: '2024-01-01', kaltmiete_ct: 50000 });
+  t.kuendigungErfassen({ vertrag_id: v, durch: 'mieter', art: 'ordentlich', zugang: '2026-03-02', zum: '2026-05-31' });
+  gleich('R2-W/F-060 Kündigung: kein Schreiben der Welt WEG am Vertrag', [grenze(() => t.kuendigungDokument(v, DW)),
+    r.prepare('SELECT dokument_id FROM mieterwechsel WHERE vertrag_id = ?').get(v).dokument_id], [true, null]);
+  const u = t.uebergabeNeu({ einheit_id: e, vertrag_id: v, art: 'auszug', datum: '2026-05-31' });
+  gleich('R2-W/F-060 Übergabe: kein Protokoll der Welt WEG', [grenze(() => t.uebergabeAbschliessen(u, DW)),
+    r.prepare('SELECT abgeschlossen FROM uebergaben WHERE id = ?').get(u).abgeschlossen], [true, 0]);
+  t.uebergabeSpeichern({ ...t.uebergabe(u), zaehler: [{ zaehler_id: zW, stand: 123 }] });
+  gleich('R2-W/F-060 Übergabe: kein Zähler der Welt WEG aus der Zählerliste', [grenze(() => t.uebergabeAbschliessen(u, null)),
+    r.prepare('SELECT count(*) AS n FROM zaehlerstaende WHERE zaehler_id = ?').get(zW).n], [true, 0]);
+  gleich('R2-W/F-060 Bankbuchung des Privathauses: keine Projektrechnung der Welt WEG', [grenze(() => t.bankBuchen(P, bank, [{ datum: '2026-12-01', betrag_ct: -5000,
+    name: 'Gutachter', zweck: 'Gutachten', ref: 'grenze3-1', konto_id: kat('instandhaltung'), projektposten_id: ppW }], false)),
+    r.prepare('SELECT buchung_id FROM projektposten WHERE id = ?').get(ppW).buchung_id], [true, null]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

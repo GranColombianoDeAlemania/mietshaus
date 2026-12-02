@@ -2151,6 +2151,19 @@ function api(db) {
   const alles = {
     ...bh, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...pr, ...kz, ...basis, ...vorschlaege,
     protokollRueckgaengig: rueckgaengig,
+    // The notice letter and the hand-over protocol (with the meters and keys of its lists) only from the unit's world (F-060).
+    kuendigungDokument: (vertragId, dokumentId) => {
+      wl.gleich(['einheit', get('SELECT einheit_id FROM mietverhaeltnisse WHERE id = ?', vertragId)?.einheit_id], ['dokument', dokumentId]);
+      return mw.kuendigungDokument(vertragId, dokumentId);
+    },
+    uebergabeAbschliessen: (id, dokumentId) => {
+      const u = get('SELECT einheit_id, zaehler, schluessel FROM uebergaben WHERE id = ?', id);
+      const teile = [['einheit', u?.einheit_id], ['dokument', dokumentId]];
+      for (const z of JSON.parse(u?.zaehler || '[]')) teile.push(['objekt', get('SELECT objekt_id FROM zaehler WHERE id = ?', z?.zaehler_id)?.objekt_id]);
+      for (const k of JSON.parse(u?.schluessel || '[]')) teile.push(['objekt', get('SELECT objekt_id FROM schluessel WHERE id = ?', k?.schluessel_id)?.objekt_id]);
+      wl.gleich(...teile);
+      return mw.uebergabeAbschliessen(id, dokumentId);
+    },
     // Proof and booking of a duty only from its house's world: linking both worlds is refused always (F-060).
     pflichtErledigen: (id, o = {}) => {
       wl.gleich(['objekt', get('SELECT objekt_id FROM pflichten WHERE id = ?', id)?.objekt_id], ['dokument', o?.dokument_id], ['buchung', o?.buchung_id]);
@@ -2336,8 +2349,8 @@ function api(db) {
     },
     // Bank lines paid to a loan account are booked as instalments (interest + repayment).
     bankBuchen: (objektId, geldKontoId, zeilen, lernen) => {
-      // A matched invoice only from the house's own world (F-060).
-      for (const z of zeilen ?? []) if (z?.dokument_id) wl.gleich(['objekt', objektId], ['dokument', z.dokument_id]);
+      // A matched invoice or project invoice only from the house's own world (F-060).
+      for (const z of zeilen ?? []) wl.gleich(['objekt', objektId], ['dokument', z?.dokument_id], ['projektposten', z?.projektposten_id]);
       const istDarlehen = (z) => z.konto_id && z.betrag_ct < 0 && dl.darlehenZuKonto(z.konto_id);
       let n = 0;
       for (const z of zeilen.filter(istDarlehen)) {
