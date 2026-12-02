@@ -38,7 +38,7 @@
 ## E-13 · Entscheidungen des Eigentümers zu den offenen Funden (Katalog vom 2026-12-02)
 | Fund | Entscheidung |
 |---|---|
-| F-008 Garagen/Stellplätze, Schlüssel „Einheiten“ | Eigener Wunsch: Garage und Stellplatz bleiben eigene Einheiten, lassen sich aber im Mietvertrag mit einer bestehenden Einheit (Wohnung) verbinden. Annahme bis zur Rückfrage: Eine verbundene Garage zählt beim Schlüssel „Einheiten“ nicht extra, eine einzeln vermietete schon. |
+| F-008 Garagen/Stellplätze, Schlüssel „Einheiten“ | Geklärt in einer zweiten Fragerunde. Garage oder Stellplatz bleibt eine eigene Einheit, die im Vertrag der Wohnung verbunden wird („+ Garage/Stellplatz“). Die Garagenmiete ist dort ein eigener Posten: ein Vertrag, ein Mieterkonto, die Garage gilt als vermietet. Beim Schlüssel „Einheiten“ zählt sie als eigene Einheit, ihr Anteil geht an den Vertrag der Wohnung (Wohnung + Garage = 2 Anteile). Eine Garage ohne eigenen oder verbundenen Vertrag gilt als Leerstand (Anteil beim Vermieter), dazu kommt der Cockpit-Hinweis „Garage ohne Vertrag – mit Wohnung verbinden?“. |
 | F-013 bauliche Veränderung | bestätigt (einfache Mehrheit beschließt, doppelt qualifizierte Mehrheit verteilt die Kosten auf alle) |
 | F-042 erste Miete bei Einzug mitten im Monat | 3. Werktag ab Einzug; der Teilbetrag des Einzugsmonats muss gebucht werden, nicht erst ab dem Folgemonat. Sonst bleibt die Fälligkeit am Monatsanfang. |
 | F-058 Verzugszinsen auf Nachzahlungen | Hinweis nach § 286 Abs. 3 S. 1 Hs. 2 BGB in den Abrechnungsbrief |
