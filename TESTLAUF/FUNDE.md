@@ -58,3 +58,11 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Folgen:** Wer am Montag zahlt, gilt als einen Tag verspätet; Verzug und Zinsen beginnen einen Tag zu früh; die Liquiditätsvorschau erwartet Geld am Sonntag.
 - **Rechtsgrundlage:** § 193 BGB (Leistung an einem bestimmten Tag, der auf Samstag, Sonntag oder Feiertag fällt), Prüfdatum 2026-12-02.
 - **Status:** behoben. Der Rechentest rechnete die Fälligkeit unabhängig, aber ohne § 193; seine Handrechnung wurde um eine eigene Werktagsverschiebung ergänzt (gleiche Feiertagsliste wie bisher).
+
+## F-008 · Schlüssel „Einheiten“ zählt Garagen und Stellplätze als ganze Einheit
+- **Schwere:** mittel · **Typ:** RECHTSFRAGE
+- **Ort:** electron/abrechnung.cjs `schluesselRechner` (Typ einheiten), electron/db.cjs `schluessel`
+- **Beobachtung:** Bei Kosten nach „Einheiten“ (z. B. Müll) trägt eine Garage so viel wie eine Wohnung (Test B-03: 1/3 der Müllkosten auf die Garage).
+- **Bewertung:** Üblich ist „nach Wohneinheiten“; eine Garage verursacht keinen Hausmüll. Es kann aber gewollt sein (z. B. Hausmeister über alle Einheiten). Keine eigenmächtige Änderung.
+- **Empfehlung:** einen zweiten Standardschlüssel „Wohneinheiten“ (ohne Garage/Stellplatz/Keller) anbieten oder beim Zuordnen warnen. Rechtsgrundlage: § 556a Abs. 1 BGB, Prüfdatum 2026-12-02.
+- **Status:** offen (Entscheidung des Eigentümers).

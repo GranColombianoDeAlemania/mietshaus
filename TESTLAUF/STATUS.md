@@ -12,13 +12,14 @@
 
 ## Stand
 - Startphase abgeschlossen. Prüfrunde 1 läuft (Backlog von oben).
+- Erledigt: B-01 (F-002, F-003 behoben), B-02 (F-004 behoben), B-03 (F-005 behoben, F-008 Rechtsfrage), B-04/B-06 (F-006, F-007 behoben; Kalender und Kündigungsfristen geprüft, grün).
 
 ## Nächste fünf Schritte
-1. B-01 Festschreibung über die API umgehbar?
-2. B-02 Offene Posten: Summe offen − Guthaben = Kontosaldo (zufällige Folgen)
-3. B-03 Betriebskosten: Summe der Anteile = Gesamtkosten, centgenau
-4. B-04 Fälligkeit „3. Werktag“ (Samstag, Feiertage)
-5. B-05 WEG-Abrechnung und Wirtschaftsplan: Summen
+1. B-05 WEG-Abrechnung und Wirtschaftsplan: Summen centgenau
+2. B-07 Mieterhöhung § 558 (Fristen, Kappung)
+3. B-08 Kaution § 551
+4. B-12 CSV-Formel-Injection
+5. B-29 weitere Regeln, die nur die Oberfläche prüft (Beschluss unter Anfechtung u. a.)
 
 ## Zähler
-- Funde: 1 (kritisch 0, hoch 0, mittel 1, niedrig 0) · behoben: 0 · Backlog-Punkte erledigt: 0
+- Funde: 8 (kritisch 0, hoch 3, mittel 2, niedrig 2, Rechtsfrage 1) · behoben: 6 · Backlog-Punkte erledigt: 5
