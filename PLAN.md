@@ -474,7 +474,7 @@ Four textbooks (1,749 pages: Vermieterwissen 2025, Das große Verwalter-Handbuch
 ```
 npm ci && node node_modules/electron/install.js   # Electron's own download is skipped by npm's install-script guard
 npm run dev        # Vite + Electron with hot reload
-npm test           # type check, calculation, backup, Claude/undo and server tests
+npm test           # type check, calculation, backup, Claude/undo, server and FinTS tests, test run (scripts/testlauf.cjs)
 MIETSHAUS_DATEN=/tmp/mh PORT=8080 ELECTRON_RUN_AS_NODE=1 npx electron server/server.cjs   # server without container
 docker build -t mietshaus . && docker compose up   # container (see compose.yaml, ANLEITUNG-NAS.md)
 npm run test:klick # click test (XSD=<folder with pain.*.xsd> for the SEPA schema check)
