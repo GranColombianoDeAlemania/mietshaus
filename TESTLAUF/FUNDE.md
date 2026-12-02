@@ -80,3 +80,10 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ort:** server/ics.cjs `text`
 - **Reproduktion:** Termin-Titel mit `\r` → roh im Feed; Kalender, die ein einzelnes CR als Zeilenende lesen, sehen eine eingeschleuste Eigenschaft (z. B. `ATTACH:`). Test B-12.
 - **Status:** behoben – jede Art Zeilenumbruch wird zu `\n` (RFC 5545).
+
+## F-011 · Jeder Benutzer konnte gespeicherte Mail-Passwörter auf einen eigenen Server umleiten
+- **Schwere:** hoch · **Typ:** BUG (Sicherheit, Rechte)
+- **Ort:** server/server.cjs `/api/call` → `setzeEinstellungen`, `/api/mail/speichern`, `/api/smtp/speichern`
+- **Reproduktion:** Als Benutzer ohne Verwalter-Recht `setzeEinstellungen({ smtp_server: 'smtp.boese.example' })` (oder `smtp_benutzer` = IMAP-Benutzer, dann greift die Rückfalllösung auf das IMAP-Passwort), danach „Verbindung testen“ → der Server meldet sich mit dem entschlüsselten gespeicherten Passwort beim fremden Server an. Ebenso `server_adresse` → Passwort-Links in E-Mails zeigen auf eine fremde Seite.
+- **Erwartet:** Nur Verwalter dürfen festlegen, wohin gespeicherte Zugangsdaten und Passwort-Links gehen; alle anderen Einstellungen bleiben für alle änderbar (gewollt).
+- **Status:** behoben – 403 für Nicht-Verwalter bei mail_/smtp_-Server, -Port, -Verschlüsselung, -Benutzer, -Passwort und server_adresse (Schnittstelle und Speicher-Routen). Servertest +4 Prüfungen.

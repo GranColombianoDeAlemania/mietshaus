@@ -97,6 +97,11 @@ function client(adresse) {
     pruefe('Jago: Anna erledigt Bens Fehler, Hilfe antwortet', await anna.call('rueckmeldungAendern', fb, { status: 'erledigt' }).then(() => true, () => false)
       && (await ben.call('jagoHilfe', 'Passwort vergessen'))[0]?.titel === 'Passwort vergessen');
     pruefe('Ben ändert seinen eigenen Namen', await ben.call('benutzerAendern', benId, { name: 'Ben Becker' }).then(() => true, () => false));
+    // F-011 (Testlauf): where stored credentials go is the Verwalter's business; other settings stay open to everyone.
+    pruefe('Ben leitet den SMTP-Server nicht um', await verboten(ben.call('setzeEinstellungen', { smtp_server: 'smtp.boese.example' })));
+    pruefe('Ben setzt keine Adresse für Passwort-Links', await verboten(ben.call('setzeEinstellungen', { server_adresse: 'https://boese.example' })));
+    pruefe('Ben speichert keine Mail-Zugangsdaten', (await ben.anfrage('/api/smtp/speichern', { methode: 'POST', json: { cfg: { smtp_server: 'smtp.boese.example' } } })).status === 403);
+    pruefe('Ben ändert andere Einstellungen weiter', await ben.call('setzeEinstellungen', { verwalter_telefon: '030 1' }).then(() => true, () => false));
     // A backup holds every account: restoring an older one would undo the roles, downloading it gives all password hashes.
     pruefe('Ben lädt keine Sicherung herunter und spielt keine ein', (await ben.anfrage('/api/sicherung')).status === 403
       && (await ben.anfrage('/api/sicherung/pruefen', { methode: 'POST', roh: 'x' })).status === 403

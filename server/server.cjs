@@ -40,6 +40,11 @@ const MEINE = new Set(['mitteilungen', 'mitteilungenUngelesen', 'mitteilungGeles
 const NUR_SERVER = new Set(['bildsucheStatus', 'bildsucheEinschalten', 'bildsucheAusschalten', 'benutzerListe', 'benutzerAnlegen', 'benutzerAendern', 'claudeToken', 'meineAufgaben', 'passkeyListe', 'passkeyLoeschen', 'personEinladen', 'einladungErneuern', 'kalenderAbo', 'passwortAendern', 'emailSetzen']);
 
 class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
+// Settings that decide where stored credentials go (mail and SMTP server, account, port, encryption) and where password
+// links point to: only a Verwalter may change them – else anyone could point the server at their own host and receive
+// the stored password when the connection is tested (F-011).
+const ZUGANG_EINSTELLUNGEN = /^(mail|smtp)_(server|port|ssl|benutzer|passwort_server|passwort_enc|passwort_klar)$|^server_adresse$/;
+const zugangGeaendert = (werte) => Object.keys(werte ?? {}).some((k) => ZUGANG_EINSTELLUNGEN.test(k));
 const dbDatei = (daten) => path.join(daten, 'mietshaus.sqlite');
 
 /**
@@ -395,6 +400,8 @@ async function starten(o) {
       // Jago's ideas and faults: everyone their own, a Verwalter all (electron/jago.cjs).
         : /^rueckmeldung/.test(String(fn)) ? [w.benutzer ? { id: w.benutzer.id, verwalter: !!w.benutzer.verwalter } : null, ...argumente] : argumente;
     if (fn === 'mitteilungAnlegen') throw new Fehler(403, 'Nicht erlaubt.');
+    if (fn === 'setzeEinstellungen' && o.modus === 'server' && !w.benutzer?.verwalter && zugangGeaendert(argumente[0]))
+      throw new Fehler(403, 'Mail-Server, Zugangsdaten und die Adresse für Passwort-Links darf nur ein Verwalter ändern.');
     // The resolution register is a record (§ 24 Abs. 7 WEG): only a Verwalter may delete an entry.
     if (fn === 'remove' && argumente[0] === 'beschluesse' && o.modus === 'server' && !w.benutzer?.verwalter)
       throw new Fehler(403, 'Einträge der Beschluss-Sammlung darf nur ein Verwalter löschen. Sonst den Status auf „aufgehoben“ setzen.');
@@ -831,6 +838,7 @@ async function starten(o) {
     }
     if (post && p === '/api/mail/speichern') {
       const { cfg, pw } = await jsonLesen(req);
+      if (o.modus === 'server' && !w.benutzer?.verwalter && (zugangGeaendert(cfg) || pw)) throw new Fehler(403, 'Mail-Server und Zugangsdaten darf nur ein Verwalter ändern.');
       kontext(req, w);
       roh.setzeEinstellungen(cfg ?? {});
       if (pw) passwort.setzen(pw);
@@ -840,6 +848,7 @@ async function starten(o) {
     if (post && p === '/api/mail/testen') return json(res, 200, { text: await fachlich(() => ein.mailTesten()) });
     if (post && p === '/api/smtp/speichern') {
       const { cfg, pw } = await jsonLesen(req);
+      if (o.modus === 'server' && !w.benutzer?.verwalter && (zugangGeaendert(cfg) || pw)) throw new Fehler(403, 'Mail-Server und Zugangsdaten darf nur ein Verwalter ändern.');
       kontext(req, w);
       roh.setzeEinstellungen(cfg ?? {});
       if (pw) passwort.setzen(pw, 'smtp');
