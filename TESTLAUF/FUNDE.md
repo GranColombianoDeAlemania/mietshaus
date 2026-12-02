@@ -456,3 +456,25 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Status:** behoben. Eine Migration legt `dokumente_buchung` und `projektposten_buchung` an.
   - Test: Er nimmt die Abfragen, die Journal und Kontoauszug wirklich ausführen. Keine darf `dokumente` oder `projektposten` per SCAN durchlaufen.
   - Gegenprobe: Vor der Migration war der Test rot (12 SCANs).
+
+## F-047 · Passwort vom Verwalter gesetzt: ein offener Einladungs- oder „Passwort vergessen?“-Link blieb gültig
+- **Schwere:** mittel · **Typ:** BUG (Sicherheit, Rechteverletzung). Das widerspricht dem eigenen Verhalten bei `passwortAendern`, das Link und Anfrage löscht.
+- **Ort:** server/auth.cjs `aendern` (Zweig `passwort`), aufgerufen über `benutzerAendern` in server/server.cjs.
+- **Reproduktion (Test B-28, erfundene Zugangsdaten):**
+  1. Für „ben“ besteht ein Link (Einladung 14 Tage oder „Passwort vergessen?“ 2 Stunden), und eine Passwort-Anfrage ist offen.
+  2. Der Verwalter setzt ein neues Passwort, etwa nach einem Anruf.
+  3. Der alte Link war danach weiter gültig. `einladungEinloesen` mit dem alten Link setzte ein fremdes Passwort, und der Benutzer konnte sich mit dem neuen Passwort des Verwalters nicht mehr anmelden.
+  4. Die Anfrage stand weiter als offen in der Benutzerliste.
+- **Erwartet:** Setzt der Verwalter ein Passwort, enden offener Link und Anfrage, wie beim eigenen Passwortwechsel. Sonst kann übernehmen, wer an eine alte E-Mail kommt.
+- **Rechtsgrundlage:** Art. 32 DSGVO (Sicherheit der Verarbeitung, Schutz vor unbefugtem Zugang). Prüfdatum 2026-12-02.
+- **Status:** behoben. `aendern` leert beim Setzen des Passworts `einladung_hash`, `einladung_bis` und `passwort_anfrage`.
+  - Gegenprobe: Vor der Korrektur war der Test rot, die fremde Übernahme gelang.
+  - In B-28 geprüft und grün (14 Prüfungen):
+    - Abmelden; 30 Tage gleitender Ablauf (29 Tage gültig und verlängert, 31 Tage abgelaufen)
+    - eigener Passwortwechsel meldet andere Geräte ab, dieses bleibt
+    - Rollenwechsel wirkt sofort in der laufenden Sitzung
+    - Sperre meldet überall ab, Entsperren belebt alte Sitzungen nicht
+    - der letzte Verwalter ist geschützt; neuer Link ersetzt den alten
+    - Link nur einmal einlösbar; fremde Sitzungen nur für den Verwalter beendbar
+    - in der Datenbank nur der Hash des Tokens
+  - Server: Cookie HttpOnly, SameSite=Strict, Secure unter HTTPS; POST nur mit Kopf `X-Mietshaus` (Code gelesen).

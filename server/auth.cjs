@@ -78,7 +78,9 @@ module.exports = function auth(rawDb) {
       }
       if (passwort !== undefined) {
         pruefePasswort(passwort);
-        db().prepare('UPDATE benutzer SET passwort_hash = ? WHERE id = ?').run(hashen(passwort), id);
+        // A password set by the Verwalter ends an open link and request like the user's own change does (F-047): an old
+        // invitation or „Passwort vergessen?“ e-mail must not set another password afterwards.
+        db().prepare('UPDATE benutzer SET passwort_hash = ?, einladung_hash = NULL, einladung_bis = NULL, passwort_anfrage = NULL WHERE id = ?').run(hashen(passwort), id);
         db().prepare('DELETE FROM sitzungen WHERE benutzer_id = ?').run(id);
       }
       if (name !== undefined) db().prepare('UPDATE benutzer SET name = ? WHERE id = ?').run(String(name).trim(), id);

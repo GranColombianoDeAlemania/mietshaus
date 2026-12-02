@@ -1076,5 +1076,71 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   void bank;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// B-28 sessions of the server (server/auth.cjs): log out, sliding expiry of 30 days, deactivation, password changes,
+// role changes at once, and links for a new password that end when the password is set otherwise (F-047).
+// Passwords here are invented test values.
+{
+  const r = open(':memory:');
+  const authModul = require('../server/auth.cjs');
+  const auth = authModul(() => r);
+  const alt = (token, tage) => r.prepare('UPDATE sitzungen SET zuletzt = ? WHERE token_hash = ?').run(new Date(Date.now() - tage * 864e5).toISOString(), authModul.sha(token));
+  const chef = auth.anlegen({ login: 'chef', name: 'Chef Test', passwort: 'testpasswort-chef' });
+  const ben = auth.anlegen({ login: 'ben', name: 'Ben Test', passwort: 'testpasswort-ben1' });
+  gleich('B-28 erster Benutzer ist Verwalter, zweiter nicht', [auth.benutzer(chef).verwalter, auth.benutzer(ben).verwalter], [true, false]);
+
+  const s1 = auth.sitzungAnlegen(ben, 'Testgerät A');
+  const ok1 = auth.sitzung(s1)?.id === ben;
+  auth.sitzungBeenden(s1);
+  gleich('B-28 Sitzung gilt, nach dem Abmelden nicht mehr', [ok1, auth.sitzung(s1)], [true, null]);
+  // Sliding expiry: 29 days without use still valid (and renewed by the use), 31 days not.
+  const s2 = auth.sitzungAnlegen(ben), s3 = auth.sitzungAnlegen(ben);
+  alt(s2, 29); alt(s3, 31);
+  gleich('B-28 nach 29 Tagen ohne Nutzung gültig und verlängert, nach 31 Tagen abgelaufen',
+    [auth.sitzung(s2)?.id, auth.sitzung(s3), r.prepare('SELECT zuletzt FROM sitzungen WHERE token_hash = ?').get(authModul.sha(s2)).zuletzt > new Date(Date.now() - 864e5).toISOString()],
+    [ben, null, true]);
+  // Own password change: the other devices are signed out, this one stays.
+  const hier = auth.sitzungAnlegen(ben, 'hier'), dort = auth.sitzungAnlegen(ben, 'dort');
+  gleich('B-28 falsches bisheriges Passwort abgelehnt', /stimmt nicht/.test(fehlerVon(() => auth.passwortAendern(ben, 'falsch-falsch', 'testpasswort-ben2', hier))), true);
+  auth.passwortAendern(ben, 'testpasswort-ben1', 'testpasswort-ben2', hier);
+  gleich('B-28 eigenes Passwort geändert: dieses Gerät bleibt, andere abgemeldet, altes Passwort ungültig',
+    [auth.sitzung(hier)?.id, auth.sitzung(dort), auth.anmelden('ben', 'testpasswort-ben1'), auth.anmelden('ben', 'testpasswort-ben2')?.id], [ben, null, null, ben]);
+  // Role change takes effect in the running session: the user is read anew on every request.
+  auth.aendern(ben, { verwalter: true });
+  gleich('B-28 Rolle wirkt sofort in der laufenden Sitzung', auth.sitzung(hier)?.verwalter, true);
+  auth.aendern(ben, { verwalter: false });
+  gleich('B-28 Rolle entzogen wirkt sofort', auth.sitzung(hier)?.verwalter, false);
+  // Deactivated: signed out everywhere, no login, and reactivating does not revive the old sessions.
+  auth.aendern(ben, { aktiv: false });
+  const nachSperre = [auth.sitzung(hier), auth.anmelden('ben', 'testpasswort-ben2')];
+  auth.aendern(ben, { aktiv: true });
+  gleich('B-28 gesperrt: keine Sitzung, keine Anmeldung; entsperrt: alte Sitzung bleibt ungültig', [...nachSperre, auth.sitzung(hier)], [null, null, null]);
+  gleich('B-28 der letzte aktive Verwalter kann sich nicht selbst sperren oder entrechten',
+    [/Verwalter muss bleiben/.test(fehlerVon(() => auth.aendern(chef, { aktiv: false }))), /Verwalter muss bleiben/.test(fehlerVon(() => auth.aendern(chef, { verwalter: false })))], [true, true]);
+  // A link for a new password (invitation, „Passwort vergessen?“) works once; a new link ends the old one.
+  const l1 = auth.einladungErneuern(ben), l2 = auth.einladungErneuern(ben);
+  gleich('B-28 neuer Link ersetzt den alten', [auth.einladungPruefen(l1.token), auth.einladungPruefen(l2.token)?.login], [null, 'ben']);
+  // F-047: the Verwalter sets a new password directly (e.g. told on the phone): the open link and the request must end,
+  // like they do when the user changes the password himself – else whoever holds the link (an old e-mail) can still
+  // take over the account within its 14 days.
+  r.prepare(`UPDATE benutzer SET passwort_anfrage = '2026-12-01T10:00:00.000Z' WHERE id = ?`).run(ben);
+  auth.aendern(ben, { passwort: 'testpasswort-ben3' });
+  gleich('F-047 Passwort vom Verwalter gesetzt: offener Link ungültig, Anfrage erledigt, neues Passwort gilt',
+    [auth.einladungPruefen(l2.token), /abgelaufen oder wurde schon benutzt/.test(fehlerVon(() => auth.einladungEinloesen(l2.token, 'testpasswort-fremd'))),
+      auth.liste().find((b) => b.id === ben).passwort_anfrage, auth.anmelden('ben', 'testpasswort-ben3')?.id], [null, true, null, ben]);
+  // A used link cannot be used twice; redeeming it signs out all sessions of the user.
+  const l3 = auth.einladungErneuern(ben), s4 = auth.sitzungAnlegen(ben);
+  auth.einladungEinloesen(l3.token, 'testpasswort-ben4');
+  gleich('B-28 Link einmal einlösbar, meldet alle Geräte ab', [auth.sitzung(s4), /abgelaufen/.test(fehlerVon(() => auth.einladungEinloesen(l3.token, 'testpasswort-ben5')))], [null, true]);
+  // Ending a session by its id: a user only his own, the Verwalter any.
+  const fremd = auth.sitzungAnlegen(chef), eigen = auth.sitzungAnlegen(ben);
+  const idVon = (tok) => authModul.sha(tok).slice(0, 16);
+  auth.sitzungBeendenId(idVon(fremd), ben);
+  auth.sitzungBeendenId(idVon(eigen), ben);
+  gleich('B-28 Benutzer beendet nur eigene Sitzungen', [auth.sitzung(fremd)?.id, auth.sitzung(eigen)], [chef, null]);
+  // Only the hash of a token is stored, never the token.
+  gleich('B-28 nur der Hash der Sitzung steht in der Datenbank', r.prepare('SELECT count(*) AS n FROM sitzungen WHERE token_hash = ?').get(fremd).n, 0);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;
