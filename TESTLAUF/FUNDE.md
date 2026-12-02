@@ -439,8 +439,11 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - Rechnerisch: 500 Verträge nach 5 Jahren ergeben rund 20 s je Lauf.
   - In dieser Zeit stehen App und Server still, weil node:sqlite synchron arbeitet.
 - **Rechtsgrundlage:** keine Rechtsfrage. Prüfdatum 2026-12-02.
-- **Status:** offen. Vorschlag: erst per SQL die Verträge und Monate ohne Soll ermitteln und nur diese durchrechnen.
-  - Das Ergebnis muss dasselbe bleiben, das ist vorher zu beweisen. Die Logik zum Nachholen fehlender Monate wird deshalb nicht eigenmächtig umgebaut.
+- **Status:** behoben (2026-12-02, auf ausdrücklichen Auftrag des Eigentümers „Paket 2: Robustheit“).
+  - **Ursache, per Profil des Laufs belegt:** 95 % der Zeit steckten in der Abfrage „Soll schon vorhanden?“ in `sollZeile` (art, soll_id, haben_id, monat). Es gab nur den Index auf soll_id. Jeder Vertragsmonat las so alle Buchungen des Mieterkontos, der Aufwand wuchs quadratisch.
+  - **Fix:** Teilindex `buchungen_soll_monat ON buchungen (soll_id, haben_id, monat) WHERE art = 'soll'`, als Migration angehängt. Die Logik zum Nachholen ist unverändert, ein Index ändert nur den Zugriffsweg, nicht das Ergebnis.
+  - **Gemessen** (250 Verträge seit 2024-01, 27 000 Soll-Buchungen, Lauf ohne Arbeit): 5764 ms vorher, 491 ms nachher.
+  - **Tests:** R2-L prüft den Abfrageplan auf einer frischen Datenbank (ohne Fix rot) und das Ergebnis von Hand: 18 Soll-Buchungen über 3900 €, ein zweiter Lauf bucht nichts.
 
 ## F-046 · Fehlende Indizes auf dokumente.buchung_id und projektposten.buchung_id (gleiche Ursache wie F-044)
 - **Schwere:** mittel · **Typ:** BUG (Leistung)

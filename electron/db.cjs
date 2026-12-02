@@ -1279,6 +1279,10 @@ const MIGRATIONS = [
   // without these indexes each lookup scanned all documents or project items (F-046).
   `CREATE INDEX IF NOT EXISTS dokumente_buchung ON dokumente (buchung_id);
    CREATE INDEX IF NOT EXISTS projektposten_buchung ON projektposten (buchung_id);`,
+  // The hourly automation asks for every contract month whether its charge exists (art 'soll', tenant account, income
+  // account, month). With only the index on soll_id each question read every booking of the tenant account – quadratic
+  // in the months since automation began: 5.8 s per run at 250 contracts × 3 years (F-045). Only the lookup changes.
+  `CREATE INDEX IF NOT EXISTS buchungen_soll_monat ON buchungen (soll_id, haben_id, monat) WHERE art = 'soll';`,
 ];
 
 // Tables without change time: the log itself, settings of this installation and page state.

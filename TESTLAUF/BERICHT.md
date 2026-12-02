@@ -5,14 +5,14 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 ## Funde nach Schwere
 | kritisch | hoch | mittel | niedrig | gesamt |
 |---|---|---|---|---|
-| 0 | 10 | 26 | 26 | 62 |
+| 0 | 10 | 26 | 27 | 63 |
 
-- **Behoben: 45**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
-- **Offen: 17**
+- **Behoben: 49**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
+- **Offen: 14**
   - Rechtsfragen: F-008, F-018, F-042, F-053, F-058
-  - Risiken: F-001, F-028, F-030, F-032, F-039, F-041, F-043, F-045, F-056, F-062
+  - Risiken: F-028, F-030, F-032, F-039, F-041, F-043, F-056
   - Verbesserungen: F-035, F-036
-- **Typen** (ausgezählt aus FUNDE.md): 44 BUG (davon 5 Sicherheit, 1 Datenschutz, 2 Leistung, 5 Stichtage/Rundung, 1 Testtechnik, 1 Nebenläufigkeit/Protokoll, 2 Trennung der Welten, 1 Robustheit im Hintergrundjob), 5 RECHTSFRAGE, 11 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
+- **Typen** (ausgezählt aus FUNDE.md): 45 BUG (davon 5 Sicherheit, 1 Datenschutz, 2 Leistung, 5 Stichtage/Rundung, 2 Testtechnik, 1 Nebenläufigkeit/Protokoll, 2 Trennung der Welten, 1 Robustheit im Hintergrundjob), 5 RECHTSFRAGE, 11 RISIKO (davon F-001, F-002, F-045 und F-062 behoben), 2 VERBESSERUNG.
 
 ## Die zehn wichtigsten Funde
 1. **F-026** – hoch, behoben. „Speichern & buchen“ bei Betriebskosten- und WEG-Abrechnung buchte bei jedem Klick erneut. Mieter bzw. Eigentümer wurden doppelt belastet, Mahnung und Zinsen liefen auf den doppelten Betrag.
@@ -27,11 +27,14 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 10. **F-044** – hoch, behoben. Ohne Index auf storno_von wuchsen fast alle Abfragen quadratisch. Die Häuserübersicht brauchte schon bei 20 Verträgen und 10 Jahren 19,7 s, nach dem Fix 33 ms.
 
 Weitere wichtige Funde, alle behoben:
+- **F-001** Die CI brach seit dem 01.12.2026 am Audit-Schritt ab; kein Release wäre gebaut worden. cross-spawn per Lockfile auf 7.1.2, Audit wieder grün (auf Auftrag, E-11).
+- **F-062** Ein PDF unter 1 KB konnte rund 6,5 GB anfordern, auch über den Mail-Eingang, mit Absturzschleife. Jetzt höchstens 25 MP je Seite, 50 OCR-Seiten, 100 MP je Bild (vor dem Dekodieren gemessen) und der Status „läuft“ (auf Auftrag, E-12).
+- **F-045** Der stündliche Automatik-Lauf legte App und Server bei 250 Verträgen 5,8 s still, mit jedem Monat länger. Ein Teilindex für die Soll-Abfrage: 0,5 s.
 - **F-037** Bei Indexmiete meldete die App „Erhöhung möglich“ gleich nach einer schon eingetragenen Anpassung.
 - **F-038** Die Hausgeld-Mahnung nannte im GiroCode den Verwalter statt der WEG als Empfänger. Die Empfängerüberprüfung der Bank (seit 09.10.2025) meldete deshalb „Name stimmt nicht überein“.
 - **F-047** Setzte der Verwalter ein neues Passwort, blieb ein alter Einladungs- oder Rücksetz-Link gültig. Damit war eine Kontoübernahme möglich.
 - **F-049** Die CO₂-Einstufung rundete den Wert nicht auf eine Nachkommastelle (§ 5 Abs. 1 S. 3 CO2KostAufG): Bei 11,96 kg/m² druckte der Brief „12,0 kg“ und gab dem Vermieter trotzdem 0 % statt 10 %. Im Schaltjahr kam eine Umrechnung mit 365/366 dazu (F-050).
-- **F-061** Eine Dauerausgabe mit einem Termin im festgeschriebenen Zeitraum hielt still das Selbstbuchen aller übrigen an, bei jedem Automatik-Lauf. Hausmeister, Versicherung oder Wartung fehlten danach in Büchern, Betriebskostenabrechnung und Anlage V. Wie der gesperrte Termin selbst behandelt werden soll, ist offen (Risiken, Punkt 9).
+- **F-061** Eine Dauerausgabe mit einem Termin im festgeschriebenen Zeitraum hielt still das Selbstbuchen aller übrigen an, bei jedem Automatik-Lauf. Hausmeister, Versicherung oder Wartung fehlten danach in Büchern, Betriebskostenabrechnung und Anlage V. Seit Paket 2 meldet das Cockpit die hängengebliebene Dauerausgabe. Wie der gesperrte Termin selbst behandelt werden soll, ist offen (Risiken, Punkt 7).
 - **F-059** Die Hintergrund-Analyse hängte ein Dokument der Welt Privat an ein WEG-Haus (und umgekehrt): ein Foto nach dem Aufnahmeort, ein Schreiben nach der Adresse im Text. Der Weltfilter griff ohne Welt der Anfrage nie, die Textzuordnung hatte gar keinen. Das Dokument verschwand aus seiner Welt.
 - **F-055** Eine gesendete E-Mail kam mit Benutzer und Welt einer anderen, gleichzeitigen Anfrage ins Archiv – oder mit dem Systemkontext der Hintergrund-Analyse. Das Änderungsprotokoll nannte den falschen Urheber.
 - **F-046** Journal und Kontoauszug durchsuchten je Buchung alle Belege (1,4 s statt 11 ms bei 3.000 Belegen).
@@ -66,19 +69,20 @@ Weitere wichtige Funde, alle behoben:
 | Anonymisierung (Art. 17 DSGVO) | testlauf B-21 | grün nach F-017 (F-018 offen) |
 | GiroCode (EPC069-12), Betrag = Briefbetrag, Empfänger | testlauf B-25 | grün nach F-038/F-040 (F-039, F-041 offen) |
 | Teilmonate (anteilig, Teilbetrag, Folgemonat), Mieterwechsel, Wohntage | testlauf B-18 | grün (F-042, F-043 offen) |
-| Leistung großer Bestände (250 Verträge, 35.750 Buchungen) | testlauf B-22 (Abfrageplan), Probe | grün nach F-044/F-046 (F-045 offen) |
+| Leistung großer Bestände (250 Verträge, 35.750 Buchungen) | testlauf B-22 (Abfrageplan), Probe | grün nach F-044/F-045/F-046 |
 | Sitzungen (Ablauf, Abmelden, Sperre, Rollen, Passwort-Links) | testlauf B-28 | grün nach F-047 |
 | Stichtage quer: 4 Zeitzonen, Schaltjahr, Monatsende, Jahresfristen; CO₂-Einstufung (§ 5 CO2KostAufG), Glasfaser-Grenze | testlauf R2-S, Zeitzonen-Probe | grün nach F-048–F-052 (F-053 offen) |
 | Rollen quer: private Finanzen zweier Benutzer (20 Zugriffe mit fremden Kennungen), sensible Tabellen über die allgemeinen Aufrufe, Claude-Werkzeuge an den Verwalter-Sperren vorbei | testlauf R2-R (Gegenprobe: ohne Besitzprüfung rot) | grün, kein Fund |
 | Nebenläufigkeit: zwei gleichzeitige Ersteinrichtungen; Anmelden, Einladung und Passkey auf Prüfen-dann-Warten; Doppel-Schutz parallel; Anfragekontext über `await` (Mail-Versand mit verzögertem SMTP); Konfliktprüfung; Nummernvergabe | servertest (Gegenproben rot), Proben | grün nach F-054, F-055 (F-056 Risiko) |
 | Ablauf von Anfang bis Ende über den Server: Kündigung (§ 573c BGB) → Soll bis zum Auszug → Übergabe → NK-Abrechnung → Buchung (einmal) → Zahlungen → Kautionsverrechnung und -auszahlung; Rückfrage und Doppel-Schutz unterwegs | servertest 5c (9 Prüfungen, Handwerte) | grün, kein Fund |
 | Hintergrundjobs ohne Welt und mit fehlerhaften Einträgen: Analyse (Standort, Text), Automatik-Lauf, Dauerausgaben, Pflicht-Vorgänge, Bildsuche, Erinnerungen, Kalender-Abo | testlauf R2-W, R2-W4, R2-H1 (Gegenproben rot) | grün nach F-059, F-061 (Frage zu F-061 offen) |
+| Robustheit der Analyse: Riesenseiten, viele Scan-Seiten, Riesenbilder, Absturz mitten im Lesen | testlauf R2-R (6 Gegenproben rot), archivtest | grün nach F-062 |
 | Mutationsprüfung (E-09): 37 gezielte Fehler an Grenzwerten und Rundungen – §§ 555c, 556d, 557b, 558, 559, 559b, 286, 288 BGB, § 7 HeizkostenV, §§ 21, 23, 25 WEG, Zinstage, Kostensprung, Abrechnungsfrist | eigenes Skript, je Lauf ein Fehler gegen Rechentest und Testlauf; neue Tests R2-M mit Handwerten | vorher 22 von 36 gültigen Mutationen erkannt (61 %), jetzt alle 37 (M9 an den Setzer verlegt: der Rückfall `?? 12` ist hinter `NOT NULL DEFAULT 12` unerreichbar) – dabei F-057 behoben, F-058 Rechtsfrage |
 
-Zahlen: Rechentest 813, Testlauf 247, Server 225, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
+Zahlen: Rechentest 813, Testlauf 259, Server 225, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
 
 ## Offene Fragen an den Eigentümer
-**Dringend vor dem nächsten Release:** F-001. Die CI bricht seit dem 01.12.2026 am Audit-Schritt ab (siehe Risiken, Punkt 4).
+**Release-Blocker F-001 behoben:** Der Audit-Schritt der CI ist wieder grün (lokal geprüft). Ob die CI auf GitHub durchläuft, zeigt erst der nächste Lauf auf master.
 
 **Rechtsfragen** (Prüfdatum jeweils 2026-12-02):
 1. **F-008:** Sollen Garagen und Stellplätze beim Schlüssel „Einheiten“ als ganze Einheit mitzählen? (§ 556a BGB)
@@ -92,13 +96,10 @@ Zahlen: Rechentest 813, Testlauf 247, Server 225, Sicherung 31, Claude/Rückgän
 1. **F-028:** Soll das Ergebnis eines angefochtenen Beschlusses im Formular gesperrt sein? Status, Vermerk und Gericht blieben änderbar. (§ 24 Abs. 7 S. 3, § 44 WEG)
 2. **F-030:** Rückfrage, wenn eine gleich lautende Sonderumlage am selben Tag schon gebucht ist?
 3. **F-032:** Soll die Kautionsabrechnung aufgelaufene Zinsen selbst vorschlagen? (§ 551 Abs. 3 BGB)
-4. **F-001 (vor dem nächsten Release nötig):** Die CI bricht seit dem 01.12.2026 am Audit-Schritt ab, Mac-App und Docker-Image werden nicht gebaut. Grund ist cross-spawn 7.0.6 über das MCP-SDK, als kritisch eingestuft; betroffen ist aber nur Windows, hier also nicht ausnutzbar. Abhilfe ohne Änderung an package.json: `npm update cross-spawn` (auf 7.1.2). Darf ich das machen, oder aktualisierst du die Abhängigkeiten selbst? (E-05)
-5. **F-041:** Sollen Zahlungsbriefe (Dauerrechnung, Serienbrief mit Rückstand) auch in der Fußzeile das Hauskonto zeigen? Heute stehen dort zwei verschiedene IBANs. (§§ 9a, 27 WEG)
-6. **F-039:** Den Verwendungszweck im GiroCode byte-genau kürzen? Die EPC-Grenze von 331 Byte wird nur in Extremfällen überschritten.
-7. **F-043:** Bei „Mietmonat ab Einzug“ den Vorauszahlungs-Zeitraum über den Jahreswechsel tageweise auf beide Abrechnungsjahre teilen?
-8. **F-045:** Stündlichen Automatik-Lauf beschleunigen (heute 5,8 s Stillstand je Lauf bei 250 Verträgen, wachsend)?
-9. **F-061:** Eine Dauerausgabe mit „selbst buchen“ hat einen Termin im festgeschriebenen Zeitraum. Soll sie ihn überspringen (wie die Sollstellung gesperrte Monate), am ersten offenen Tag buchen oder stehen bleiben und im Cockpit gemeldet werden? Heute bleibt sie stehen, mit allen späteren Terminen, und nur das Serverprotokoll nennt sie. Die übrigen Dauerausgaben laufen seit dem Fix weiter. (§ 146 Abs. 4 AO)
-10. **F-062:** Grenzen für die Analyse: Seiten ohne Text höchstens z. B. 25 Megapixel rendern, OCR auf die ersten 50 Seiten, Bilder vor dem Dekodieren messen, ein beim Absturz laufendes Dokument nicht endlos wiederholen? Ein PDF unter 1 KB kann heute rund 6,5 GB anfordern (gemessen bis 586 MB bei 4000 pt), auch per Mail von beliebigen Absendern.
+4. **F-041:** Sollen Zahlungsbriefe (Dauerrechnung, Serienbrief mit Rückstand) auch in der Fußzeile das Hauskonto zeigen? Heute stehen dort zwei verschiedene IBANs. (§§ 9a, 27 WEG)
+5. **F-039:** Den Verwendungszweck im GiroCode byte-genau kürzen? Die EPC-Grenze von 331 Byte wird nur in Extremfällen überschritten.
+6. **F-043:** Bei „Mietmonat ab Einzug“ den Vorauszahlungs-Zeitraum über den Jahreswechsel tageweise auf beide Abrechnungsjahre teilen?
+7. **F-061:** Eine Dauerausgabe mit „selbst buchen“ hat einen Termin im festgeschriebenen Zeitraum. Soll sie ihn überspringen (wie die Sollstellung gesperrte Monate) oder am ersten offenen Tag buchen? Heute bleibt sie stehen, mit allen späteren Terminen, und wird seit Paket 2 im Cockpit gemeldet; die übrigen laufen weiter. (§ 146 Abs. 4 AO)
 
 **Verbesserungen:**
 - **F-035:** Zähler ins Änderungsprotokoll aufnehmen (HeizkostenV).

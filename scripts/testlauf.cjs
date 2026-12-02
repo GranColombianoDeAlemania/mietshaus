@@ -1545,6 +1545,29 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
     [[gs], [`dauer-fehler:${gs}:2026-01-15`]]);
 }
 
+{
+  // F-045: the hourly automation asks per contract month whether its charge exists. That lookup must use an index on
+  // (soll_id, haben_id, monat) instead of reading every booking of the tenant account (quadratic: 5.8 s at 250 contracts).
+  // Checked on the query plan of a fresh database (no ANALYZE), the exact statement of sollZeile.
+  const r = open(':memory:');
+  const plan = r.prepare(`EXPLAIN QUERY PLAN SELECT count(*) AS n, coalesce(sum(betrag_ct), 0) AS s FROM buchungen WHERE art = 'soll' AND soll_id = ? AND haben_id = ? AND monat = ?`)
+    .all(1, 2, '2026-01').map((x) => x.detail).join(' | ');
+  gleich('R2-L/F-045 Soll-Abfrage je Vertragsmonat nutzt den Index (soll_id, haben_id, monat)', /buchungen_soll_monat \(soll_id=\? AND haben_id=\? AND monat=\?\)/.test(plan) || plan, true);
+  // Same result as before: the index only changes the access path – a second run books nothing, the first books all.
+  const t = api(r);
+  t.setzeEinstellungen({ auto_soll_ab: '2026-01' });
+  const { ob } = mietshaus(t, { bezeichnung: 'Haus Index' });
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 60 });
+  const p = t.save('personen', { anrede: 'Frau', vorname: 'Erika', nachname: 'Indextest' });
+  t.save('mietverhaeltnisse', { einheit_id: e, person_id: p, beginn: '2026-01-01', ende: '2026-06-30', kaltmiete_ct: 50000, bk_vz_ct: 10000, hk_vz_ct: 5000 });
+  const soll = () => r.prepare(`SELECT count(*) AS n, sum(betrag_ct) AS s FROM buchungen WHERE art = 'soll'`).get();
+  t.automatikLauf();
+  const erst = soll();
+  t.automatikLauf();
+  // Hand values: January to June, three items a month = 18 charges, 6 × (500 + 100 + 50) € = 3900 €.
+  gleich('R2-L/F-045 Automatik bucht Januar bis Juni je drei Posten (18 Soll, 3900 €), ein zweiter Lauf nichts', [erst, soll()], [{ n: 18, s: 390000 }, { n: 18, s: 390000 }]);
+}
+
 // R2-R/F-062: robustness of the analysis against tiny files that claim huge sizes (asynchronous: pdf.js).
 async function robustheit() {
   const fs = require('fs'), os = require('os'), path = require('path');
