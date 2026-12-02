@@ -188,5 +188,48 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-04/F-007 vereinbart „am 1.“, 1.11.2026 ist ein Sonntag → Montag 2.11. (§ 193 BGB)', d2, '2026-11-02');
 }
 
+// ---------- B-05: WEG annual statement and budget plan – every share adds up, to the cent ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  t.setzeEinstellungen({ bundesland: 'BE' });
+  const ob = t.neuesObjekt({ bezeichnung: 'WEG Summe', art: 'weg', strasse: 'Summenweg 1', plz: '10115', ort: 'Berlin' });
+  const kt = t.konten(ob);
+  const bank = kt.find((k) => k.klasse === 'geld' && k.kategorie !== 'ruecklage').id;
+  const e = [[500, 70], [300, 50], [200, 30]].map(([mea, f], i) => t.save('einheiten', { objekt_id: ob, nr: i + 1, bezeichnung: `W${i + 1}`, art: 'Wohnung', wohnflaeche: f, mea }));
+  const p = (n) => t.save('personen', { anrede: 'Herr', vorname: 'E', nachname: n });
+  t.save('eigentum', { einheit_id: e[0], person_id: p('Eins'), beginn: '2020-01-01', hausgeld_ct: 30000, ruecklage_ct: 5000 });
+  t.save('eigentum', { einheit_id: e[1], person_id: p('Verkäufer'), beginn: '2020-01-01', ende: '2025-06-30', hausgeld_ct: 20000, ruecklage_ct: 3000 });
+  t.save('eigentum', { einheit_id: e[1], person_id: p('Käufer'), beginn: '2025-07-01', hausgeld_ct: 20000, ruecklage_ct: 3000 });
+  t.save('eigentum', { einheit_id: e[2], person_id: p('Drei'), beginn: '2020-01-01', hausgeld_ct: 15000, ruecklage_ct: 2000 });
+  const kosten = (kat) => kt.find((k) => k.klasse === 'kosten' && k.kategorie === kat && !k.aus_ruecklage).id;
+  const einheitenKey = t.schluessel(ob).find((k) => k.typ === 'einheiten').id;
+  t.save('konten', { id: kosten('bk10'), weg_schluessel_id: einheitenKey });
+  t.buchen({ objekt_id: ob, datum: '2025-03-01', text: 'Versicherung', positionen: [{ soll_id: kosten('bk13'), haben_id: bank, betrag_ct: 100001 }] });
+  t.buchen({ objekt_id: ob, datum: '2025-04-01', text: 'Hausmeister', positionen: [{ soll_id: kosten('bk10'), haben_id: bank, betrag_ct: 77777 }] });
+  const a = t.wegAbrechnung(ob, '2025-01-01', '2025-12-31');
+  const ok1 = a.posten.every((po, i) => po.gesamt_ct === a.ergebnisse.reduce((s, x) => s + x.anteile[i].ct, 0));
+  gleich('B-05 WEG: je Kostenart Summe der Anteile = Gesamt', ok1, true);
+  gleich('B-05 WEG: Summe der Einzelabrechnungen = Gesamtkosten', a.ergebnisse.reduce((s, x) => s + x.kosten_ct, 0), 100001 + 77777);
+  // Insurance by MEA: 1,000.01 € × 500/1000 = 500.005 → 500.00 €, + the one missing cent (largest remainder .5) = 500.01 €.
+  const vers = a.posten.findIndex((x) => x.gesamt_ct === 100001);
+  const einheit = (id) => a.ergebnisse.filter((x) => x.segment.einheit.id === id).reduce((s, x) => s + x.anteile[vers].ct, 0);
+  gleich('B-05 Versicherung nach MEA (von Hand: 500,01 / 300,00 / 200,00 €)', [einheit(e[0]), einheit(e[1]), einheit(e[2])], [50001, 30000, 20000]);
+  // Caretaker by units: 777.77 € / 3 = 259.2566… → 259.25 € each, the 2 missing cents to the largest remainders.
+  const hm = a.posten.findIndex((x) => x.gesamt_ct === 77777);
+  const hmE = [e[0], e[1], e[2]].map((id) => a.ergebnisse.filter((x) => x.segment.einheit.id === id).reduce((s, x) => s + x.anteile[hm].ct, 0));
+  gleich('B-05 Hausmeister nach Einheiten: Summe 777,77 €, jede Einheit 259,25 oder 259,26 €', [hmE.reduce((s, x) => s + x, 0), hmE.every((x) => x === 25925 || x === 25926)], [77777, true]);
+
+  // Budget plan: the shares of the plan add up; the monthly amounts × 12 never fall short of the plan.
+  const plan = t.wirtschaftsplanBerechnen(ob, 2026, [{ konto_id: kosten('bk13'), betrag_ct: 100001 }, { konto_id: kosten('bk10'), betrag_ct: 77777, schluessel_id: einheitenKey }], 60000, null, { rundung: 100 });
+  const planSumme = plan.posten.reduce((s, x) => s + x.gesamt_ct, 0);
+  gleich('B-05 Wirtschaftsplan: Summe der Kostenanteile = Plan', plan.zeilen.reduce((s, z) => s + z.kosten_ct, 0), planSumme);
+  gleich('B-05 Wirtschaftsplan: Summe der Rücklagenanteile = Zuführung', plan.zeilen.reduce((s, z) => s + z.ruecklage_ct, 0), 60000);
+  gleich('B-05 Wirtschaftsplan: 12 Monatsbeträge decken Kosten und Rücklage', plan.zeilen.every((z) => z.monat_hausgeld_ct * 12 >= z.kosten_ct + z.ruecklage_ct), true);
+  // W1: costs 500.01 + 259.26 (or .25) €, reserve 300 €; monthly (759.27/12 = 63.27 → 64 €) + (300/12 = 25 €) = 89 €.
+  const z1 = plan.zeilen.find((z) => z.einheit.id === e[0]);
+  gleich('B-05 Wirtschaftsplan W1: Monatsbetrag auf volle Euro aufgerundet (von Hand 89 €)', [z1.ruecklage_ct, z1.monat_hausgeld_ct, z1.monat_ruecklage_ct], [30000, 8900, 2500]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;
