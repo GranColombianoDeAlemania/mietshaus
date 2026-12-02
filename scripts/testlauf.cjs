@@ -529,5 +529,56 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-20/F-023 Bank-CSV: 1.234,56 / -12,5 / 8.000', leseKontoauszug(new TextEncoder().encode(csv)).map((u) => u.betrag_ct), [123456, -1250, 800000]);
 }
 
+// ---------- B-26: special levy – the shares add up to the total, to the cent ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  t.setzeEinstellungen({ bundesland: 'BE' });
+  const weg = (bez, meas) => {
+    const ob = t.neuesObjekt({ bezeichnung: bez, art: 'weg', strasse: 'Umlageweg 3', plz: '10115', ort: 'Berlin' });
+    meas.forEach((mea, i) => t.save('eigentum', { einheit_id: t.save('einheiten', { objekt_id: ob, nr: i + 1, bezeichnung: `W${i + 1}`, art: 'Wohnung', wohnflaeche: 50, mea }),
+      person_id: t.save('personen', { anrede: 'Frau', vorname: 'U', nachname: `${bez} ${i + 1}` }), beginn: '2020-01-01', hausgeld_ct: 10000 }));
+    return { ob, mea: t.schluessel(ob).find((k) => k.typ === 'mea').id };
+  };
+  const a = weg('Drittelhaus', [1, 1, 1]);
+  const su = t.sonderumlage(a.ob, { betrag_ct: 1000000, schluessel_id: a.mea, datum: '2026-05-01', text: 'Sonderumlage Dach' });
+  // 10,000 € in three equal shares: 3,333.33 € twice and 3,333.34 € once – never 3 × 3,333.33 € (one cent lost).
+  gleich('B-26 Sonderumlage: Summe = Gesamtbetrag', su.reduce((x, y) => x + y.betrag_ct, 0), 1000000);
+  gleich('B-26 Sonderumlage: Anteile auf den Cent', su.map((x) => x.betrag_ct).sort(), [333333, 333333, 333334]);
+  gleich('B-26 gebuchte Forderungen = Gesamtbetrag', r.prepare(`SELECT sum(betrag_ct) AS s FROM buchungen WHERE art = 'soll' AND text = 'Sonderumlage Dach'`).get().s, 1000000);
+  // MEA 500/300/200 and 1,000.01 €: 500.005 / 300.003 / 200.002 € → the remaining cent goes to the largest remainder (W1).
+  const b = weg('Hauptanteilhaus', [500, 300, 200]);
+  gleich('B-26 Sonderumlage nach MEA mit Restcent', t.sonderumlage(b.ob, { betrag_ct: 100001, schluessel_id: b.mea, datum: '2026-05-01', text: 'Umlage Fenster' }).map((x) => [x.einheit, x.betrag_ct]),
+    [['W1', 50001], ['W2', 30000], ['W3', 20000]]);
+}
+
+// ---------- B-27: loans – annuity schedule and the split of each instalment into interest and repayment ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank } = mietshaus(t, { bezeichnung: 'Kredithaus' });
+  // 100,000 € at 3 % interest, 2 % initial repayment: instalment round(10,000,000 ct × 5 % / 12) = 41,667 ct.
+  const dl = t.darlehenSpeichern({ objekt_id: ob, bank: 'Testbank', betrag_ct: 10000000, zinssatz: 3, tilgung_satz: 2, erste_rate: '2026-01-30', auszahlung: '2026-01-02' });
+  const plan = t.tilgungsplan(dl);
+  gleich('B-27 Rate 416,67 €; Januar 250,00 € Zins, 166,67 € Tilgung', [plan.rate_ct, plan.zeilen[0].zins_ct, plan.zeilen[0].tilgung_ct], [41667, 25000, 16667]);
+  // February by hand: rest 99,833.33 € × 3 % / 12 = 249.583… → 249.58 €.
+  gleich('B-27 Februar 249,58 € Zins', plan.zeilen[1].zins_ct, 24958);
+  gleich('B-27 Summe Tilgung = Darlehensbetrag, Rest am Ende 0', [plan.zeilen.reduce((x, z) => x + z.tilgung_ct, 0), plan.zeilen.at(-1).rest_ct], [10000000, 0]);
+  gleich('B-27 jede Rate = Zins + Tilgung, nie mehr als die Rate, Rest nie negativ', plan.zeilen.every((z) => z.rate_ct === z.zins_ct + z.tilgung_ct && z.rate_ct <= 41667 && z.rest_ct >= 0), true);
+  // A special repayment of 20,000 € in January: from February the interest runs on 79,833.33 € → 199.58 € interest,
+  // 217.09 € repayment – as the schedule on screen shows. The booking split the instalment by the plan without the
+  // special repayment (249.58 € interest): interest in the tax return too high, loan balance off (F-024).
+  const dk = r.prepare('SELECT konto_id FROM darlehen WHERE id = ?').get(dl).konto_id;
+  t.darlehenAuszahlungBuchen(dl, bank);
+  t.darlehenRateBuchen(dl, bank, '2026-01-30', 41667);
+  t.buchen({ objekt_id: ob, datum: '2026-01-31', text: 'Sondertilgung', positionen: [{ soll_id: dk, haben_id: bank, betrag_ct: 2000000 }] });
+  gleich('B-27 Tilgungsplan nach Sondertilgung: Februar 199,58 € Zins', t.tilgungsplan(dl).zeilen[1].zins_ct, 19958);
+  const g = t.darlehenRateBuchen(dl, bank, '2026-02-27', 41667);
+  gleich('B-27/F-024 gebuchte Rate nach Sondertilgung wie im Tilgungsplan', r.prepare('SELECT text, betrag_ct FROM buchungen WHERE gruppe = ? ORDER BY id').all(g).map((x) => [x.text, x.betrag_ct]),
+    [['Zinsen', 19958], ['Tilgung', 21709]]);
+  // Loan account after payout, two instalments and the special repayment: 100,000 − 166.67 − 20,000 − 217.09 = 79,616.24 €.
+  gleich('B-27/F-024 Darlehenskonto = Restschuld laut Plan', [-t.saldoBis(dk, '2026-12-31'), t.tilgungsplan(dl).zeilen[1].rest_ct], [7961624, 7961624]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

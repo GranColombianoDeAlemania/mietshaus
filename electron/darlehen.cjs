@@ -71,10 +71,12 @@ module.exports = function darlehen({ db, all, get, tx, bh }) {
     return { zins_id: zins.id, konto_id: konto.id };
   }
 
-  // Splits a paid instalment: interest per schedule for that month, the rest repays the loan.
+  // Splits a paid instalment: interest per schedule for that month, the rest repays the loan. The schedule is the one
+  // with the special repayments made, as the repayment plan shows it: after one, less interest is due (F-024).
   function rateAufteilen(darlehenId, datum, betrag_ct) {
     const d = get('SELECT * FROM darlehen WHERE id = ?', darlehenId);
-    const zeile = plan(d, datum.slice(0, 7)).find((z) => z.monat === datum.slice(0, 7)) ?? plan(d).at(-1);
+    const { zeilen } = planMitIst(d);
+    const zeile = zeilen.find((z) => z.monat === datum.slice(0, 7)) ?? zeilen.at(-1);
     const zins = Math.min(betrag_ct, zeile?.zins_ct ?? 0);
     return { zins_ct: zins, tilgung_ct: betrag_ct - zins };
   }
@@ -83,14 +85,16 @@ module.exports = function darlehen({ db, all, get, tx, bh }) {
     darlehenListe: (objektId) => all(`SELECT d.*, o.bezeichnung AS objekt FROM darlehen d JOIN objekte o ON o.id = d.objekt_id
       WHERE (?1 IS NULL OR d.objekt_id = ?1) ORDER BY d.erste_rate`, objektId ?? null).map((d) => {
       const heute = ortszeit.monatJetzt();
-      // Before the first instalment nothing is repaid yet.
-      const p = d.erste_rate.slice(0, 7) > heute ? [] : plan(d, heute);
+      // Before the first instalment nothing is repaid yet. Plan values with the special repayments made, as in the
+      // repayment plan (F-024).
+      const { zeilen } = planMitIst(d);
+      const p = d.erste_rate.slice(0, 7) > heute ? [] : zeilen.filter((z) => z.monat <= heute);
       const ist = d.konto_id ? -bh.saldoBis(d.konto_id, '9999-12-31') : null;
       // An instalment that does not even cover the interest never repays the loan.
       const ersterZins = Math.round(d.betrag_ct * d.zinssatz / 100 / 12);
       const warnung = rate(d) <= ersterZins && d.betrag_ct > 0 ? `Die Rate (${(rate(d) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €) deckt nicht einmal die Zinsen – das Darlehen wird so nie getilgt.` : null;
       return { ...d, rate_berechnet_ct: rate(d), rest_plan_ct: p.at(-1)?.rest_ct ?? d.betrag_ct, rest_ist_ct: ist, warnung,
-        zinsen_jahr_ct: plan(d).filter((z) => z.monat.slice(0, 4) === heute.slice(0, 4)).reduce((s, z) => s + z.zins_ct, 0) };
+        zinsen_jahr_ct: zeilen.filter((z) => z.monat.slice(0, 4) === heute.slice(0, 4)).reduce((s, z) => s + z.zins_ct, 0) };
     }),
 
     tilgungsplan: (id) => {

@@ -177,3 +177,11 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Erwartet:** Dieselbe Eingabe ergibt in jedem Betragsfeld denselben Betrag – nach der in `parseZahl` dokumentierten Regel (Punkt nur bei Dreiergruppen Tausender, sonst Dezimalpunkt); halbe Cent kaufmännisch gerundet (DIN 1333).
 - **Rechtsgrundlage:** – (Rechenfehler). Prüfdatum 2026-12-02.
 - **Status:** behoben – alle Betragsfelder laufen über `parseCent`; Hinweis: Ein Bank-CSV, das früher mit Beträgen wie „8.000“ (ohne Komma) eingelesen wurde, ergibt beim erneuten Einlesen einen anderen Betrag und damit eine neue Kennung – die alte, falsche Buchung bleibt bestehen.
+
+## F-024 · Nach einer Sondertilgung wurden Raten mit zu hohen Zinsen gebucht (Anlage V, Darlehenskonto)
+- **Schwere:** hoch · **Typ:** BUG (Rechenfehler, steuerlich relevant)
+- **Ort:** electron/darlehen.cjs `rateAufteilen` (genutzt von `darlehenRateBuchen` und dem Bankimport), `darlehenListe`
+- **Reproduktion (Test B-27, Handwerte):** 100.000 € zu 3 %, 2 % Tilgung → Rate 416,67 €. Im Januar zusätzlich 20.000 € Sondertilgung. Für Februar zeigt der Tilgungsplan 199,58 € Zins (79.833,33 € × 3 % / 12). Gebucht wurden 249,58 € Zins und 166,69 € Tilgung: Aufgeteilt wurde nach dem Plan ohne Sondertilgung.
+- **Erwartet/tatsächlich:** Gebuchte Aufteilung = Tilgungsplan; Darlehenskonto = Restschuld laut Plan (79.616,24 €). Tatsächlich: 50 € Zins je Monat zu viel (≈ 600 € im Jahr zu hohe Schuldzinsen), Darlehenskonto 79.666,24 €. Auch Steckbrief („Rest laut Plan“, „Zinsen dieses Jahr“) rechnete ohne Sondertilgung.
+- **Rechtsgrundlage:** Schuldzinsen sind Werbungskosten nur in der tatsächlich gezahlten Höhe (§ 9 Abs. 1 S. 3 Nr. 1, § 11 Abs. 2 EStG; Anlage V). Prüfdatum 2026-12-02.
+- **Status:** behoben – Aufteilung und Steckbrief nutzen den Plan mit den gebuchten Sondertilgungen (wie die Ansicht „Tilgungsplan“). Bereits gebuchte Raten bleiben unverändert; der Eigentümer sollte Raten nach einer Sondertilgung prüfen und ggf. umbuchen (Kontoauszug der Bank als Beleg).
