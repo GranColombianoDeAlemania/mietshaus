@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { anrede, call, datum, euro, heute, parseCent, personName, type Modus, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { Betrag, Dialog } from '../ui';
-import { absaetze, absenderAus, alsPdf, brief, esc, tabelle, empfaengerVon } from '../dokument';
+import { absaetze, absenderAus, alsPdf, brief, esc, tabelle, empfaengerVon, zahlungsAbsender } from '../dokument';
 import { L } from '../navi';
 import { girocode } from '../girocode';
 
@@ -168,8 +168,9 @@ function Mahnlauf(props: { objekt: Row; faelle: Row[]; stichtag: string; onClose
         a.stufe >= 3 ? 'Sollte der Betrag bis dahin nicht eingehen, werden wir ohne weitere Ankündigung rechtliche Schritte einleiten.' : '',
         'Sollten Sie die Zahlung inzwischen geleistet haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.',
       ].filter(Boolean).join('\n\n');
-      const zahlAn = { ...absender, iban: props.objekt.iban || absender.iban, bank: props.objekt.bank || absender.bank, bic: props.objekt.bic || absender.bic,
-        kontoinhaber: props.objekt.zahlung_empfaenger || absender.kontoinhaber };
+      // Payee as in every letter that asks for money of a house (F-038): its account and the account holder – for a WEG
+      // with its own account the community, not the manager, so the bank's verification of payee finds a match.
+      const zahlAn = zahlungsAbsender(einst, props.objekt);
       const qr = girocode(zahlAn, f.summe_ct + geb + zinsen, `Konto ${f.konto.nr} ${STUFEN[a.stufe]} ${props.objekt.bezeichnung}`);
       seiten.push(brief({
         absender: zahlAn,

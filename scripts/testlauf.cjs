@@ -854,5 +854,108 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-24 § 558 Modernisierungszuschlag außerhalb der Kappung, zählt nicht für die 15 Monate', [p2.basis_ct, p2.zuschlaege_ct, p2.grenze_ct, p2.kappung_ok, p2.letzte_aenderung], [60000, 5000, 77000, true, '2023-01-01']);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// B-25 GiroCode: payload as EPC069-12 version 002 prescribes it, the amount in the code is the amount the letter asks
+// for, the payee is the holder of the house's account – for a WEG the community, not the manager (F-038) – and the
+// operating-cost letter promises no refund of a credit that is set off against unpaid advance payments (F-040).
+{
+  const fs = require('fs'), path = require('path');
+  const api = oberflaechenModul('src/api.ts', ['euro', 'datum', 'anrede', 'zahl', 'briefName', 'heute']);
+  const dok = oberflaechenModul('src/dokument.ts', ['esc', 'absenderAus', 'zahlungsAbsender', 'absaetze', 'tabelle', 'brief', 'bericht'],
+    { briefName: api.briefName, call: async () => null, datum: api.datum, heute: () => '2026-12-02' });
+  const gc = oberflaechenModul('src/girocode.ts', ['epcDaten', 'girocode'], { qrcode: require('qrcode-generator'), esc: dok.esc });
+  const text = (html) => html.replace(/ /g, ' ').replace(/\s+/g, ' ');
+  const IBAN_HAUS = 'DE12 3456 7890 1234 5678 90', IBAN_VERWALTER = 'DE99 9999 9999 9999 9999 99'; // invented, not valid
+
+  // Payload: eleven lines (BCD, version, UTF-8, SCT, BIC, name, IBAN, amount, purpose code, reference, text), IBAN and BIC
+  // without spaces in capitals, amount with a point and two decimals, line breaks in the text become spaces.
+  gleich('B-25 EPC-Nutzdaten Zeile für Zeile',
+    gc.epcDaten({ name: 'WEG Teststraße 1', iban: 'de12 3456 7890 1234 5678 90', bic: 'test de ff xxx', betrag_ct: 123456, zweck: 'Konto 10001\r\nMahnung   Testhaus' }),
+    ['BCD', '002', '1', 'SCT', 'TESTDEFFXXX', 'WEG Teststraße 1', 'DE12345678901234567890', 'EUR1234.56', '', '', 'Konto 10001 Mahnung Testhaus'].join('\n'));
+  const epc = (x) => gc.epcDaten({ name: 'Hausverwaltung Test', iban: IBAN_HAUS, bic: null, betrag_ct: 100, zweck: 'Test', ...x });
+  gleich('B-25 Betragsformat 1 ct, 10 ct, 1 €, Höchstbetrag 999.999.999,99 €', [1, 10, 100, 99999999999].map((ct) => epc({ betrag_ct: ct }).split('\n')[7]),
+    ['EUR0.01', 'EUR0.10', 'EUR1.00', 'EUR999999999.99']);
+  gleich('B-25 ohne BIC: Feld leer, elf Zeilen, keine Leerzeile am Ende', [epc().split('\n').length, epc().split('\n')[4], epc().endsWith('\n')], [11, '', false]);
+  gleich('B-25 Name höchstens 70, Verwendungszweck höchstens 140 Zeichen',
+    [epc({ name: 'A'.repeat(80) }).split('\n')[5].length, epc({ zweck: 'Z'.repeat(150) }).split('\n')[10].length], [70, 140]);
+  const lang = epc({ name: 'Wohnungseigentümergemeinschaft Müllerstraße 12', betrag_ct: 99999999999,
+    zweck: 'Betriebskostenabrechnung 2025 Wohnung 3. OG links Mehrfamilienhaus Müllerstraße 12–14 Grünwald' });
+  gleich('B-25 lange, aber übliche Angaben bleiben unter 331 Byte (EPC-Grenze)', Buffer.byteLength(lang, 'utf8') <= 331, true);
+
+  // No code when there is nothing to pay, no account, or more than the standard allows.
+  const a = { name: 'Hausverwaltung Test', iban: IBAN_HAUS };
+  gleich('B-25 kein GiroCode bei 0, negativ, Bruchteil eines Cents, NaN, über dem Höchstbetrag, ohne IBAN',
+    [...[0, -100, 0.5, NaN, 100000000000].map((ct) => gc.girocode(a, ct, 'x')), gc.girocode({ ...a, iban: '' }, 100, 'x')], ['', '', '', '', '', '']);
+  gleich('B-25 Höchstbetrag bekommt einen Code', gc.girocode(a, 99999999999, 'x').startsWith('<div class="girocode"><svg'), true);
+  gleich('B-25 Klartext unter dem Code: Empfänger, IBAN, Betrag', text(gc.girocode(a, 15000, 'Test')).includes('Hausverwaltung Test · IBAN DE12 3456 7890 1234 5678 90 · 150,00 €'), true);
+
+  // F-038: the payee of a letter that asks for money of a house (dokument.ts zahlungsAbsender): the house's account; for
+  // a WEG with its own account the community's name, so the bank's verification of payee (Art. 5c SEPA-VO) matches.
+  const einst = { verwalter_name: 'Hausverwaltung Test', verwalter_strasse: 'Teststraße 9', verwalter_plz: '10115', verwalter_ort: 'Berlin',
+    verwalter_iban: IBAN_VERWALTER, verwalter_bank: 'Testbank Verwalter', verwalter_bic: 'VERWDEFFXXX' };
+  const weg = { art: 'weg', bezeichnung: 'WEG Teststraße 1', iban: IBAN_HAUS, bank: 'Testbank Haus', bic: 'HAUSDEFFXXX', zahlung_empfaenger: null };
+  const za = (o) => { const x = dok.zahlungsAbsender(einst, o); return [x.iban, x.bank, x.kontoinhaber ?? null, x.name]; };
+  gleich('F-038 WEG mit eigenem Konto: Hausgeldkonto, Kontoinhaber die WEG', za(weg), [IBAN_HAUS, 'Testbank Haus', 'WEG Teststraße 1', 'Hausverwaltung Test']);
+  gleich('F-038 Mietshaus mit eigenem Konto: kein fremder Kontoinhaber', za({ ...weg, art: 'miete', bezeichnung: 'Testhaus' }), [IBAN_HAUS, 'Testbank Haus', null, 'Hausverwaltung Test']);
+  gleich('F-038 Haus ohne Konto: Konto des Verwalters', za({ art: 'weg', bezeichnung: 'WEG ohne Konto' }), [IBAN_VERWALTER, 'Testbank Verwalter', null, 'Hausverwaltung Test']);
+  gleich('F-038 eingetragener Zahlungsempfänger geht vor', za({ ...weg, zahlung_empfaenger: 'GdWE Teststraße 1' })[2], 'GdWE Teststraße 1');
+  gleich('F-038 GiroCode einer Hausgeld-Mahnung nennt die WEG als Empfänger',
+    text(gc.girocode(dok.zahlungsAbsender(einst, weg), 61500, 'Konto 10001 1. Mahnung WEG Teststraße 1')).includes('WEG Teststraße 1 · IBAN DE12 3456 7890 1234 5678 90 · 615,00 €'), true);
+  // Every letter with a GiroCode takes its payee from zahlungsAbsender – none assembles it by hand.
+  const src = path.join(__dirname, '..', 'src');
+  const handgemacht = [];
+  for (const d of fs.readdirSync(src, { recursive: true }).filter((d) => /\.tsx?$/.test(d) && d !== 'girocode.ts')) {
+    const t = fs.readFileSync(path.join(src, d), 'utf8');
+    for (const [, id, klammer] of t.matchAll(/girocode\(\s*([A-Za-z_$][\w$]*)(\()?/g)) {
+      const ok = klammer ? id === 'zahlungsAbsender'
+        : new RegExp(`const ${id} = zahlungsAbsender\\(`).test(t) || (d === 'abrechnungDocs.ts' && id === 'absender'); // parameter of nkBrief, checked below
+      if (!ok) handgemacht.push(`${d}: girocode(${id}${klammer ?? ''}…`);
+    }
+  }
+  gleich('F-038 jeder GiroCode zahlt an den Empfänger aus zahlungsAbsender', handgemacht, []);
+  const nkSeite = fs.readFileSync(path.join(src, 'views', 'NkAbrechnung.tsx'), 'utf8');
+  gleich('F-038 NK-Brief bekommt den Absender aus zahlungsAbsender', /const absender = zahlungsAbsender\(/.test(nkSeite) && /nkBrief\(a, e, absender,/.test(nkSeite), true);
+
+  // Operating-cost letter: the code carries what the letter asks for. Costs 2,400 € against advance payments of
+  // 1,800 € + 650 € → credit 50 €; with 200 € of the advance payments unpaid the tenant still owes 150 €.
+  const haus = { art: 'miete', bezeichnung: 'Testhaus', iban: IBAN_HAUS, bank: 'Testbank Haus' };
+  const codes = [];
+  const { nkBrief } = oberflaechenModul('src/abrechnungDocs.ts', ['nkBrief'], { anrede: api.anrede, datum: api.datum, euro: api.euro, zahl: api.zahl,
+    absaetze: dok.absaetze, bericht: dok.bericht, brief: dok.brief, esc: dok.esc, tabelle: dok.tabelle,
+    girocode: (an, ct, z) => (codes.push(ct), gc.girocode(an, ct, z)) });
+  const nk = (x, vzOffen = 0) => {
+    codes.length = 0;
+    const e = { segment: { von: '2025-01-01', bis: '2025-12-31', tage: 365, einheit: { bezeichnung: 'WE 1' }, vertrag: { id: 1 } }, bk_art: 'vorauszahlung',
+      anteile: [], kosten_ct: 240000, umgelegt_ct: 240000, bk_vz_ct: 180000, hk_vz_ct: 65000, ergebnis_ct: -5000, ust_ct: 0, ust_satz: 0,
+      ausgeschlossen_ct: 0, p35a: {}, heiz_ct: 0, ...x };
+    const html = text(nkBrief({ posten: [], von: '2025-01-01', bis: '2025-12-31', frist: null }, e, dok.zahlungsAbsender(einst, haus), haus,
+      { anrede: 'Herr', nachname: 'Test' }, null, vzOffen));
+    return { html, codes: [...codes], qr: html.includes('class="girocode"') };
+  };
+  const g1 = nk({});
+  gleich('B-25 NK Guthaben 50 € ohne offene Vorauszahlungen: Überweisung angekündigt, kein Code',
+    [g1.html.includes('Guthaben von 50,00 €'), g1.html.includes('Wir überweisen Ihnen den Betrag'), g1.qr], [true, true, false]);
+  const g2 = nk({}, 20000);
+  gleich('F-040 NK Guthaben 50 €, 200 € Vorauszahlungen offen: keine Überweisung versprochen, Code über 150 €',
+    [g2.html.includes('Wir überweisen Ihnen'), g2.html.includes('insgesamt sind damit noch <b>150,00 €</b> zu zahlen'), g2.codes, g2.html.includes('· 150,00 €')],
+    [false, true, [15000], true]);
+  const g3 = nk({}, 3000);
+  gleich('F-040 NK Guthaben 50 €, 30 € Vorauszahlungen offen: 20 € verbleiben, keine Überweisung der 50 €, kein Code',
+    [g3.html.includes('Wir überweisen Ihnen'), g3.html.includes('verbleibt ein Guthaben von <b>20,00 €</b>'), g3.qr], [false, true, false]);
+  const n1 = nk({ ergebnis_ct: 12345 });
+  gleich('B-25 NK Nachzahlung 123,45 €: Brief und Code gleich', [n1.html.includes('Nachzahlung von 123,45 €'), n1.codes, n1.html.includes('· 123,45 €')], [true, [12345], true]);
+  const n2 = nk({ ergebnis_ct: 10000 }, 20000);
+  gleich('F-040 NK Nachzahlung 100 € und 200 € offene Vorauszahlungen: Zahlungsaufforderung und Code über 300 €',
+    [n2.html.includes('Bitte überweisen Sie den Betrag innerhalb'), n2.html.includes('insgesamt sind damit noch <b>300,00 €</b> zu zahlen'), n2.codes], [false, true, [30000]]);
+  const n3 = nk({ ergebnis_ct: 10000, ust_ct: 1900, ust_satz: 19 });
+  gleich('B-25 NK Gewerbe 100 € netto + 19 % USt: Brief und Code 119,00 €', [n3.html.includes('Nachzahlung von 119,00 €'), n3.codes], [true, [11900]]);
+  const n4 = nk({ ergebnis_ct: 0, ausgeschlossen_ct: 8000 });
+  gleich('B-25 NK Abrechnungsfrist versäumt (§ 556 Abs. 3 S. 3 BGB): 80 € nicht verlangt, kein Code',
+    [n4.html.includes('Rechnerisch ergäbe sich eine Nachzahlung von 80,00 €'), n4.qr], [true, false]);
+  const n5 = nk({ ergebnis_ct: 0 }, 20000);
+  gleich('F-040 NK ausgeglichen, 200 € offene Vorauszahlungen: Code über 200 €, nicht „Ihre Vorauszahlungen decken“',
+    [n5.html.includes('Ihre Vorauszahlungen decken'), n5.codes], [false, [20000]]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

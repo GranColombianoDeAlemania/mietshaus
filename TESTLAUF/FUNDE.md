@@ -305,3 +305,59 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - Kappung 15 % exakt in Ganzzahl-Rechnung (575,00 €)
   - Modernisierungszuschlag außerhalb der Kappung
   - Fristen nach § 558b (Wirkung 01.03.2027, Zustimmung bis 28.02.2027)
+
+## F-038 · Mahnung mit GiroCode: bei einer WEG mit eigenem Konto steht der Verwalter statt der Gemeinschaft als Empfänger
+- **Schwere:** mittel · **Typ:** BUG (Widerspruch zur Regel `zahlungsAbsender` in src/dokument.ts; falsche Angabe in Brief und QR-Code)
+- **Ort:** src/views/OffenePosten.tsx (Mahnlauf). Dort wurde der Empfänger von Hand zusammengesetzt, statt die gemeinsame Regel zu nutzen.
+- **Reproduktion (Test B-25, erfundene Daten):**
+  - Ausgangslage: „WEG Teststraße 1“ hat ein eigenes Hausgeldkonto, ein abweichender Zahlungsempfänger ist nicht eingetragen.
+  - Die Mahnung ließ den Kontoinhaber leer. Im GiroCode stand deshalb der Name des Verwalters („Hausverwaltung Test“), in der Fußzeile fehlte „Kontoinhaber“.
+  - NK-Brief, Serienbrief und Dauerrechnung nutzen `zahlungsAbsender` und nennen die WEG.
+  - Herkunft: Die Regel kam mit 0.29.0, die Mahnung bekam ihren GiroCode erst mit 0.30.0 – ohne diese Regel.
+- **Erwartet / tatsächlich:** Erwartet ist als Empfängername der Inhaber des Hausgeldkontos, also die Gemeinschaft. Tatsächlich stand dort der Verwalter.
+- **Folge:** Seit 9. Oktober 2025 gleichen die Banken vor jeder Überweisung Name und IBAN ab (Empfängerüberprüfung).
+  - Steht der Name des Verwalters auf dem Konto der WEG, meldet die Banking-App „Name stimmt nicht überein“.
+  - Zahlt der Eigentümer trotzdem, trägt er das Risiko einer Fehlüberweisung.
+  - Bricht er ab, verfehlt die Mahnung ihren Zweck.
+- **Rechtsgrundlage:** Art. 5c VO (EU) Nr. 260/2012 in der Fassung der VO (EU) 2024/886 (Empfängerüberprüfung, für Zahlungsdienstleister im Euroraum seit 09.10.2025); § 9a WEG (rechtsfähige Gemeinschaft, Gemeinschaftsvermögen). Prüfdatum 2026-12-02.
+- **Status:** behoben. Die Mahnung nutzt jetzt `zahlungsAbsender`.
+  - Neue Strukturprüfung: Jeder `girocode(`-Aufruf in src bezieht den Empfänger aus `zahlungsAbsender`, ein handgemachter Empfänger macht den Test rot.
+  - Gegenprobe: Vor der Korrektur war der Test rot („views/OffenePosten.tsx: girocode(zahlAn…“).
+
+## F-039 · GiroCode kürzt nach Zeichen, nicht nach Byte – die EPC-Grenze von 331 Byte ist nicht abgesichert
+- **Schwere:** niedrig · **Typ:** RISIKO
+- **Ort:** src/girocode.ts `epcDaten` / `nurZeichen`
+- **Beleg:**
+  - Extremfall: Name 70 × „Ä“ und Verwendungszweck 140 × „Ü“ ergeben 469 Byte, weil ein Umlaut in UTF-8 2 Byte belegt (nachgerechnet).
+  - Übliche lange Angaben bleiben mit 205 Byte weit darunter (Test B-25). Überschritten wird die Grenze erst ab rund 40 Mehrbyte-Zeichen in Name und Zweck.
+- **Folge im Extremfall:** Der QR-Code wird größer als vom Standard vorgesehen, und manche Banking-Apps könnten ihn ablehnen.
+- **Rechtsgrundlage:** keine Rechtsfrage; maßgeblich ist der technische Standard EPC069-12 (Nutzdaten höchstens 331 Byte). Prüfdatum 2026-12-02.
+- **Status:** offen. Im Alltag nicht erreichbar, daher kein eindeutiger Fehler. Vorschlag: den Verwendungszweck byte-genau kürzen.
+
+## F-040 · NK-Brief: Ergebnis-Satz widerspricht dem Gesamtbetrag, wenn Vorauszahlungen offen sind
+- **Schwere:** niedrig · **Typ:** BUG (Widerspruch im eigenen Brieftext; die Beträge und der GiroCode waren richtig)
+- **Ort:** src/abrechnungDocs.ts `nkBrief`
+- **Reproduktion (Test B-25):** Kosten 2.400 €, vereinbarte Vorauszahlungen 1.800 € + 650 €, daraus ein Guthaben von 50 €. Von den Vorauszahlungen sind 200 € nicht gezahlt.
+  - Der Brief schrieb „Guthaben von 50,00 € … Wir überweisen Ihnen den Betrag“ und weiter unten „insgesamt sind damit noch 150,00 € zu zahlen“. Der GiroCode lautete auf 150 €.
+  - Bei einer Nachzahlung von 100 € hieß es „Bitte überweisen Sie den Betrag“, obwohl GiroCode und Gesamtbetrag auf 300 € lauteten.
+  - Bei einem Ergebnis von 0 stand „Ihre Vorauszahlungen decken die Kosten genau“, obwohl 200 € offen waren.
+- **Erwartet:** Sind Vorauszahlungen offen, verweist der Ergebnis-Satz auf den Gesamtbetrag unten. Er kündigt keine Überweisung eines Guthabens an, das verrechnet wird.
+- **Rechtsgrundlage:** § 259 Abs. 1 BGB, § 556 Abs. 3 BGB (die Abrechnung muss geordnet und nachvollziehbar sein). Prüfdatum 2026-12-02.
+- **Status:** behoben. Die Änderung betrifft nur den Text und nur Briefe mit offenen Vorauszahlungen; ohne offene Vorauszahlungen bleibt der Brief Wort für Wort gleich.
+  - Ebenfalls in B-25 geprüft und grün:
+    - EPC-Nutzdaten Zeile für Zeile, Betragsformat von 0,01 € bis 999.999.999,99 €, Längen 70/140
+    - kein Code bei 0, negativen Beträgen, Bruchteilen eines Cents, NaN, über dem Höchstbetrag oder ohne IBAN
+    - Mahnung: Code = „Gesamtbetrag“ (Forderung + Gebühr + Zinsen)
+    - Dauerrechnung: Code = „Monatlich zu zahlen (brutto)“
+    - Serienbrief: Code = {rueckstand}. Die Liste der offenen Monate ergibt immer die Summe, weil Guthaben und überfällige Posten nach der Verrechnung (§ 366 BGB) nie zusammen auftreten.
+    - NK mit Umsatzsteuer; NK nach versäumter Abrechnungsfrist ohne Code
+
+## F-041 · Dauerrechnung und Serienbrief mit Rückstand nennen zwei verschiedene Konten
+- **Schwere:** niedrig · **Typ:** RISIKO
+- **Ort:** src/views/Vertragsaktionen.tsx (Dauerrechnung), src/views/Kommunikation.tsx (`briefSeite`)
+- **Beleg (Codestelle):** Text und GiroCode nennen das Hauskonto (`objekt.iban` bzw. `zahlungsAbsender`). Die Fußzeile kommt aber aus `absenderAus(einst)` und zeigt das Konto des Verwalters.
+  - Haben Haus und Verwalter verschiedene Konten, stehen zwei IBANs auf demselben Zahlungsbrief.
+  - Bei einer WEG kann so Hausgeld auf dem eigenen Konto des Verwalters landen.
+  - NK-Brief und Mahnung nutzen dagegen `zahlungsAbsender` für den ganzen Brief.
+- **Rechtsgrundlage:** § 27 WEG, § 9a WEG (Gemeinschaftsvermögen getrennt vom Vermögen des Verwalters). Prüfdatum 2026-12-02.
+- **Status:** offen. Ob die Fußzeile bei Zahlungsbriefen das Hauskonto zeigen soll, ist eine Gestaltungsfrage für den Inhaber, deshalb keine eigenmächtige Änderung.

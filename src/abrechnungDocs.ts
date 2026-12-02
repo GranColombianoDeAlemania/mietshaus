@@ -24,11 +24,17 @@ export function nkBrief(a: Row, e: Row, absender: Absender, objekt: Row, mieter:
     `#r${p.gesamt_einheiten ? z(p.gesamt_einheiten) : ''}`, `#r${e.anteile[i].einheiten ? z(e.anteile[i].einheiten) : ''}`, `#r${euro(e.anteile[i].ct)}`])
     .filter((_: unknown, i: number) => a.posten[i].gesamt_ct !== 0 && (!nurHz || a.posten[i].heizung || a.posten[i].co2));
   const brutto = e.ergebnis_ct + (e.ust_ct ?? 0);
+  // With advance payments still unpaid, the amount to pay (or to refund) is the total further down, not the result
+  // alone (F-040): the letter neither asks for less than its GiroCode nor promises to transfer a credit it sets off.
   const ergebnis = brutto > 0
-    ? `Aus der Abrechnung ergibt sich eine <b>Nachzahlung von ${euro(brutto)}</b>. Bitte überweisen Sie den Betrag innerhalb von 30 Tagen nach Zugang dieser Abrechnung auf das unten genannte Konto.`
+    ? `Aus der Abrechnung ergibt sich eine <b>Nachzahlung von ${euro(brutto)}</b>. ${vzOffen > 0
+      ? 'Bitte überweisen Sie sie zusammen mit den noch offenen Vorauszahlungen (Gesamtbetrag unten)'
+      : 'Bitte überweisen Sie den Betrag'} innerhalb von 30 Tagen nach Zugang dieser Abrechnung auf das unten genannte Konto.`
     : brutto < 0
-      ? `Aus der Abrechnung ergibt sich ein <b>Guthaben von ${euro(-brutto)}</b> zu Ihren Gunsten. Wir überweisen Ihnen den Betrag bzw. verrechnen ihn mit der nächsten Mietzahlung.`
-      : 'Ihre Vorauszahlungen decken die Kosten genau.';
+      ? `Aus der Abrechnung ergibt sich ein <b>Guthaben von ${euro(-brutto)}</b> zu Ihren Gunsten. ${vzOffen > 0
+        ? 'Wir verrechnen es mit den noch offenen Vorauszahlungen (siehe unten).'
+        : 'Wir überweisen Ihnen den Betrag bzw. verrechnen ihn mit der nächsten Mietzahlung.'}`
+      : vzOffen > 0 ? 'Die vereinbarten Vorauszahlungen decken die Kosten genau.' : 'Ihre Vorauszahlungen decken die Kosten genau.';
   const inhalt = `
     <p>${esc(anrede(mieter))}</p>
     <p>hiermit erhalten Sie die ${nurHz ? 'Heizkostenabrechnung' : 'Betriebs- und Heizkostenabrechnung'} für den Zeitraum ${datum(a.von)} bis ${datum(a.bis)}.

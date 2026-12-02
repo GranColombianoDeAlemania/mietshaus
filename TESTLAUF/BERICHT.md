@@ -5,14 +5,14 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 ## Funde nach Schwere
 | kritisch | hoch | mittel | niedrig | gesamt |
 |---|---|---|---|---|
-| 0 | 9 | 17 | 11 | 37 |
+| 0 | 9 | 18 | 14 | 41 |
 
-- **Behoben: 29**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
-- **Offen: 8**
+- **Behoben: 31**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
+- **Offen: 10**
   - Rechtsfragen: F-008, F-018
-  - Risiken: F-001, F-028, F-030, F-032
+  - Risiken: F-001, F-028, F-030, F-032, F-039, F-041
   - Verbesserungen: F-035, F-036
-- **Typen:** 29 BUG (davon 3 Sicherheit, 1 Datenschutz), 2 RECHTSFRAGE, 4 RISIKO und F-002 als behobenes Risiko, 2 VERBESSERUNG.
+- **Typen** (ausgezählt aus FUNDE.md): 30 BUG (davon 3 Sicherheit, 1 Datenschutz), 2 RECHTSFRAGE, 7 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
 
 ## Die zehn wichtigsten Funde
 1. **F-026** – hoch, behoben. „Speichern & buchen“ bei Betriebskosten- und WEG-Abrechnung buchte bei jedem Klick erneut. Mieter bzw. Eigentümer wurden doppelt belastet, Mahnung und Zinsen liefen auf den doppelten Betrag.
@@ -27,6 +27,7 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 10. **F-037** – mittel, behoben. Bei Indexmiete meldete die App „Erhöhung möglich“ gleich nach einer schon eingetragenen Anpassung. Wer dem Hinweis folgt, verschickt eine unwirksame zweite Erhöhung innerhalb eines Jahres (§ 557b Abs. 2 BGB).
 
 Weitere wichtige Funde, alle behoben:
+- **F-038** Die Hausgeld-Mahnung nannte im GiroCode den Verwalter statt der WEG als Empfänger. Die Empfängerüberprüfung der Bank (seit 09.10.2025) meldete deshalb „Name stimmt nicht überein“.
 - **F-031** Kautionszahlungen gingen beim Löschen von Vertrag, Einheit oder Haus verloren.
 - **F-033** Wiederherstellen aus dem Protokoll mischte die Welten Privat/WEG; ein WEG-Projekt kam als privates zurück.
 - **F-023** Betragseingaben: halbe Cent falsch gerundet, „1,234.56“ als 1,23 € gelesen.
@@ -56,9 +57,10 @@ Weitere wichtige Funde, alle behoben:
 | Trennung der Welten Privat/WEG | testlauf B-15 | grün nach F-033 |
 | CSV/ICS-Ausgaben | testlauf B-12 | grün nach F-009/F-010 |
 | Anonymisierung (Art. 17 DSGVO) | testlauf B-21 | grün nach F-017 (F-018 offen) |
-| GiroCode, Teilmonate, Leistung, Sitzungen | – | noch offen (Backlog B-25, B-18, B-22, B-28) |
+| GiroCode (EPC069-12), Betrag = Briefbetrag, Empfänger | testlauf B-25 | grün nach F-038/F-040 (F-039, F-041 offen) |
+| Teilmonate, Leistung, Sitzungen | – | noch offen (Backlog B-18, B-22, B-28) |
 
-Zahlen: Rechentest 813, Testlauf 154, Server 214, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
+Zahlen: Rechentest 813, Testlauf 177, Server 214, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
 
 ## Offene Fragen an den Eigentümer
 **Rechtsfragen** (Prüfdatum jeweils 2026-12-02):
@@ -71,6 +73,8 @@ Zahlen: Rechentest 813, Testlauf 154, Server 214, Sicherung 31, Claude/Rückgän
 2. **F-030:** Rückfrage, wenn eine gleich lautende Sonderumlage am selben Tag schon gebucht ist?
 3. **F-032:** Soll die Kautionsabrechnung aufgelaufene Zinsen selbst vorschlagen? (§ 551 Abs. 3 BGB)
 4. **F-001:** Abhängigkeiten aktualisieren? (E-05)
+5. **F-041:** Sollen Zahlungsbriefe (Dauerrechnung, Serienbrief mit Rückstand) auch in der Fußzeile das Hauskonto zeigen? Heute stehen dort zwei verschiedene IBANs. (§§ 9a, 27 WEG)
+6. **F-039:** Den Verwendungszweck im GiroCode byte-genau kürzen? Die EPC-Grenze von 331 Byte wird nur in Extremfällen überschritten.
 
 **Verbesserungen:**
 - **F-035:** Zähler ins Änderungsprotokoll aufnehmen (HeizkostenV).
