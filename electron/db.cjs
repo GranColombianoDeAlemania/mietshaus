@@ -1283,6 +1283,16 @@ const MIGRATIONS = [
   // account, month). With only the index on soll_id each question read every booking of the tenant account – quadratic
   // in the months since automation began: 5.8 s per run at 250 contracts × 3 years (F-045). Only the lookup changes.
   `CREATE INDEX IF NOT EXISTS buchungen_soll_monat ON buchungen (soll_id, haben_id, monat) WHERE art = 'soll';`,
+  // After the retention period (§ 147 AO: ten years from the end of the posting's year) the lock lets only the text of a
+  // posting change – so a name can be removed (Art. 17 DSGVO); amount, date, accounts and numbers stay locked (owner's
+  // decision on F-018).
+  `DROP TRIGGER IF EXISTS buchungen_festschreibung_update;
+   CREATE TRIGGER buchungen_festschreibung_update BEFORE UPDATE ON buchungen
+     WHEN (OLD.datum <= coalesce((SELECT wert FROM einstellungen WHERE schluessel = 'festgeschrieben_bis'), '0000-00-00')
+       OR NEW.datum <= coalesce((SELECT wert FROM einstellungen WHERE schluessel = 'festgeschrieben_bis'), '0000-00-00'))
+       AND NOT (CAST(substr(OLD.datum, 1, 4) AS INTEGER) + 10 < CAST(strftime('%Y', 'now', 'localtime') AS INTEGER)
+         AND NEW.objekt_id IS OLD.objekt_id AND NEW.datum IS OLD.datum AND NEW.beleg IS OLD.beleg AND NEW.betrag_ct IS OLD.betrag_ct AND NEW.soll_id IS OLD.soll_id AND NEW.haben_id IS OLD.haben_id AND NEW.art IS OLD.art AND NEW.monat IS OLD.monat AND NEW.gruppe IS OLD.gruppe AND NEW.import_ref IS OLD.import_ref AND NEW.erfasst IS OLD.erfasst AND NEW.storno_von IS OLD.storno_von AND NEW.einheit_id IS OLD.einheit_id AND NEW.p35a_ct IS OLD.p35a_ct AND NEW.journal_nr IS OLD.journal_nr AND NEW.dauerausgabe_id IS OLD.dauerausgabe_id)
+   BEGIN SELECT RAISE(ABORT, 'Diese Buchung liegt in einem festgeschriebenen Zeitraum und kann nur storniert werden.'); END;`,
 ];
 
 // Tables without change time: the log itself, settings of this installation and page state.
@@ -1927,6 +1937,8 @@ function api(db) {
     // be anonymised – name and contact data are blanked, the bookings keep their numbers.
     personAnonymisieren: (personId) => tx(() => {
       if (!get(`SELECT ${ALTDATEN_SQL} AS a FROM personen p WHERE p.id = ?`, personId)?.a) throw new Error('Das geht erst, wenn alle Verträge der Person seit über zehn Jahren beendet sind und sie keine Rolle mehr hat.');
+      // Name parts as they stood, to remove them from posting texts below (F-018).
+      const altePerson = get('SELECT vorname, nachname, firma FROM personen WHERE id = ?', personId) ?? {};
       db.prepare(`UPDATE personen SET anrede = NULL, titel = NULL, vorname = NULL, nachname = ?, firma = NULL, strasse = NULL, plz = NULL, ort = NULL, land = NULL, telefon = NULL, mobil = NULL,
         email = NULL, iban = NULL, bic = NULL, kontoinhaber = NULL, geburtsdatum = NULL, notiz = NULL, ust_id = NULL, steuernr = NULL, web = NULL, zusatz = NULL WHERE id = ?`).run(`Ehemalige Person Nr. ${personId}`, personId);
       db.prepare(`DELETE FROM notizen WHERE ziel_typ = 'person' AND ziel_id = ?`).run(personId);
@@ -1942,6 +1954,18 @@ function api(db) {
           for (const k of all(`SELECT k.id, e.bezeichnung AS einheit FROM konten k JOIN ${tab} v ON v.id = k.vertrag_id JOIN einheiten e ON e.id = v.einheit_id
               WHERE k.vertrag_typ = ? AND k.vertrag_id = ?`, typ, id)) {
             db.prepare('UPDATE konten SET bezeichnung = ? WHERE id = ?').run(`Ehemalige Person Nr. ${personId} – ${k.einheit}`, k.id);
+            // Bank import texts carry the name („Otto Altmieter – Miete 03/2012“): it is replaced in every posting on the
+            // contract's account. The postings are older than the retention period, so the lock allows the text (F-018).
+            const teile = [altePerson.firma, altePerson.nachname, altePerson.vorname].filter((x) => x && String(x).trim().length >= 2);
+            if (teile.length) {
+              const ersetze = (t) => teile.reduce((a, n) => a.split(new RegExp(String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')).join('…'), t ?? '');
+              for (const b of all('SELECT id, text FROM buchungen WHERE (soll_id = ?1 OR haben_id = ?1) AND text IS NOT NULL', k.id)) {
+                const neu = ersetze(b.text);
+                if (neu !== b.text) db.prepare('UPDATE buchungen SET text = ? WHERE id = ?').run(neu, b.id);
+              }
+              db.prepare(`UPDATE protokoll SET alt = ${anonym}, neu = CASE WHEN neu IS NULL THEN NULL ELSE '{"anonymisiert":1}' END
+                WHERE tabelle = 'buchungen' AND datensatz IN (SELECT id FROM buchungen WHERE soll_id = ?1 OR haben_id = ?1)`).run(k.id);
+            }
             db.prepare(`UPDATE protokoll SET alt = ${anonym}, neu = CASE WHEN neu IS NULL THEN NULL ELSE '{"anonymisiert":1}' END WHERE tabelle = 'konten' AND datensatz = ?`).run(k.id);
           }
           db.prepare(`UPDATE protokoll SET alt = ${anonym}, neu = CASE WHEN neu IS NULL THEN NULL ELSE '{"anonymisiert":1}' END WHERE tabelle = ? AND datensatz = ?`).run(tab, id);

@@ -429,6 +429,29 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-21/F-017 nach der Anonymisierung kein Name, keine Telefonnummer mehr', reste, 0);
   gleich('B-21 der Vorgang selbst bleibt (anonym)', t.get('vorgaenge', vg)?.titel, 'Vorgang (anonymisiert)');
 }
+{
+  // F-018 (owner's decision): after the retention period (§ 147 AO, ten years from the end of the posting's year) the
+  // name leaves the texts of locked postings too; amount, date and accounts stay locked. A posting still within the
+  // period stays fully locked.
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank } = mietshaus(t, { bezeichnung: 'Altbau' });
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  const p = t.save('personen', { anrede: 'Herr', vorname: 'Otto', nachname: 'Altmieter' });
+  const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: p, beginn: '2005-01-01', ende: '2012-12-31', kaltmiete_ct: 50000 });
+  const k = t.kontoVon('miete', v).id;
+  const zahlung = t.buchen({ objekt_id: ob, datum: '2012-03-03', text: 'OTTO ALTMIETER Miete 03/2012', art: 'bank', positionen: [{ soll_id: bank, haben_id: k, betrag_ct: 50000 }] });
+  const jung = t.buchen({ objekt_id: ob, datum: '2025-03-03', text: 'Reparatur', positionen: [{ soll_id: bank, haben_id: k, betrag_ct: 100 }] });
+  t.setzeEinstellungen({ festgeschrieben_bis: '2025-12-31' });
+  t.personAnonymisieren(p);
+  const b = r.prepare('SELECT text, betrag_ct, datum FROM buchungen WHERE id = ?').get(zahlung);
+  gleich('F-018 festgeschriebene Buchung von 2012: Name aus dem Text entfernt, Betrag und Datum gleich', b, { text: '… … Miete 03/2012', betrag_ct: 50000, datum: '2012-03-03' });
+  gleich('F-018 auch nach Fristablauf bleiben Betrag und Datum gesperrt', [
+    /festgeschrieben/.test(fehlerVon(() => r.prepare('UPDATE buchungen SET betrag_ct = 1 WHERE id = ?').run(zahlung))),
+    /festgeschrieben/.test(fehlerVon(() => r.prepare(`UPDATE buchungen SET datum = '2012-03-04' WHERE id = ?`).run(zahlung))),
+    /festgeschrieben/.test(fehlerVon(() => r.prepare('DELETE FROM buchungen WHERE id = ?').run(zahlung)))], [true, true, true]);
+  gleich('F-018 Buchung innerhalb der Frist (2025): auch der Text bleibt gesperrt', /festgeschrieben/.test(fehlerVon(() => r.prepare(`UPDATE buchungen SET text = 'x' WHERE id = ?`).run(jung))), true);
+}
 
 // ---------- B-23: undo from the change log leaves consistent data ----------
 {
@@ -1563,8 +1586,7 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
 }
 
 {
-  // R2-H/F-061: background jobs – a recurring expense that cannot be booked (its day lies in a locked period) must not
-  // hold up the others. Hand values: caretaker 50 € monthly from 01.11.2026, booked by itself up to 02.12.2026 → on
+  // R2-H/F-061: background jobs – a recurring expense with a day in a locked period must not hold up the others. Hand values: caretaker 50 € monthly from 01.11.2026, booked by itself up to 02.12.2026 → on
   // 01.11. and 01.12., next 01.01.2027. Property tax 100 € quarterly from 15.01.2026, the year locked up to 31.01.2026.
   const r = open(':memory:');
   const t = api(r);
@@ -1577,10 +1599,20 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('R2-H/F-061 Die übrigen werden gebucht: Hausmeister am 01.11. und 01.12., nächster Termin 01.01.2027',
     [daten(hm), t.get('dauerausgaben', hm).naechste], [['2026-11-01', '2026-12-01'], '2027-01-01']);
   gleich('R2-H/F-061 Im festgeschriebenen Zeitraum wird nichts gebucht', daten(gs).filter((d) => d <= '2026-01-31'), []);
-  // The failure must not stay in the server log only: the cockpit names the one left behind (and only that one).
-  gleich('R2-H/F-061 Nicht gebuchte Dauerausgabe erscheint im Cockpit, die gebuchte nicht',
+  // Owner's decision (E-13): the locked day 15.01.2026 is booked on the first open day, 01.02.2026, its text naming the
+  // day it was due; then 15.04., 15.07., 15.10. as usual, next 15.01.2027.
+  gleich('R2-H/F-061 gesperrter Termin am ersten offenen Tag mit Vermerk, danach regulär, nächster 15.01.2027',
+    [r.prepare('SELECT datum, text FROM buchungen WHERE dauerausgabe_id = ? ORDER BY datum').all(gs).map((x) => `${x.datum} ${x.text}`), t.get('dauerausgaben', gs).naechste],
+    [['2026-02-01 Grundsteuer (fällig 15.01.2026)', '2026-04-15 Grundsteuer', '2026-07-15 Grundsteuer', '2026-10-15 Grundsteuer'], '2027-01-15']);
+  // A failure must not stay in the server log only: the cockpit names one left behind (here: its house has no money
+  // account) – and only that one.
+  const ohne = mietshaus(t, { bezeichnung: 'Haus ohne Konto' });
+  for (const k of t.konten(ohne.ob, 'geld')) t.kontoLoeschen(k.id); // bank account and cash box
+  const fest = t.save('dauerausgaben', { objekt_id: ohne.ob, bezeichnung: 'Versicherung', kosten_konto_id: ohne.kat('bk13'), betrag_ct: 20000, intervall_monate: 12, naechste: '2026-03-01', aktiv: 1, buchen: 1 });
+  t.dauerausgabenBuchen('2026-12-02');
+  gleich('R2-H/F-061 Nicht gebuchte Dauerausgabe erscheint im Cockpit, die gebuchten nicht',
     [(t.dauerausgabenHaengend?.('2026-12-02') ?? []).map((d) => d.id), t.hinweise().filter((h) => h.schluessel.startsWith('dauer-fehler:')).map((h) => h.schluessel)],
-    [[gs], [`dauer-fehler:${gs}:2026-01-15`]]);
+    [[fest], [`dauer-fehler:${fest}:2026-03-01`]]);
 }
 
 {

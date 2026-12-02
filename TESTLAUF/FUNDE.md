@@ -142,8 +142,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ort:** electron/db.cjs `personAnonymisieren`, Festschreibungs-Trigger
 - **Beobachtung:** Buchungstexte aus dem Bankimport („Otto Altmieter – Miete 03/2012“) enthalten den Namen. In festgeschriebenen Zeiträumen sind sie unveränderbar (GoBD). Anonymisieren ist erst zehn Jahre nach Vertragsende möglich – dann ist die Aufbewahrungsfrist (§ 147 AO: 10 Jahre bzw. 8 Jahre für Buchungsbelege seit 2025) meist abgelaufen.
 - **Frage an den Eigentümer:** Sollen Buchungen nach Ablauf der Aufbewahrungsfrist gelöscht oder ihre Texte bereinigt werden dürfen (Ausnahme von der Festschreibung nur für abgelaufene Fristen)? Prüfdatum 2026-12-02.
-- **Status:** offen.
-
+- **Status:** behoben nach Entscheidung des Eigentümers (E-13): Die Festschreibungssperre lässt nach Ablauf der Aufbewahrungsfrist (§ 147 AO, zehn Jahre ab Ende des Buchungsjahres) nur eine Änderung des Buchungstextes zu; Betrag, Datum, Konten und Nummern bleiben gesperrt, Löschen ebenso. personAnonymisieren ersetzt Vor-, Nachname und Firma in allen Buchungstexten der Vertragskonten durch „…“. Test F-018 (ohne Fix rot).
 ## F-019 · „Rückgängig“ auf eine Stornobuchung: Kontosaldo und offene Posten liefen auseinander
 - **Schwere:** mittel · **Typ:** BUG (Rechenfehler, Widerspruch zur Oberfläche)
 - **Ort:** electron/buchhaltung.cjs `buchungStornieren`; erreichbar über electron/db.cjs `rueckgaengig` (Änderungsprotokoll)
@@ -734,10 +733,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ursache:** Fehler werden nicht je Dauerausgabe abgefangen. Die Stapelbuchung von Rechnungen (`bekannteBuchen`) fängt dagegen je Beleg ab und meldet die Fehlschläge.
 - **Rechtsgrundlage:** keine unmittelbare Norm (Robustheit). Die Festschreibung selbst beruht auf § 146 Abs. 4 AO und GoBD Rz. 58 ff. Prüfdatum 2026-12-02.
 - **Nachtrag (2026-12-02, Paket 2):** Der Fehlschlag stand bisher nur im Serverprotokoll. Jetzt zeigt das Cockpit jede Dauerausgabe, die „buchen“ hat und deren Tag ungebucht vorbei ist, als orangen Hinweis mit Haus und Betrag (`dauerausgabenHaengend`, Schlüssel `dauer-fehler:<id>:<tag>`). Das erfasst auch den bisher stillen Fall „kein Geldkonto“. Test R2-H: ohne Fix rot, mit Fix grün.
-- **Status:** Die Blockade ist behoben.
-  - Jede Dauerausgabe wird in ihrer eigenen Transaktion gebucht. Ein Fehler rollt nur diese zurück und wird mit ihrer Nummer protokolliert; die übrigen laufen weiter.
-  - Die Rückgabe zählt nur gelungene Buchungen.
-  - Test R2-H1 mit drei Prüfungen. Die Gegenprobe ohne Fix ist rot: Fehler statt „kein Fehler“, Hausmeister `[]` statt zwei Termine.
+- **Status:** behoben. Die Blockade ist behoben (Paket 2), und nach Entscheidung des Eigentümers (E-13, ersetzt E-10) wird ein Termin im festgeschriebenen Zeitraum am ersten offenen Tag gebucht, der Text nennt den eigentlichen Termin („Grundsteuer (fällig 15.01.2026)“). Liegt der erste offene Tag noch in der Zukunft, wartet er. Was dann noch hängen bleibt, etwa ohne Geldkonto, meldet das Cockpit. Test R2-H (ohne Fix rot).
 - **Offen (Frage an den Eigentümer, nicht eigenmächtig geändert, siehe E-10):**
   - Was soll mit einem Termin im festgeschriebenen Zeitraum geschehen?
     - Überspringen, wie es die automatische Sollstellung für gesperrte Monate tut (`sollVorschau`: „Months in a closed (locked) period are not charged automatically any more“).

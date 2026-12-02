@@ -21,19 +21,25 @@ function modul({ db, all, get, tx, bh }) {
     WHERE (?1 IS NULL OR d.objekt_id = ?1) ORDER BY d.aktiv DESC, d.naechste`, objektId ?? null);
 
   // Books the due ones marked „buchen“, every missed date up to today (not past the end). Returns the number booked.
-  // One that cannot be booked (e.g. its day lies in a locked period) stays as it is and does not hold up the others,
-  // like the batch booking of invoices (F-061).
+  // One that cannot be booked stays as it is and does not hold up the others, like the batch booking of invoices (F-061).
   function buchenFaellige(stichtag = ortszeit.heute()) {
     let n = 0;
     for (const d of all(`SELECT * FROM dauerausgaben WHERE aktiv = 1 AND buchen = 1 AND naechste <= ?`, stichtag)) {
       const geld = d.geld_konto_id ?? get(`SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'geld' ORDER BY nr LIMIT 1`, d.objekt_id)?.id;
       if (!geld) continue;
+      // A day inside the locked period is booked on the first open day, its text naming the day it was due (GoBD: a
+      // late entry in an open period; owner's decision on F-061). If that day is still ahead, it waits.
+      const gesperrt = get(`SELECT wert FROM einstellungen WHERE schluessel = 'festgeschrieben_bis'`)?.wert ?? '0000-00-00';
+      const ersterOffener = plusTage(gesperrt, 1);
       try {
         n += tx(() => {
           let datum = d.naechste;
           let k = 0;
           while (datum <= stichtag && (!d.ende || datum <= d.ende)) {
-            const id = bh.buchenIntern({ objekt_id: d.objekt_id, datum, text: d.bezeichnung, art: 'dauer', einheit_id: d.einheit_id,
+            const spaet = datum <= gesperrt;
+            if (spaet && ersterOffener > stichtag) break;
+            const id = bh.buchenIntern({ objekt_id: d.objekt_id, datum: spaet ? ersterOffener : datum,
+              text: spaet ? `${d.bezeichnung} (fällig ${datum.split('-').reverse().join('.')})` : d.bezeichnung, art: 'dauer', einheit_id: d.einheit_id,
               positionen: [{ soll_id: d.kosten_konto_id, haben_id: geld, betrag_ct: d.betrag_ct }] });
             db.prepare('UPDATE buchungen SET dauerausgabe_id = ? WHERE id = ? OR gruppe = ?').run(d.id, id, id);
             datum = weiter(datum, d.intervall_monate, d.tag);
