@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Auswahl, Fenster, FensterTitel } from './ui';
-import { call, parseZahl, type Row } from './api';
+import { call, parseCent, parseZahl, type Row } from './api';
 import { strasseTeilen, strasseVerbinden } from './adresse';
 import { orteZurPlz } from './plz';
 import { bestaetigen } from './frage';
@@ -39,7 +39,7 @@ function fromForm(fields: Field[], f: Row): Row {
   for (const d of fields) {
     const v = f[d.key] ?? '';
     if (d.type === 'check') r[d.key] = v ? 1 : 0;
-    else if (d.type === 'money') r[d.key] = Math.round((parseZahl(v) ?? 0) * 100);
+    else if (d.type === 'money') r[d.key] = parseCent(v);
     else if (d.type === 'number') r[d.key] = parseZahl(v);
     else if (d.type === 'select') r[d.key] = v === '' ? null : isNaN(Number(v)) ? v : Number(v);
     else if (d.type === 'strasse') r[d.key] = strasseVerbinden(v, f[`${d.key}_nr`]);

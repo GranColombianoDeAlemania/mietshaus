@@ -14,6 +14,20 @@ function gleich(name, ist, soll) {
 // The message a call is refused with ('kein Fehler' when it goes through).
 const fehlerVon = (f) => { try { f(); return 'kein Fehler'; } catch (e) { return e.message; } };
 
+// A module of the screens (TypeScript) for checks without a browser: Node strips the types (stripTypeScriptTypes), its
+// imports are left out – what the checked functions need of them comes in as `umgebung`.
+function oberflaechenModul(datei, namen, umgebung = {}) {
+  const fs = require('fs'), path = require('path'), modul = require('module');
+  const alt = process.emitWarning;
+  process.emitWarning = () => {}; // „experimental feature“
+  try {
+    const js = modul.stripTypeScriptTypes(fs.readFileSync(path.join(__dirname, '..', datei), 'utf8'))
+      .replace(/^import\s[^;]*?from\s+'[^']+';?[ \t]*$/gm, '')
+      .replace(/^export\s+(?=(const|let|function|async function|class)\b)/gm, '');
+    return new Function(...Object.keys(umgebung), `${js}\nreturn { ${namen.join(', ')} };`)(...Object.values(umgebung));
+  } finally { process.emitWarning = alt; }
+}
+
 // A small rented house with one tenancy, its accounts and a bank account.
 function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'BE' } = {}) {
   t.setzeEinstellungen({ bundesland });
@@ -487,6 +501,32 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   const ob2 = t.neuesObjekt({ bezeichnung: 'Irrtumshaus', art: 'miete', strasse: 'Irrweg 1', plz: '10115', ort: 'Berlin' });
   t.save('einheiten', { objekt_id: ob2, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
   gleich('B-23/F-022 Haus mit Einheit nicht über Rückgängig löschbar', /weitere Daten \(.*Einheiten/.test(fehlerVon(() => t.protokollRueckgaengig(r.prepare(`SELECT id FROM protokoll WHERE tabelle = 'objekte' AND datensatz = ? AND aktion = 'angelegt'`).get(ob2).id))), true);
+}
+
+// ---------- B-20: German number input – every amount field reads the same text as the same amount ----------
+{
+  const fs = require('fs'), path = require('path');
+  const { parseZahl, parseCent, lokalZeit } = oberflaechenModul('src/api.ts', ['parseZahl', 'parseCent', 'lokalZeit']);
+  // Expected by hand. German convention as documented at parseZahl: dot = thousands only in groups of three digits,
+  // comma = decimals; a lone dot with other digits counts as decimal point.
+  const faelle = [['1.234,56', 123456], ['8.000', 800000], ['1234,5', 123450], ['1234.5', 123450], ['12.50', 1250], ['-12,30', -1230], ['1 234,56 €', 123456], ['0,07', 7], ['1.000.000', 100000000]];
+  gleich('B-20 deutsche und Punkt-Dezimal-Eingaben', faelle.map(([x]) => parseCent(x)), faelle.map(([, c]) => c));
+  // F-023: half cents round commercially (half away from zero) – not down by the binary error of x * 100.
+  gleich('B-20/F-023 halbe Cent kaufmännisch gerundet', ['1,005', '0,285', '2,675', '-0,285', '12,345'].map(parseCent), [101, 29, 268, -29, 1235]);
+  // F-023: English thousands commas („1,234.56“, e.g. pasted from an English invoice) gave 1.23 € – a factor of 1000.
+  gleich('B-20/F-023 Tausenderkomma mit Dezimalpunkt', [parseZahl('1,234.56'), parseCent('12,345,678.90')], [1234.56, 1234567890]);
+  gleich('B-20 Unlesbares ist keine Zahl', [parseZahl('abc'), parseZahl(''), parseZahl('12,5o'), parseCent('abc')], [null, null, null, 0]);
+  // Same cause: own conversions in single screens read every dot as thousands („12.50“ → 1,250 €, Dauerauftrag
+  // „Zahlung buchen“, Aufteilen, Sondertilgung, Mietbeginn-Hinweis, Bank-CSV, Menge im Beleg). They use the shared parser now.
+  const quellen = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? quellen(path.join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [path.join(dir, e.name)] : []));
+  const wurzel = path.join(__dirname, '..');
+  const eigene = quellen(path.join(wurzel, 'src')).filter((d) => !d.endsWith(path.join('src', 'api.ts')))
+    .filter((d) => /replace\(\/\\\.\/g, ''\)\.replace\(',', '\.'\)|parseZahl\([^)]*\) \?\? 0\) \* 100/.test(fs.readFileSync(d, 'utf8'))).map((d) => path.relative(wurzel, d));
+  gleich('B-20/F-023 keine eigenen Betragsumrechnungen in einzelnen Ansichten', eigene, []);
+  // Bank CSV: the amounts as a German bank writes them.
+  const { leseKontoauszug } = oberflaechenModul('src/bankformate.ts', ['leseKontoauszug'], { parseZahl, parseCent, lokalZeit });
+  const csv = 'Buchungstag;Betrag;Name;Verwendungszweck\n01.03.2026;1.234,56;Mieter A;Miete 03/2026\n02.03.2026;-12,5;Stadtwerke;Abschlag\n03.03.2026;8.000;Käufer K;Anzahlung\n';
+  gleich('B-20/F-023 Bank-CSV: 1.234,56 / -12,5 / 8.000', leseKontoauszug(new TextEncoder().encode(csv)).map((u) => u.betrag_ct), [123456, -1250, 800000]);
 }
 
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);

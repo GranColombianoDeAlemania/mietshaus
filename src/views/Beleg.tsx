@@ -1,6 +1,6 @@
 // Invoice details in the document form: who sent it (letterhead and imprint), VAT per rate, the line items and the
 // labour and travel share for § 35a. Recognised by electron/belege.cjs, always editable here.
-import { euro, parseCent, zahl, type Row } from '../api';
+import { euro, parseCent, parseZahl, zahl, type Row } from '../api';
 import { SYMBOL } from '../icons';
 
 export const ctText = (ct: number | null | undefined) => (ct == null ? '' : (ct / 100).toFixed(2).replace('.', ','));
@@ -35,7 +35,7 @@ export function belegDaten(w: BelegWerte) {
     steuer: w.steuer.filter((t) => t.satz !== '' || t.netto || t.ust)
       .map((t) => ({ satz: Number(String(t.satz).replace(',', '.')) || 0, netto_ct: ctAus(t.netto) ?? 0, ust_ct: ctAus(t.ust) ?? 0 })),
     positionen: w.positionen.filter((p) => p.text.trim() || p.betrag)
-      .map((p) => ({ text: p.text.trim(), menge: p.menge ? Number(p.menge.replace(/\./g, '').replace(',', '.')) || null : null, einheit: p.einheit.trim() || null,
+      .map((p) => ({ text: p.text.trim(), menge: p.menge ? parseZahl(p.menge) || null : null, einheit: p.einheit.trim() || null,
         betrag_ct: ctAus(p.betrag), satz: null, art: p.art || null })),
     lohn_ct: ctAus(w.lohn),
   };

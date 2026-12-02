@@ -2,7 +2,7 @@
 // Everything on them links on to the related records.
 import { useEffect, useState, type ReactNode } from 'react';
 import * as I from 'lucide-react';
-import { betrag, call, datum, diesesJahr, euro, faelligText, fehler, heute, personName, zahl, type Row } from '../api';
+import { betrag, call, datum, diesesJahr, euro, faelligText, fehler, heute, parseCent, personName, zahl, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { L, usePfad, useNavi, type PfadTeil } from '../navi';
 import { Chip, DetailKopf, Leer, Reiter, Saldo, Zeitraum, initialen } from '../ui';
@@ -642,7 +642,7 @@ export function MietbeginnHinweis(props: { f: Row; modus: 'miete' | 'weg'; setze
   const f = props.f;
   const istDatum = (x: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(x ?? ''));
   const gueltig = istDatum(f.beginn);
-  const ct = (k: string) => Math.round((Number(String(f[k] ?? '').replace(/\./g, '').replace(',', '.')) || 0) * 100);
+  const ct = (k: string) => parseCent(String(f[k] ?? ''));
   const eingabe = { id: f.id ?? null, einheit_id: f.einheit_id || null, beginn: f.beginn, ende: istDatum(f.ende) ? f.ende : null,
     mietmonat_ab: f.mietmonat_ab || 'erster', teilmonat_beginn: f.teilmonat_beginn || 'voll', teilmonat_ende: f.teilmonat_ende || 'voll', bk_art: f.bk_art || 'vorauszahlung',
     faelligkeitstag: f.faelligkeitstag === '' || f.faelligkeitstag == null ? 0 : Number(f.faelligkeitstag), teilbetrag_beginn_ct: ct('teilbetrag_beginn_ct'),

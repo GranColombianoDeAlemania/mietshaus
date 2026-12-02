@@ -4,7 +4,7 @@
 // budgets, contracts and standing orders, evaluation with forecast, and the master data (accounts, categories, rules).
 import { useState, type ReactNode } from 'react';
 import * as I from 'lucide-react';
-import { call, datum, euro, fehler, heute, inTagen, type Row, objekteDerWelt } from '../api';
+import { call, datum, euro, fehler, heute, inTagen, parseCent, type Row, objekteDerWelt } from '../api';
 import { useLoad } from '../useLoad';
 import { FormDialog, type Field } from '../Form';
 import { Dialog, Tabs } from '../ui';
@@ -251,7 +251,7 @@ function Aufteilen(props: { buchung: Row; kategorien: Row[]; onClose: () => void
       : [{ betrag: (gesamt / 100).toFixed(2).replace('.', ','), kategorie_id: String(x.kategorie_id ?? ''), zweck: '' }, { betrag: '', kategorie_id: '', zweck: '' }]);
     return t;
   }, [x.id]);
-  const cent = (s: string) => Math.round((Number(s.replace(/\./g, '').replace(',', '.')) || 0) * 100);
+  const cent = (s: string) => parseCent(s);
   const summe = (teile ?? []).reduce((s, t) => s + cent(t.betrag), 0);
   const rest = gesamt - summe;
   const setze = (i: number, teil: Partial<{ betrag: string; kategorie_id: string; zweck: string }>) => setTeile((alt) => alt!.map((t, j) => (j === i ? { ...t, ...teil } : t)));
@@ -471,7 +471,7 @@ export function FinDauer() {
       {betrag && (
         <Dialog titel={`Zahlung an ${betrag.d.empfaenger}`} onClose={() => setBetrag(null)}
           aktionen={<button className="primary" onClick={async () => {
-            const ct = Math.round((Number(betrag.text.replace(/\./g, '').replace(',', '.')) || 0) * 100);
+            const ct = parseCent(betrag.text);
             if (!ct) return;
             try { await call('finDauerBuchen', betrag.d.id, (betrag.d.betrag_ct < 0 ? -1 : 1) * ct); setBetrag(null); reload(); } catch (e) { fehler(e); }
           }}>Buchen</button>}>
@@ -755,7 +755,7 @@ function Kredit(props: { konto: Row }) {
   const k = props.konto;
   const [sonder, setSonder] = useState('');
   const [alle, setAlle] = useState(false);
-  const sonderCt = Math.round((Number(sonder.replace(/\./g, '').replace(',', '.')) || 0) * 100);
+  const sonderCt = parseCent(sonder);
   const [plan] = useLoad<Row>(() => call('finTilgungsplan', k.id), [k.id, k.saldo_ct, k.rate_ct, k.zins_prozent]);
   const [mit] = useLoad<Row | null>(() => (sonderCt > 0 ? call('finTilgungsplan', k.id, { sonder_ct: sonderCt }) : Promise.resolve(null)), [k.id, sonderCt]);
   if (!plan) return null;

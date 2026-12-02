@@ -1,5 +1,5 @@
 // Parsers for bank statement files and writers for SEPA payment files.
-import { lokalZeit } from './api';
+import { lokalZeit, parseCent } from './api';
 
 export type Umsatz = { ref: string; datum: string; betrag_ct: number; name: string; iban: string; zweck: string };
 
@@ -120,7 +120,7 @@ function csv(text: string): Umsatz[] {
     const dm = /^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/.exec(d);
     const datum = dm ? `${dm[3].length === 2 ? '20' + dm[3] : dm[3]}-${dm[2].padStart(2, '0')}-${dm[1].padStart(2, '0')}` : d.slice(0, 10);
     const b = (c[iBetrag] ?? '').replace(/[^\d,.-]/g, '');
-    const betrag = Math.round(Number(b.includes(',') ? b.replace(/\./g, '').replace(',', '.') : b) * 100);
+    const betrag = parseCent(b);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(datum) || !Number.isFinite(betrag) || !betrag) continue;
     const name = c[iName] ?? '', zweck = c[iZweck] ?? '', iban = c[iIban] ?? '';
     out.push({ ref: 'csv:' + id(`${datum}|${betrag}|${name}|${zweck}`), datum, betrag_ct: betrag, name, iban, zweck });

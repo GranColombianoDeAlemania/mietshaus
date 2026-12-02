@@ -169,3 +169,11 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Erwartet:** Rückgängig nimmt nur die Neuanlage zurück, nichts, was danach dazukam.
 - **Rechtsgrundlage:** Zählerstände sind Grundlage der Heizkostenabrechnung (§§ 6, 7 HeizkostenV) – Verlust gefährdet die Abrechnung. Prüfdatum 2026-12-02.
 - **Status:** behoben – hängen inzwischen Daten am Eintrag (Fremdschlüssel mit CASCADE oder SET NULL), lehnt „Rückgängig“ mit Nennung dieser Daten ab.
+
+## F-023 · Betragseingaben: halbe Cent falsch gerundet, „1,234.56“ als 1,23 € und eigene Parser lasen „12.50“ als 1.250 €
+- **Schwere:** mittel · **Typ:** BUG (Rechenfehler)
+- **Ort:** src/api.ts `parseZahl`/`parseCent`; eigene Umrechnungen in src/views/Finanzen.tsx (Dauerauftrag „Zahlung buchen“, Aufteilen, Sondertilgung), src/views/Bank.tsx (Aufteilen), src/views/Akten.tsx (Mietbeginn-Hinweis), src/bankformate.ts (Bank-CSV), src/views/Beleg.tsx (Menge), src/Form.tsx und src/views/Aufgabenblatt.tsx (Rundung)
+- **Reproduktion (Test B-20, Handwerte):** `parseCent('1,005')` = 100 statt 101, `'0,285'` = 28 statt 29 (Binärfehler von x · 100); `parseZahl('1,234.56')` = 1,23456 (Faktor 1000); in den eigenen Umrechnungen wurde jeder Punkt als Tausenderpunkt gelesen: „12.50“ im Dialog „Zahlung buchen“ eines variablen Dauerauftrags buchte 1.250 € statt 12,50 €; Bank-CSV „8.000“ ergab 8 € statt 8.000 €.
+- **Erwartet:** Dieselbe Eingabe ergibt in jedem Betragsfeld denselben Betrag – nach der in `parseZahl` dokumentierten Regel (Punkt nur bei Dreiergruppen Tausender, sonst Dezimalpunkt); halbe Cent kaufmännisch gerundet (DIN 1333).
+- **Rechtsgrundlage:** – (Rechenfehler). Prüfdatum 2026-12-02.
+- **Status:** behoben – alle Betragsfelder laufen über `parseCent`; Hinweis: Ein Bank-CSV, das früher mit Beträgen wie „8.000“ (ohne Komma) eingelesen wurde, ergibt beim erneuten Einlesen einen anderen Betrag und damit eine neue Kennung – die alte, falsche Buchung bleibt bestehen.

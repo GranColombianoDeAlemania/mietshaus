@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { betrag, call, datum, euro, fehler, fehlerText, heute, inTagen, personName, type Modus, type Row } from '../api';
+import { betrag, call, datum, euro, fehler, fehlerText, heute, inTagen, parseCent, personName, type Modus, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
 import { Dialog, KontoSelect, Tabs } from '../ui';
@@ -125,7 +125,7 @@ function Aufteilen(props: { zeile: Zeile; konten: Row[]; onClose: (teile: { kont
   const gesamt = Math.abs(props.zeile.betrag_ct);
   const start = props.zeile.teile?.length ? props.zeile.teile : [{ konto_id: Number(props.zeile.konto_id) || 0, betrag_ct: gesamt }, { konto_id: 0, betrag_ct: 0 }];
   const [teile, setTeile] = useState(start.map((t) => ({ konto_id: t.konto_id, text: t.betrag_ct ? (t.betrag_ct / 100).toFixed(2).replace('.', ',') : '' })));
-  const ct = (x: string) => Math.round(Number(x.replace(/\./g, '').replace(',', '.')) * 100) || 0;
+  const ct = (x: string) => parseCent(x);
   const summe = teile.reduce((s, t) => s + ct(t.text), 0);
   const ok = summe === gesamt && teile.every((t) => !ct(t.text) || t.konto_id);
   const klassen = props.zeile.betrag_ct > 0 ? ['person', 'einnahme', 'kosten', 'darlehen'] : ['kosten', 'darlehen', 'person', 'ruecklage'];

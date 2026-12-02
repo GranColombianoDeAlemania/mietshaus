@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Reac
 import * as I from 'lucide-react';
 import { fuerZeile } from '../welt';
 import type { DbFn } from '../dbtypen';
-import { call, datum, euro, fehler, heute, inTagen, parseZahl, personName, zustaendige, zustaendigFelder, type Row, objekteDerWelt } from '../api';
+import { call, datum, euro, fehler, heute, inTagen, parseCent, personName, zustaendige, zustaendigFelder, type Row, objekteDerWelt } from '../api';
 import { useLoad } from '../useLoad';
 import { Auswahl, Fenster, FensterTitel } from '../ui';
 import { Galerie } from '../Galerie';
@@ -38,7 +38,7 @@ export function wannText(iso?: string | null) {
   if (n > 1 && n < 7) return `${d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '')} ${kurz}`;
   return d.getFullYear() === new Date().getFullYear() ? kurz : datum(iso);
 }
-export const cent = (s: string) => (s.trim() ? Math.round((parseZahl(s) ?? 0) * 100) : null);
+export const cent = (s: string) => (s.trim() ? parseCent(s) : null);
 export const euroFeld = (ct: number | null | undefined) => (ct == null ? '' : (ct / 100).toFixed(2).replace('.', ','));
 
 // Setting a task's status, the same everywhere: a purchase is done through its receipt, a duty through its proof

@@ -85,16 +85,23 @@ export const inTagen = (n: number) => {
 export const lokalZeit = (d = new Date()) => `${lokalDatum(d)}T${zwei(d.getHours())}:${zwei(d.getMinutes())}:${zwei(d.getSeconds())}`;
 export const diesesJahr = () => new Date().getFullYear();
 
-// Parses German input such as "1.234,56", "8.000" (dots between groups of three digits are thousands) or "1234.5".
+// Parses German input such as "1.234,56", "8.000" (dots between groups of three digits are thousands) or "1234.5" –
+// and English thousands commas before a decimal point ("1,234.56"), an order German never uses (F-023).
+// Every amount field goes through here (parseCent), so the same text is the same amount everywhere.
 export const parseZahl = (s: string | number | null | undefined): number | null => {
   if (typeof s === 'number') return s;
   const t = (s ?? '').replace(/[\s€]/g, '');
   if (!t) return null;
+  if (/^-?\d{1,3}(,\d{3})+\.\d+$/.test(t)) return Number(t.replace(/,/g, ''));
   const tausender = /^-?\d{1,3}(\.\d{3})+$/.test(t);
   const n = Number(t.includes(',') || tausender ? t.replace(/\./g, '').replace(',', '.') : t);
   return Number.isFinite(n) ? n : null;
 };
-export const parseCent = (s: string | number | null | undefined) => Math.round((parseZahl(s) ?? 0) * 100);
+// Whole cents, rounded commercially (half away from zero) – x * 100 alone rounds "1,005" down to 100 by its binary error.
+export const parseCent = (s: string | number | null | undefined) => {
+  const n = parseZahl(s) ?? 0;
+  return Math.sign(n) * Math.round(Number((Math.abs(n) * 100).toFixed(6))) || 0;
+};
 
 // Everybody in charge of a task: zustaendig (the first) and mit_zustaendig (JSON list of the others).
 export function zustaendige(v: Row): number[] {
