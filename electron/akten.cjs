@@ -29,7 +29,9 @@ module.exports = function akten({ db, all, get, PERSON_NAME, bh }) {
     const op = k ? bh.offenePostenKonto(k.id) : null;
     const stichtag = v.ende && v.ende < t ? v.ende : t < v.beginn ? v.beginn : t;
     const b = bh.betraege(typ, v.id, stichtag);
-    const netto = (b.kaltmiete_ct ?? 0) + (b.bk_vz_ct ?? 0) + (b.hk_vz_ct ?? 0) + (b.sonstiges_ct ?? 0);
+    // A garage or parking space let with the flat adds its rent (F-008).
+    const garagen = typ === 'miete' ? get('SELECT coalesce(sum(betrag_ct), 0) AS s FROM vertrag_einheiten WHERE vertrag_id = ?', v.id).s : 0;
+    const netto = (b.kaltmiete_ct ?? 0) + (b.bk_vz_ct ?? 0) + (b.hk_vz_ct ?? 0) + (b.sonstiges_ct ?? 0) + garagen;
     const ust = typ === 'miete' && v.ust_satz > 0 ? Math.round(netto * v.ust_satz / 100) : 0;
     const p2 = v.person2_id ? get(`SELECT p.id, ${PERSON_NAME} AS name FROM personen p WHERE p.id = ?`, v.person2_id) : null;
     return {
@@ -37,7 +39,7 @@ module.exports = function akten({ db, all, get, PERSON_NAME, bh }) {
       saldo_ct: op?.summe_ct ?? 0,
       ueberfaellig_ct: op ? Math.max(0, op.offen.filter((x) => x.verzug >= 1).reduce((a, x) => a + x.offen_ct, 0) - op.guthaben_ct) : 0,
       offene_monate: op ? op.offen.filter((x) => x.verzug >= 1).map((x) => x.monat ?? x.datum) : [],
-      betraege: b, ust_ct: ust, monatlich_ct: typ === 'weg' ? b.hausgeld_ct ?? 0 : netto + ust,
+      betraege: b, garagen_ct: garagen, ust_ct: ust, monatlich_ct: typ === 'weg' ? b.hausgeld_ct ?? 0 : netto + ust,
       aktuell: v.beginn <= t && (!v.ende || v.ende >= t) ? 1 : 0, zukuenftig: v.beginn > t ? 1 : 0,
     };
   }
@@ -274,6 +276,11 @@ module.exports = function akten({ db, all, get, PERSON_NAME, bh }) {
         dokumente: all(`SELECT id, titel, typ, datum, erfasst, datei FROM dokumente WHERE status = 'abgelegt' AND person_id IN (?, ?)
           AND (einheit_id = ? OR einheit_id IS NULL) ORDER BY coalesce(datum, erfasst) DESC, id DESC LIMIT 30`, v.person_id, v.person2_id ?? -1, v.einheit_id),
         uebergaben: typ === 'miete' ? all('SELECT id, art, datum, abgeschlossen, dokument_id FROM uebergaben WHERE vertrag_id = ? ORDER BY datum', vertragId) : [],
+        // Garages and parking spaces let with this flat, and those of the house that could be (F-008).
+        verbunden: typ === 'miete' ? all(`SELECT z.id, z.einheit_id, z.betrag_ct, x.bezeichnung, x.art FROM vertrag_einheiten z JOIN einheiten x ON x.id = z.einheit_id
+          WHERE z.vertrag_id = ? ORDER BY x.nr`, vertragId) : [],
+        verbindbar: typ === 'miete' ? all(`SELECT x.id, x.bezeichnung, x.art FROM einheiten x WHERE x.objekt_id = ? AND x.art IN ('Garage', 'Stellplatz')
+          AND x.id NOT IN (SELECT einheit_id FROM vertrag_einheiten WHERE vertrag_id = ?) ORDER BY x.nr`, e.objekt_id, vertragId) : [],
         abrechnungen: all(`SELECT id, titel, von, bis, erstellt, daten FROM abrechnungen WHERE objekt_id = ? AND typ = ? ORDER BY von DESC`, e.objekt_id, typ === 'weg' ? 'weg' : 'nk')
           .map((a) => {
             const erg = (JSON.parse(a.daten).ergebnisse ?? []).filter((x) => x.segment?.vertrag?.id === vertragId);

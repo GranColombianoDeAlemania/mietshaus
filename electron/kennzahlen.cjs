@@ -311,8 +311,10 @@ module.exports = function kennzahlen({ all, get, PERSON_NAME, bh, aw, ab, vw, dl
   // Use of a unit over a period: tenancies, then self-use (the landlord's, or an owner's who lives there) in the gaps,
   // and vacancy for what is left.
   function belegung(einheitId, von, bis) {
-    const vs = all(`SELECT m.*, ${PERSON_NAME} AS name FROM mietverhaeltnisse m JOIN personen p ON p.id = m.person_id WHERE m.einheit_id = ?
-      AND m.beginn <= ? AND (m.ende IS NULL OR m.ende = '' OR m.ende >= ?) ORDER BY m.beginn`, einheitId, bis, von);
+    // A garage let with a flat counts as let while the flat's contract runs (F-008).
+    const vs = all(`SELECT m.*, ${PERSON_NAME} AS name FROM mietverhaeltnisse m JOIN personen p ON p.id = m.person_id
+      WHERE (m.einheit_id = ?1 OR m.id IN (SELECT vertrag_id FROM vertrag_einheiten WHERE einheit_id = ?1))
+      AND m.beginn <= ?2 AND (m.ende IS NULL OR m.ende = '' OR m.ende >= ?3) ORDER BY m.beginn`, einheitId, bis, von);
     const selbst = [
       ...all(`SELECT beginn, ende, personen, 'selbst' AS quelle FROM selbstnutzung WHERE einheit_id = ? AND beginn <= ? AND (ende IS NULL OR ende = '' OR ende >= ?)`, einheitId, bis, von),
       ...all(`SELECT beginn, ende, NULL AS personen, 'eigentuemer' AS quelle FROM eigentum WHERE einheit_id = ? AND selbstnutzer = 1 AND beginn <= ? AND (ende IS NULL OR ende = '' OR ende >= ?)`, einheitId, bis, von),
@@ -555,7 +557,8 @@ module.exports = function kennzahlen({ all, get, PERSON_NAME, bh, aw, ab, vw, dl
           : { status: 'vermietet', text: `${g.name}${g.selbstnutzer ? ' · selbst genutzt' : ''}`, vertrag: { typ: 'weg', id: g.id } });
       } else {
         const m = get(`SELECT m.*, ${PERSON_NAME} AS name, w.kuendigung_zum FROM mietverhaeltnisse m JOIN personen p ON p.id = m.person_id LEFT JOIN mieterwechsel w ON w.vertrag_id = m.id
-          WHERE m.einheit_id = ?1 AND m.beginn <= ?2 AND (m.ende IS NULL OR m.ende = '' OR m.ende >= ?2) ORDER BY m.beginn DESC LIMIT 1`, e.id, stichtag);
+          WHERE (m.einheit_id = ?1 OR m.id IN (SELECT vertrag_id FROM vertrag_einheiten WHERE einheit_id = ?1))
+          AND m.beginn <= ?2 AND (m.ende IS NULL OR m.ende = '' OR m.ende >= ?2) ORDER BY m.beginn DESC LIMIT 1`, e.id, stichtag);
         const selbst = get(`SELECT 1 AS x FROM selbstnutzung WHERE einheit_id = ?1 AND beginn <= ?2 AND (ende IS NULL OR ende = '' OR ende >= ?2)
           UNION ALL SELECT 1 FROM eigentum WHERE einheit_id = ?1 AND selbstnutzer = 1 AND beginn <= ?2 AND (ende IS NULL OR ende = '' OR ende >= ?2) LIMIT 1`, e.id, stichtag);
         const kuenftig = get(`SELECT m.beginn, ${PERSON_NAME} AS name FROM mietverhaeltnisse m JOIN personen p ON p.id = m.person_id WHERE m.einheit_id = ? AND m.beginn > ?
@@ -602,7 +605,8 @@ module.exports = function kennzahlen({ all, get, PERSON_NAME, bh, aw, ab, vw, dl
     const stand = { vermietet: 0, selbst: 0, leer: 0, einheiten: 0 };
     for (const e of all(`SELECT e.*, o.kaufdatum FROM einheiten e JOIN objekte o ON o.id = e.objekt_id WHERE e.objekt_id IN (${idListe(objekte)}) ORDER BY e.objekt_id, e.nr`)) {
       // Not before the purchase, and not before the unit was first let or used: that time is no vacancy.
-      const erste = get(`SELECT min(b) AS b FROM (SELECT min(beginn) AS b FROM mietverhaeltnisse WHERE einheit_id = ?1 UNION ALL SELECT min(beginn) FROM selbstnutzung WHERE einheit_id = ?1)`, e.id).b;
+      const erste = get(`SELECT min(b) AS b FROM (SELECT min(beginn) AS b FROM mietverhaeltnisse WHERE einheit_id = ?1 OR id IN (SELECT vertrag_id FROM vertrag_einheiten WHERE einheit_id = ?1)
+        UNION ALL SELECT min(beginn) FROM selbstnutzung WHERE einheit_id = ?1)`, e.id).b;
       const ab = [von, e.kaufdatum, erste].filter(Boolean).reduce((a, b) => (a > b ? a : b));
       if (ab > t) continue;
       const seg = belegung(e.id, ab, t);

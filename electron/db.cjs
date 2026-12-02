@@ -1293,6 +1293,16 @@ const MIGRATIONS = [
        AND NOT (CAST(substr(OLD.datum, 1, 4) AS INTEGER) + 10 < CAST(strftime('%Y', 'now', 'localtime') AS INTEGER)
          AND NEW.objekt_id IS OLD.objekt_id AND NEW.datum IS OLD.datum AND NEW.beleg IS OLD.beleg AND NEW.betrag_ct IS OLD.betrag_ct AND NEW.soll_id IS OLD.soll_id AND NEW.haben_id IS OLD.haben_id AND NEW.art IS OLD.art AND NEW.monat IS OLD.monat AND NEW.gruppe IS OLD.gruppe AND NEW.import_ref IS OLD.import_ref AND NEW.erfasst IS OLD.erfasst AND NEW.storno_von IS OLD.storno_von AND NEW.einheit_id IS OLD.einheit_id AND NEW.p35a_ct IS OLD.p35a_ct AND NEW.journal_nr IS OLD.journal_nr AND NEW.dauerausgabe_id IS OLD.dauerausgabe_id)
    BEGIN SELECT RAISE(ABORT, 'Diese Buchung liegt in einem festgeschriebenen Zeitraum und kann nur storniert werden.'); END;`,
+  // A garage or parking space stays a unit of its own but can be let with a flat, in the flat's tenancy: one contract,
+  // one tenant account, its rent a line of its own (owner's decision on F-008). The garage counts as let while that
+  // contract runs, and its share of a key by units goes to that contract.
+  `CREATE TABLE IF NOT EXISTS vertrag_einheiten (
+     id INTEGER PRIMARY KEY,
+     vertrag_id INTEGER NOT NULL REFERENCES mietverhaeltnisse(id) ON DELETE CASCADE,
+     einheit_id INTEGER NOT NULL REFERENCES einheiten(id) ON DELETE CASCADE,
+     betrag_ct INTEGER NOT NULL DEFAULT 0,
+     UNIQUE (vertrag_id, einheit_id));
+   CREATE INDEX IF NOT EXISTS vertrag_einheiten_einheit ON vertrag_einheiten (einheit_id);`,
 ];
 
 // Tables without change time: the log itself, settings of this installation and page state.
@@ -1404,6 +1414,7 @@ const TABLES = {
     'selbstauskunft', 'bonitaet', 'bewertung', 'quelle', 'notiz', 'person_id'],
   darlehen: ['objekt_id', 'bank', 'vertragsnr', 'betrag_ct', 'auszahlung', 'zinssatz', 'tilgung_satz', 'rate_ct', 'erste_rate', 'zinsbindung_bis', 'sondertilgung_ct', 'notiz'],
   projektposten: ['projekt_id', 'art', 'datum', 'firma', 'person_id', 'titel', 'betrag_ct', 'status', 'bezahlt_am', 'faellig', 'aufgabe_id', 'dokument_id', 'notiz'],
+  vertrag_einheiten: ['vertrag_id', 'einheit_id', 'betrag_ct'],
 };
 
 // "Meier, Anna (Firma)"; a company without a contact person is just its name.
@@ -1463,7 +1474,8 @@ function open(file, quelle = 'app', geraet = null, { ohneUpdateSicherung = false
 // Tables whose changes are logged, and columns left out of the log (large or derived).
 const PROTOKOLLIERT = ['interessenten', 'uebergaben', 'objekte', 'einheiten', 'personen', 'mietverhaeltnisse', 'eigentum', 'konten', 'buchungen', 'anpassungen',
   'kautionen', 'kautionsbewegungen', 'dokumente', 'darlehen', 'beschluesse', 'projekte', 'projektposten', 'zaehlerstaende', 'mahnungen', 'abrechnungen',
-  'ratenplaene', 'erhaltungsverteilung', 'selbstnutzung', 'pflichten', 'pflicht_erledigt', 'inventar', 'begehungen', 'dauerausgaben', 'zusatzfelder', 'notizen'];
+  'ratenplaene', 'erhaltungsverteilung', 'selbstnutzung', 'pflichten', 'pflicht_erledigt', 'inventar', 'begehungen', 'dauerausgaben', 'zusatzfelder', 'notizen',
+  'vertrag_einheiten'];
 // The change stamp (time, device, user) is not logged: who changed what is in the log's own columns, and the stamp
 // written right after every insert or change would otherwise add a second entry on the server (F-021).
 const NICHT_PROTOKOLLIEREN = new Set(['journal_nr', 'daten', 'erfasst', 'unterschrift_mieter', 'unterschrift_vermieter', 'erechnung', 'geaendert_am', 'geaendert_von', 'geaendert_benutzer']);
@@ -1686,6 +1698,39 @@ function api(db) {
     dokumente: [['objekt', 'objekt_id'], ['einheit', 'einheit_id'], ['projekt', 'projekt_id'], ['vorgang', 'vorgang_id'], ['buchung', 'buchung_id']],
   };
   const EIGENE_ART = { projekte: 'projekt', projektaufgaben: 'projektaufgabe', projektposten: 'projektposten', vorgaenge: 'vorgang', termine: 'termin', dokumente: 'dokument' };
+  // A garage or parking space let with a flat (F-008): of the same house, not let on its own or with another flat at
+  // the same time. `zeit` of a contract: its start and end ('' or null = open).
+  const VERBINDBAR = ['Garage', 'Stellplatz'];
+  const datumDe = (iso) => String(iso).split('-').reverse().join('.');
+  const ueberschneiden = (a, b) => a.beginn <= (b.ende || '9999-12-31') && b.beginn <= (a.ende || '9999-12-31');
+  function verbundenPruefen(row) {
+    const alt = row.id ? get('SELECT * FROM vertrag_einheiten WHERE id = ?', row.id) ?? {} : {};
+    const x = { ...alt, ...row };
+    const v = get('SELECT m.*, e.objekt_id FROM mietverhaeltnisse m JOIN einheiten e ON e.id = m.einheit_id WHERE m.id = ?', x.vertrag_id);
+    const e = get('SELECT * FROM einheiten WHERE id = ?', x.einheit_id);
+    if (!v) throw new Error('Mietvertrag nicht gefunden.');
+    if (!e) throw new Error('Einheit nicht gefunden.');
+    if (!VERBINDBAR.includes(e.art)) throw new Error(`${e.bezeichnung} ist keine Garage und kein Stellplatz – nur diese lassen sich mit einem Wohnungsvertrag verbinden.`);
+    if (e.objekt_id !== v.objekt_id) throw new Error(`${e.bezeichnung} gehört zu einem anderen Haus.`);
+    if (e.id === v.einheit_id) throw new Error('Das ist die Einheit des Vertrags selbst.');
+    if (!(Number.isInteger(Number(x.betrag_ct)) && Number(x.betrag_ct) >= 0)) throw new Error('Bitte einen Betrag von 0 € oder mehr angeben.');
+    const eigen = all('SELECT beginn, ende FROM mietverhaeltnisse WHERE einheit_id = ?', e.id).find((w) => ueberschneiden(w, v));
+    if (eigen) throw new Error(`${e.bezeichnung} hat in dieser Zeit einen eigenen Mietvertrag (ab ${datumDe(eigen.beginn)}).`);
+    const andere = all(`SELECT m.beginn, m.ende FROM vertrag_einheiten z JOIN mietverhaeltnisse m ON m.id = z.vertrag_id
+      WHERE z.einheit_id = ? AND z.vertrag_id <> ?`, e.id, v.id).find((w) => ueberschneiden(w, v));
+    if (andere) throw new Error(`${e.bezeichnung} ist in dieser Zeit schon mit einem anderen Vertrag verbunden.`);
+  }
+  // A contract of its own for a garage let with a flat at the same time.
+  function eigenerVertragPruefen(row) {
+    const alt = row.id ? get('SELECT * FROM mietverhaeltnisse WHERE id = ?', row.id) ?? {} : {};
+    const x = { ...alt, ...row };
+    if (!x.einheit_id || !x.beginn) return;
+    const e = get('SELECT bezeichnung FROM einheiten WHERE id = ?', x.einheit_id);
+    const mit = all(`SELECT m.beginn, m.ende FROM vertrag_einheiten z JOIN mietverhaeltnisse m ON m.id = z.vertrag_id WHERE z.einheit_id = ? AND m.id <> ?`, x.einheit_id, x.id ?? -1)
+      .find((w) => ueberschneiden(w, x));
+    if (mit) throw new Error(`${e?.bezeichnung ?? 'Diese Einheit'} ist in dieser Zeit mit dem Vertrag einer Wohnung verbunden (ab ${datumDe(mit.beginn)}).`);
+  }
+
   function weltPruefen(table, row) {
     const verweise = WELT_VERWEISE[table];
     if (!verweise || !row) return;
@@ -1741,7 +1786,8 @@ function api(db) {
   // Contract changes reach the monthly charges at once (see bh.sollAutomatisch).
   const vertragVon = (table, id) => (table === 'mietverhaeltnisse' ? { typ: 'miete', id } : table === 'eigentum' ? { typ: 'weg', id }
     : table === 'anpassungen' ? (({ vertrag_typ, vertrag_id }) => ({ typ: vertrag_typ, id: vertrag_id }))(get('SELECT vertrag_typ, vertrag_id FROM anpassungen WHERE id = ?', id) ?? {})
-      : null);
+      : table === 'vertrag_einheiten' ? { typ: 'miete', id: get('SELECT vertrag_id FROM vertrag_einheiten WHERE id = ?', id)?.vertrag_id }
+        : null);
   const sollNachziehen = (v) => { if (v?.typ && v.id) bh.sollAutomatisch(v.typ, v.id); };
 
   const basis = {
@@ -1777,6 +1823,8 @@ function api(db) {
       if (table === 'zaehlerstaende' && row?.zaehler_id) zaehlerPruefen(row.zaehler_id, row.datum, row.stand);
       // A contested or annulled resolution keeps its wording and announced result; only status, note and court change
       // (§ 24 Abs. 7 S. 3, § 44 WEG – owner's decision on F-028).
+      if (table === 'vertrag_einheiten') verbundenPruefen(row);
+      if (table === 'mietverhaeltnisse' && ('einheit_id' in row || 'beginn' in row || 'ende' in row)) eigenerVertragPruefen(row);
       if (table === 'beschluesse' && row.id) {
         const alt = get('SELECT nr, status, titel, text, ergebnis FROM beschluesse WHERE id = ?', row.id);
         if (alt && ['angefochten', 'aufgehoben'].includes(alt.status))
@@ -1807,7 +1855,7 @@ function api(db) {
         if (b) db.prepare(`INSERT INTO einstellungen (schluessel, wert) VALUES (?, ?) ON CONFLICT (schluessel) DO UPDATE SET wert = max(CAST(wert AS INTEGER), CAST(excluded.wert AS INTEGER))`)
           .run(`beschluss_nr_${b.objekt_id}`, String(get('SELECT max(nr) AS n FROM beschluesse WHERE objekt_id = ?', b.objekt_id).n ?? b.nr));
       }
-      if (table === 'anpassungen') {
+      if (table === 'anpassungen' || table === 'vertrag_einheiten') {
         const v = vertragVon(table, id);
         remove(table, id);
         sollNachziehen(v);

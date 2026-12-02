@@ -280,12 +280,18 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
               text: `Vorauszahlungen ${e2.segment.vertrag.name} zu niedrig: Nachzahlung ${euro(e2.ergebnis_ct)} bei ${euro(vz)} Vorauszahlungen – anpassen.` });
           }
         }
-        const leer = all(`SELECT e.id, e.bezeichnung FROM einheiten e WHERE e.objekt_id = ?1 AND NOT EXISTS (SELECT 1 FROM mietverhaeltnisse m WHERE m.einheit_id = e.id
+        // A garage let with a flat is let (F-008).
+        const leer = all(`SELECT e.id, e.bezeichnung, e.art FROM einheiten e WHERE e.objekt_id = ?1 AND NOT EXISTS (SELECT 1 FROM mietverhaeltnisse m
+          WHERE (m.einheit_id = e.id OR m.id IN (SELECT vertrag_id FROM vertrag_einheiten WHERE einheit_id = e.id))
           AND m.beginn <= ?2 AND (m.ende IS NULL OR m.ende = '' OR m.ende >= ?2)) AND NOT EXISTS (SELECT 1 FROM eigentum g WHERE g.einheit_id = e.id AND g.selbstnutzer = 1
             AND g.beginn <= ?2 AND (g.ende IS NULL OR g.ende = '' OR g.ende >= ?2))
           AND NOT ${selbstSql('e', '?2')}`, o.id, t);
         if (leer.length) add({ modus: 'miete', schluessel: `leer:${o.id}:${t.slice(0, 7)}`, stufe: 'gelb', kategorie: 'Miete', ...ziel('vermietung'),
           text: `Leerstand: ${leer.map((x) => x.bezeichnung).join(', ')}.`, links: leer.map((x) => ({ text: x.bezeichnung, ziel: { einheit: x.id } })) });
+        // A garage or parking space without a contract is vacancy; it can be let with a flat (owner's decision on F-008).
+        for (const g of leer.filter((x) => ['Garage', 'Stellplatz'].includes(x.art)))
+          add({ modus: 'miete', schluessel: `garage-ohne-vertrag:${g.id}`, stufe: 'gelb', kategorie: 'Miete', ...ziel('vermietung'),
+            text: `${g.bezeichnung} (${o.bezeichnung}): ${g.art} ohne Vertrag – mit Wohnung verbinden?`, links: [{ text: g.bezeichnung, ziel: { einheit: g.id } }] });
       }
 
       // Interest rate fixation ends: look for follow-up financing in time (18 months ahead, urgent within 6).

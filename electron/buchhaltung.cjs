@@ -535,6 +535,12 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
       const [kat, label] = bk && v.bk_art === 'pauschale' ? ['bk_pauschale', 'BK-Pauschale'] : [kat0, label0];
       if ((b[feld] ?? 0) > 0) posten.push({ kat, label, ct: b[feld] });
     }
+    // A garage or parking space let with the flat: its rent is a line of its own on other rental income (F-008).
+    if (typ === 'miete' && v.id) {
+      for (const z of all(`SELECT z.betrag_ct, e.art, e.bezeichnung FROM vertrag_einheiten z JOIN einheiten e ON e.id = z.einheit_id
+          WHERE z.vertrag_id = ? AND z.betrag_ct > 0 ORDER BY e.nr, e.id`, v.id))
+        posten.push({ kat: 'sonst', label: z.bezeichnung.toLowerCase().startsWith(z.art.toLowerCase()) ? z.bezeichnung : `${z.art} ${z.bezeichnung}`, ct: z.betrag_ct });
+    }
     if (!t.teil) return posten;
     const voll = posten.reduce((s, p) => s + p.ct, 0);
     const fest = t.teil.beginn && !t.teil.ende && Number(v.teilbetrag_beginn_ct) > 0 ? Number(v.teilbetrag_beginn_ct) : null;

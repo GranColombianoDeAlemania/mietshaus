@@ -41,7 +41,7 @@ export function nkBrief(a: Row, e: Row, absender: Absender, objekt: Row, mieter:
   const inhalt = `
     <p>${esc(anrede(mieter))}</p>
     <p>hiermit erhalten Sie die ${nurHz ? 'Heizkostenabrechnung' : 'Betriebs- und Heizkostenabrechnung'} für den Zeitraum ${datum(a.von)} bis ${datum(a.bis)}.
-    Ihr Nutzungszeitraum: ${datum(s.von)} bis ${datum(s.bis)} (${s.tage} Tage).</p>
+    Ihr Nutzungszeitraum: ${datum(s.von)} bis ${datum(s.bis)} (${s.tage} Tage).${s.mit?.length ? ` Abgerechnet sind ${esc(s.einheit.bezeichnung)} und ${esc(s.mit.join(', '))}.` : ''}</p>
     ${nurHz ? `<p>Ihre Betriebskosten sind ${e.bk_art === 'inklusiv' ? 'in der Miete enthalten' : 'mit der vereinbarten Pauschale abgegolten'} und werden nicht abgerechnet;
       abgerechnet werden nur Heizung und Warmwasser nach der Heizkostenverordnung.</p>` : ''}
     ${tabelle(['Kostenart', '#rGesamtkosten', 'Verteilung nach', '#rGesamt', '#rIhr Anteil', '#rIhre Kosten'], zeilen,

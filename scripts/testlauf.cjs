@@ -1661,6 +1661,60 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('R2-L/F-045 Automatik bucht Januar bis Juni je drei Posten (18 Soll, 3900 €), ein zweiter Lauf nichts', [erst, soll()], [{ n: 18, s: 390000 }, { n: 18, s: 390000 }]);
 }
 
+// ---------- F-008 (E-13): a garage let with the flat – own unit, a line of its own in the flat's contract ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank, kat } = mietshaus(t, { bezeichnung: 'Garagenhaus' });
+  const einheit = (nr, bezeichnung, art, wohnflaeche) => t.save('einheiten', { objekt_id: ob, nr, bezeichnung, art, wohnflaeche });
+  const w1 = einheit(1, 'W1', 'Wohnung', 60), w2 = einheit(2, 'W2', 'Wohnung', 40), g1 = einheit(3, 'G1', 'Garage', 0), g2 = einheit(4, 'G2', 'Garage', 0);
+  const pers = (n) => t.save('personen', { anrede: 'Frau', vorname: 'G', nachname: n });
+  const v1 = t.save('mietverhaeltnisse', { einheit_id: w1, person_id: pers('Mitgarage'), beginn: '2025-01-01', kaltmiete_ct: 80000, bk_vz_ct: 10000, personen_anzahl: 2 });
+  const v2 = t.save('mietverhaeltnisse', { einheit_id: w2, person_id: pers('Ohnegarage'), beginn: '2025-01-01', kaltmiete_ct: 50000, bk_vz_ct: 8000, personen_anzahl: 1 });
+  t.save('vertrag_einheiten', { vertrag_id: v1, einheit_id: g1, betrag_ct: 6000 });
+  t.sollstellung(ob, '2025-01', '2025-12');
+  // Charges: the garage rent is a line of its own on other rental income (60010), in the flat's tenant account.
+  const maerz = r.prepare(`SELECT b.text, b.betrag_ct, k.kategorie FROM buchungen b JOIN konten k ON k.id = b.haben_id
+    WHERE b.soll_id = ? AND b.art = 'soll' AND b.monat = '2025-03' ORDER BY b.betrag_ct DESC`).all(t.kontoVon('miete', v1).id).map((x) => [x.text, x.betrag_ct, x.kategorie]);
+  gleich('F-008 Soll März: Miete, BK und Garage als eigener Posten', maerz,
+    [['Miete 03/2025', 80000, 'miete'], ['BK-Vorauszahlung 03/2025', 10000, 'bk'], ['Garage G1 03/2025', 6000, 'sonst']]);
+  // Refuse/waste 1,200 € by units: four units, 300 € each. The flat with its garage carries 2 units = 600 €, the other
+  // flat 300 €, the garage without a contract 300 € as vacancy (landlord). One result for the tenant, advance payments
+  // counted once (12 × 100 € = 1,200 €).
+  const key = t.schluessel(ob).find((k) => k.typ === 'einheiten').id;
+  t.save('konten', { id: kat('bk08'), schluessel_id: key, umlagefaehig: 1 });
+  t.buchen({ objekt_id: ob, datum: '2025-05-05', text: 'Müll', positionen: [{ soll_id: kat('bk08'), haben_id: bank, betrag_ct: 120000 }] });
+  const a = t.nkAbrechnung(ob, '2025-01-01', '2025-12-31', { heizung: 'ohne' });
+  const von = (v) => a.ergebnisse.filter((e) => e.segment.vertrag?.id === v);
+  gleich('F-008 NK: ein Ergebnis für Wohnung + Garage, 2 Anteile = 600 €, VZ einmal', von(v1).map((e) => [e.kosten_ct, e.anteile[0].einheiten, e.bk_vz_ct, e.segment.mit]),
+    [[60000, 2, 120000, ['G1']]]);
+  gleich('F-008 NK: andere Wohnung 300 €, Garage ohne Vertrag 300 € Leerstand, Summe 1.200 €', [von(v2).map((e) => e.kosten_ct), a.leerstand_ct,
+    a.ergebnisse.reduce((s, e) => s + e.kosten_ct, 0)], [[30000], 30000, 120000]);
+  // Vacancy: the linked garage is let, the other one is vacant with the cockpit hint.
+  const haus = t.objektKacheln('miete').find((o) => o.id === ob).haus.flatMap((x) => x.einheiten);
+  // G1 shows the flat's tenant – with arrears, since the 2025 charges of this test are unpaid; G2 is free.
+  gleich('F-008 Hausansicht: G1 gehört zum Vertrag der Wohnung, G2 frei', [haus.find((x) => x.id === g1).status, haus.find((x) => x.id === g1).text, haus.find((x) => x.id === g2).status],
+    ['rueckstand', 'Mitgarage, G', 'leer']);
+  gleich('F-008 Cockpit: Hinweis nur für die Garage ohne Vertrag', t.hinweise({ alle: true }).filter((h) => h.schluessel.startsWith('garage-ohne-vertrag:')).map((h) => [h.schluessel, h.text]),
+    [[`garage-ohne-vertrag:${g2}`, 'G2 (Garagenhaus): Garage ohne Vertrag – mit Wohnung verbinden?']]);
+  // Rules: only a garage or parking space of the same house, not let twice at the same time.
+  gleich('F-008 Wohnung lässt sich nicht verbinden', /keine Garage/.test(fehlerVon(() => t.save('vertrag_einheiten', { vertrag_id: v1, einheit_id: w2, betrag_ct: 0 }))), true);
+  gleich('F-008 Garage nicht zugleich mit zwei Wohnungen', /schon mit einem anderen Vertrag/.test(fehlerVon(() => t.save('vertrag_einheiten', { vertrag_id: v2, einheit_id: g1, betrag_ct: 5000 }))), true);
+  gleich('F-008 kein eigener Vertrag für die verbundene Garage zur selben Zeit', /mit dem Vertrag einer Wohnung verbunden/.test(fehlerVon(() =>
+    t.save('mietverhaeltnisse', { einheit_id: g1, person_id: pers('Doppelt'), beginn: '2025-06-01', kaltmiete_ct: 5000 }))), true);
+  // Removing the link: past months are not rebooked by themselves (like any contract change, the automatic charge runs
+  // from the current month); „Forderungen prüfen“ shows the 12 months of 2025 and rebooks them without the garage.
+  const link = r.prepare('SELECT id FROM vertrag_einheiten WHERE vertrag_id = ?').get(v1).id;
+  t.remove('vertrag_einheiten', link);
+  const garagenPosten = () => r.prepare(`SELECT count(*) AS n FROM buchungen b WHERE soll_id = ? AND art = 'soll' AND text LIKE 'Garage%'
+    AND NOT EXISTS (SELECT 1 FROM buchungen x WHERE x.storno_von = b.id)`).get(t.kontoVon('miete', v1).id).n;
+  const abgl = t.sollAbgleich('miete', v1, { von: '2025-01' });
+  gleich('F-008 Verbindung gelöst: Forderungen prüfen zeigt 12 Monate, danach kein Garagenposten', [abgl.aenderungen.length, (t.sollAbgleich('miete', v1, { von: '2025-01', anwenden: true }), garagenPosten())],
+    [12, 0]);
+  gleich('F-008 Verbindung gelöst: Hinweis jetzt auch für G1', t.hinweise({ alle: true }).filter((h) => h.schluessel.startsWith('garage-ohne-vertrag:')).map((h) => h.schluessel).sort(),
+    [`garage-ohne-vertrag:${g1}`, `garage-ohne-vertrag:${g2}`].sort());
+}
+
 // R2-R/F-062: robustness of the analysis against tiny files that claim huge sizes (asynchronous: pdf.js).
 async function robustheit() {
   const fs = require('fs'), os = require('os'), path = require('path');

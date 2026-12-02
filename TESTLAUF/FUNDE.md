@@ -70,7 +70,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Beobachtung:** Bei Kosten nach „Einheiten“ (z. B. Müll) trägt eine Garage so viel wie eine Wohnung (Test B-03: 1/3 der Müllkosten auf die Garage).
 - **Bewertung:** Üblich ist „nach Wohneinheiten“; eine Garage verursacht keinen Hausmüll. Es kann aber gewollt sein (z. B. Hausmeister über alle Einheiten). Keine eigenmächtige Änderung.
 - **Empfehlung:** einen zweiten Standardschlüssel „Wohneinheiten“ (ohne Garage/Stellplatz/Keller) anbieten oder beim Zuordnen warnen. Rechtsgrundlage: § 556a Abs. 1 BGB, Prüfdatum 2026-12-02.
-- **Status:** offen (Entscheidung des Eigentümers).
+- **Status:** behoben (E-13): Garage/Stellplatz bleibt eigene Einheit und lässt sich im Wohnungsvertrag verbinden (Tabelle vertrag_einheiten, Vertragsseite „+ Garage/Stellplatz“). Die Miete ist ein eigener Posten auf 60010 im Mieterkonto der Wohnung. Beim Schlüssel „Einheiten“ zählt die Garage als eigene Einheit, ihr Anteil geht in das eine Ergebnis der Wohnung (2 Anteile, ein Brief, VZ einmal). Garage ohne Vertrag = Leerstand + Cockpit-Hinweis „Garage ohne Vertrag – mit Wohnung verbinden?“. Nicht zugleich eigener Vertrag oder zweite Wohnung. Tests: testlauf F-008 (10, ohne Fix 7 rot).
 
 ## F-009 · CSV-Exporte ohne Schutz gegen Formel-Injection
 - **Schwere:** mittel · **Typ:** BUG (Sicherheit)

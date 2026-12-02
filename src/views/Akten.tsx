@@ -441,6 +441,7 @@ export function VertragSeite(props: { typ: 'miete' | 'weg'; id: number }) {
   const [edit, setEdit] = useState(false);
   const [kuendigung, setKuendigung] = useState(false);
   const [raten, setRaten] = useState(false);
+  const [garage, setGarage] = useState<Row | null>(null);
   useAktion('vertrag-kuendigung', () => setKuendigung(true));
   useAktion('vertrag-raten', () => setRaten(true));
   useEffect(() => { if (a?.einheit) navi.setzeObjekt(a.einheit.objekt_id); }, [a?.einheit?.objekt_id]);
@@ -556,6 +557,16 @@ export function VertragSeite(props: { typ: 'miete' | 'weg'; id: number }) {
                 {v.lastschrift ? <Fakt l="Mandat">{v.sepa_mandat || <span className="negativ">Mandatsreferenz fehlt</span>}</Fakt> : null}
               </div>
             </Panel>
+            {!weg && (a.verbunden.length > 0 || a.verbindbar.length > 0) && (
+              // A garage or parking space let with this flat: its own unit, a line of its own in this contract (F-008).
+              <Panel titel="Garage / Stellplatz" aktion={a.verbindbar.length ? <button className="link" onClick={() => setGarage({ betrag_ct: 0 })}>+ Garage/Stellplatz</button> : undefined}>
+                {a.verbunden.length ? (
+                  <ul className="liste">{a.verbunden.map((g: Row) => (
+                    <li key={g.id}><button className="link" onClick={() => setGarage(g)}>{g.bezeichnung}</button><span>{euro(g.betrag_ct)} / Monat</span></li>
+                  ))}</ul>
+                ) : <p className="hinweis klein">Keine Garage und kein Stellplatz mit diesem Vertrag verbunden. Eine Garage ohne Vertrag zählt als Leerstand.</p>}
+              </Panel>
+            )}
             {!weg && (
               <Panel titel="Kaution" aktion={<L zu={{ seite: 'kaution', objektId: e.objekt_id }}>Kautionen →</L>}>
                 {v.kaution_ct > 0 ? (
@@ -609,6 +620,22 @@ export function VertragSeite(props: { typ: 'miete' | 'weg'; id: number }) {
             setTimeout(() => sollNachfrage(props.typ, id, { fruehereMonate: r.beginn !== v.beginn }).then(reload), 0);
             return id;
           }} onClose={() => { setEdit(false); reload(); }} />
+      )}
+      {garage && (
+        <FormDialog title={garage.id ? `${garage.bezeichnung} mit diesem Vertrag` : 'Garage/Stellplatz verbinden'} row={garage}
+          fields={[
+            ...(garage.id ? [] : [{ key: 'einheit_id', label: 'Garage oder Stellplatz', type: 'select', required: true,
+              options: a.verbindbar.map((x: Row) => [x.id, `${x.bezeichnung} (${x.art})`]) } as const]),
+            { key: 'betrag_ct', label: 'Miete im Monat (eigener Posten im Mieterkonto)', type: 'money', required: true },
+          ]}
+          onSave={async (r) => {
+            const id = await call('save', 'vertrag_einheiten', { ...r, vertrag_id: v.id });
+            // Earlier months follow only when confirmed (charges already booked).
+            setTimeout(() => sollNachfrage(props.typ, v.id, { fruehereMonate: true }).then(reload), 0);
+            return id;
+          }}
+          onDelete={garage.id ? async () => { await call('remove', 'vertrag_einheiten', garage.id); setTimeout(() => sollNachfrage(props.typ, v.id, { fruehereMonate: true }).then(reload), 0); } : undefined}
+          onClose={() => { setGarage(null); reload(); }} />
       )}
       {kuendigung && <Kuendigung vertrag={v} einheit={e} onClose={() => { setKuendigung(false); reload(); }} />}
       {raten && v.konto_id && <Ratenplan vertrag={v} einheit={e} kontoId={v.konto_id} rueckstand={v.ueberfaellig_ct} onClose={() => { setRaten(false); reload(); }} />}

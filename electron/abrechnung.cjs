@@ -80,8 +80,10 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
         }
         if (c <= b) out.push({ einheit: e, vertrag: null, von: c, bis: b, tage: tage(c, b) });
       };
+      // A garage or parking space let with a flat belongs to the flat's tenancy while it runs (F-008); such a segment is
+      // marked verbunden, and the statement adds its shares to the flat's result.
       const vs = all(`SELECT v.*, ${PERSON_NAME} AS name FROM ${vertragTabelle(typ)} v JOIN personen p ON p.id = v.person_id
-        WHERE v.einheit_id = ? ORDER BY v.beginn, v.id`, e.id)
+        WHERE v.einheit_id = ?1 ${typ === 'miete' ? 'OR v.id IN (SELECT vertrag_id FROM vertrag_einheiten WHERE einheit_id = ?1)' : ''} ORDER BY v.beginn, v.id`, e.id)
         .map((v) => ({ v, z: zeitraum(typ, v, tagesgenau) })).filter(({ z }) => z.von <= bis && z.bis >= von);
       let cursor = von, letzte = null;
       for (const { v, z } of vs) {
@@ -99,7 +101,7 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
         }
         if (a > b) continue;
         if (a > cursor) luecke(cursor, vorTag(a));
-        letzte = { einheit: e, vertrag: v, von: a, bis: b, tage: tage(a, b) };
+        letzte = { einheit: e, vertrag: v, von: a, bis: b, tage: tage(a, b), ...(v.einheit_id !== e.id ? { verbunden: true } : {}) };
         out.push(letzte);
         cursor = nachTag(b);
       }
@@ -283,12 +285,27 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
     const vergleichR = waermeKey ? { jetzt: rechner(waermeKey, segmente), vorher: schluesselRechner(objektId, vj(von), vj(bis))(waermeKey, abschnitte(objektId, 'miete', vj(von), vj(bis))) } : null;
     const hausQm = get('SELECT coalesce(sum(wohnflaeche), 0) AS f FROM einheiten WHERE objekt_id = ?', objektId).f || 0;
     const co2Idx = posten.findIndex((p) => p.co2);
+    // A garage let with the flat (F-008): its shares join the flat's segment of the same contract and time – one
+    // result, one letter. Its key values add up there (flat + garage = 2 units).
+    const zurWohnung = new Map();
+    segmente.forEach((s, i) => {
+      if (!s.verbunden) return;
+      const j = segmente.findIndex((h) => !h.verbunden && h.vertrag?.id === s.vertrag.id && h.von <= s.bis && s.von <= h.bis);
+      if (j >= 0) zurWohnung.set(i, j);
+    });
+    for (const [i, j] of zurWohnung) posten.forEach((_, p) => {
+      const x = anteil.get(i)?.[p];
+      if (!x) return;
+      const y = anteil.get(j)?.[p] ?? { ct: 0, einheiten: 0 };
+      add(j, p, y.ct + x.ct, (y.einheiten ?? 0) + (x.einheiten ?? 0));
+    });
     const ergebnisse = segmente.map((s, i) => {
       const a = posten.map((_, p) => anteil.get(i)?.[p] ?? { ct: 0, einheiten: 0 });
       const kosten = a.reduce((sum, x) => sum + x.ct, 0);
       const heiz = a.reduce((sum, x, p) => sum + (posten[p].heizung || posten[p].co2 ? x.ct : 0), 0);
       const konto = s.vertrag ? bh.kontoVon('miete', s.vertrag.id) : null;
-      const [bkVz, hkVz] = konto ? vorauszahlungen(konto.id, ['bk', 'hk'], s.von, s.bis) : [0, 0];
+      // The advance payments are counted once, on the flat's segment.
+      const [bkVz, hkVz] = konto && !s.verbunden ? vorauszahlungen(konto.id, ['bk', 'hk'], s.von, s.bis) : [0, 0];
       // Operating costs as a flat fee or included in the rent are not settled: the landlord bears that share, and
       // only heating and hot water (always by consumption, HeizkostenV) are settled against the heating advance.
       const bkArt = s.vertrag?.bk_art ?? 'vorauszahlung';
@@ -317,14 +334,15 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
       const roh = umgelegt - bkVz - hkVz;
       const ergebnis = sperre && s.vertrag && roh > 0 ? 0 : roh;
       return {
-        segment: { von: s.von, bis: s.bis, tage: s.tage, einheit: s.einheit, vertrag: s.vertrag, konto_id: konto?.id ?? null, selbst: s.selbst ?? null },
+        segment: { von: s.von, bis: s.bis, tage: s.tage, einheit: s.einheit, vertrag: s.vertrag, konto_id: konto?.id ?? null, selbst: s.selbst ?? null,
+          mit: [...new Set([...zurWohnung].filter(([, j]) => j === i).map(([g]) => segmente[g].einheit.bezeichnung))] },
         anteile: a, kosten_ct: kosten, heiz_ct: heiz, bk_ct: kosten - heiz, bk_vz_ct: bkVz, hk_vz_ct: hkVz,
         bk_art: s.vertrag ? bkArt : null, umgelegt_ct: umgelegt, nicht_umgelegt_ct: kosten - umgelegt,
         ergebnis_ct: ergebnis, ausgeschlossen_ct: roh - ergebnis, ust_satz: ustSatz, ust_ct: ustSatz ? Math.round(ergebnis * ustSatz / 100) : 0, p35a, co2: co2Teil, vergleich,
         neu_bk_vz_ct: pauschal ? null : Math.ceil((kosten - heiz) / Math.max(1, monate) / 100) * 100,
         neu_hk_vz_ct: Math.ceil(heiz / Math.max(1, monate) / 100) * 100,
       };
-    });
+    }).filter((_, i) => !zurWohnung.has(i));
 
     return { typ: 'nk', objekt_id: objektId, von, bis, optionen: o, posten, ergebnisse, heizung, co2, frist: fristInfo,
       ausgeschlossen_ct: ergebnisse.reduce((s, e) => s + e.ausgeschlossen_ct, 0),
