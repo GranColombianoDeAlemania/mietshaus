@@ -1303,6 +1303,9 @@ const MIGRATIONS = [
      betrag_ct INTEGER NOT NULL DEFAULT 0,
      UNIQUE (vertrag_id, einheit_id));
    CREATE INDEX IF NOT EXISTS vertrag_einheiten_einheit ON vertrag_einheiten (einheit_id);`,
+  // A house given up (sold, management ended) is archived instead of deleted: hidden from lists, cockpit and hints,
+  // its books and documents kept for the retention period (owner's decision on the suggestion from F-027).
+  `ALTER TABLE objekte ADD COLUMN archiviert TEXT;`,
 ];
 
 // Tables without change time: the log itself, settings of this installation and page state.
@@ -1475,7 +1478,10 @@ function open(file, quelle = 'app', geraet = null, { ohneUpdateSicherung = false
 const PROTOKOLLIERT = ['interessenten', 'uebergaben', 'objekte', 'einheiten', 'personen', 'mietverhaeltnisse', 'eigentum', 'konten', 'buchungen', 'anpassungen',
   'kautionen', 'kautionsbewegungen', 'dokumente', 'darlehen', 'beschluesse', 'projekte', 'projektposten', 'zaehlerstaende', 'mahnungen', 'abrechnungen',
   'ratenplaene', 'erhaltungsverteilung', 'selbstnutzung', 'pflichten', 'pflicht_erledigt', 'inventar', 'begehungen', 'dauerausgaben', 'zusatzfelder', 'notizen',
-  'vertrag_einheiten'];
+  'vertrag_einheiten',
+  // Meters: their readings are the basis of the heating cost statement (§ 6 HeizkostenV); a deleted meter can come back
+  // with its readings (F-035, owner's decision E-13).
+  'zaehler'];
 // The change stamp (time, device, user) is not logged: who changed what is in the log's own columns, and the stamp
 // written right after every insert or change would otherwise add a second entry on the server (F-021).
 const NICHT_PROTOKOLLIEREN = new Set(['journal_nr', 'daten', 'erfasst', 'unterschrift_mieter', 'unterschrift_vermieter', 'erechnung', 'geaendert_am', 'geaendert_von', 'geaendert_benutzer']);
@@ -1696,6 +1702,28 @@ function api(db) {
     vorgangseintraege: [['vorgang', 'vorgang_id']],
     termine: [['objekt', 'objekt_id'], ['projekt', 'projekt_id'], ['vorgang', 'vorgang_id']],
     dokumente: [['objekt', 'objekt_id'], ['einheit', 'einheit_id'], ['projekt', 'projekt_id'], ['vorgang', 'vorgang_id'], ['buchung', 'buchung_id']],
+    // Everything else that hangs on a house, unit, account or booking (central check, owner's decision E-13): a link
+    // into the other world is refused, and a record of the other world is not changed or deleted by its number.
+    einheiten: [['objekt', 'objekt_id']],
+    selbstnutzung: [['einheit', 'einheit_id']],
+    mietverhaeltnisse: [['einheit', 'einheit_id']],
+    eigentum: [['einheit', 'einheit_id']],
+    vertrag_einheiten: [['einheit', 'einheit_id']],
+    interessenten: [['einheit', 'einheit_id']],
+    umlageschluessel: [['objekt', 'objekt_id']],
+    konten: [['objekt', 'objekt_id']],
+    zaehler: [['objekt', 'objekt_id'], ['einheit', 'einheit_id']],
+    bankregeln: [['objekt', 'objekt_id'], ['konto', 'konto_id']],
+    dauerausgaben: [['objekt', 'objekt_id'], ['einheit', 'einheit_id'], ['konto', 'kosten_konto_id'], ['konto', 'geld_konto_id']],
+    schluessel: [['objekt', 'objekt_id']],
+    versicherungen: [['objekt', 'objekt_id']],
+    pflichten: [['objekt', 'objekt_id'], ['einheit', 'einheit_id']],
+    inventar: [['objekt', 'objekt_id'], ['einheit', 'einheit_id'], ['dokument', 'dokument_id'], ['buchung', 'buchung_id']],
+    versammlungen: [['objekt', 'objekt_id']],
+    beschluesse: [['objekt', 'objekt_id']],
+    rollen: [['objekt', 'objekt_id']],
+    erhaltungsverteilung: [['objekt', 'objekt_id']],
+    darlehen: [['objekt', 'objekt_id']],
   };
   const EIGENE_ART = { projekte: 'projekt', projektaufgaben: 'projektaufgabe', projektposten: 'projektposten', vorgaenge: 'vorgang', termine: 'termin', dokumente: 'dokument' };
   // A garage or parking space let with a flat (F-008): of the same house, not let on its own or with another flat at
@@ -1739,6 +1767,8 @@ function api(db) {
     const teile = verweise.map(([art, spalte]) => [art, spalte in row ? row[spalte] : alt[spalte]]);
     // A new or changed link must point into the world being worked in.
     verweise.forEach(([art, spalte], i) => { if (teile[i][1] != null && teile[i][1] !== alt[spalte]) wl.zugriff(art, teile[i][1]); });
+    // A record without a world of its own is reached through its links: not changed from the other world.
+    if (row.id && !EIGENE_ART[table]) verweise.forEach(([art, spalte]) => { if (alt[spalte] != null) wl.zugriff(art, alt[spalte]); });
     if (table === 'projekte' && row.id) teile.push(['projekt', row.id]);
     wl.gleich(...teile);
   }
@@ -1843,6 +1873,10 @@ function api(db) {
     }),
     remove: (table, id) => {
       if (EIGENE_ART[table]) wl.zugriff(EIGENE_ART[table], id);
+      else if (WELT_VERWEISE[table]) {
+        const alt = get(`SELECT * FROM ${table} WHERE id = ?`, id) ?? {};
+        for (const [art, spalte] of WELT_VERWEISE[table]) if (alt[spalte] != null) wl.zugriff(art, alt[spalte]);
+      }
       // Recorded deposit payments are the tenant's money held in trust (§ 551 Abs. 3 BGB): they keep the contract, its
       // unit and its house, as payments in the books do (F-031). A deposit only set up, without payments, does not.
       const kautionDran = { mietverhaeltnisse: 'k.vertrag_id = ?1', einheiten: 'k.vertrag_id IN (SELECT id FROM mietverhaeltnisse WHERE einheit_id = ?1)',
@@ -1887,7 +1921,7 @@ function api(db) {
       // mistake go with it, as with a contract.
       if (table === 'objekte') {
         if (get(`SELECT count(*) AS n FROM buchungen WHERE objekt_id = ? AND NOT (art = 'soll' AND monat IS NOT NULL)`, id).n)
-          throw new Error('Zu diesem Haus gibt es Zahlungen oder andere Buchungen; sie müssen erhalten bleiben. Das Haus kann deshalb nicht gelöscht werden.');
+          throw new Error('Zu diesem Haus gibt es Zahlungen oder andere Buchungen; sie müssen erhalten bleiben. Das Haus kann deshalb nicht gelöscht werden – archiviere es stattdessen.');
         if (get(`SELECT (SELECT count(*) FROM mahnungen WHERE konto_id IN (SELECT id FROM konten WHERE objekt_id = ?1))
             + (SELECT count(*) FROM ratenplaene WHERE konto_id IN (SELECT id FROM konten WHERE objekt_id = ?1)) AS n`, id).n)
           throw new Error('Zu diesem Haus gibt es Mahnungen oder Ratenpläne; sie müssen erhalten bleiben. Das Haus kann deshalb nicht gelöscht werden.');
@@ -1911,13 +1945,28 @@ function api(db) {
       return get(`SELECT * FROM ${table} WHERE id = ?`, id);
     },
 
-    objekte: (modus) => {
+    // archiv: true lists only the archived houses (else they are left out).
+    objekte: (modus, { archiv = false } = {}) => {
       const [a, b] = artenFuer(modus);
       return all(`SELECT o.*,
           (SELECT count(*) FROM einheiten e WHERE e.objekt_id = o.id) AS anzahl_einheiten,
           (SELECT round(sum(wohnflaeche), 2) FROM einheiten e WHERE e.objekt_id = o.id) AS flaeche
-        FROM objekte o WHERE o.art IN (?, ?) ORDER BY o.bezeichnung`, a, b);
+        FROM objekte o WHERE o.art IN (?, ?) AND (o.archiviert IS NOT NULL) = ? ORDER BY o.bezeichnung`, a, b, archiv ? 1 : 0);
     },
+    // Archive a house (an = true) or bring it back. Only without running contracts: an archived house charges nothing
+    // and shows in no list, so a running tenancy or ownership would be forgotten.
+    objektArchivieren: (id, an = true) => tx(() => {
+      const o = get('SELECT id, bezeichnung FROM objekte WHERE id = ?', id);
+      if (!o) throw new Error('Haus nicht gefunden.');
+      if (an) {
+        const t = ortszeit.heute();
+        const laufend = ['mietverhaeltnisse', 'eigentum'].reduce((n, tab) => n + get(`SELECT count(*) AS n FROM ${tab} v JOIN einheiten e ON e.id = v.einheit_id
+          WHERE e.objekt_id = ?1 AND (v.ende IS NULL OR v.ende = '' OR v.ende >= ?2)`, id, t).n, 0);
+        if (laufend) throw new Error(`${o.bezeichnung} hat noch ${laufend === 1 ? 'einen laufenden Vertrag' : `${laufend} laufende Verträge`}. Trage zuerst das Vertragsende ein.`);
+      }
+      db.prepare('UPDATE objekte SET archiviert = ? WHERE id = ?').run(an ? ortszeit.heute() : null, id);
+      return an ? 'archiviert' : 'zurückgeholt';
+    }),
 
     // Units with their current tenant and owner, so both modes can show the other side.
     einheiten: (objektId) => all(`SELECT e.*,

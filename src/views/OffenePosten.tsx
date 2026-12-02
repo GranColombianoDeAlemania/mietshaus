@@ -162,7 +162,7 @@ function Mahnlauf(props: { objekt: Row; faelle: Row[]; stichtag: string; onClose
       ];
       const nach = [
         geb ? `Für diese Mahnung berechnen wir eine Gebühr von ${euro(geb)}.` : '',
-        zinsen > 0 ? `Für die Zeit des Verzugs berechnen wir Verzugszinsen in Höhe von ${zins.aufschlag} Prozentpunkten über dem jeweiligen Basiszinssatz (§ 288 Abs. ${zins.gewerbe ? 2 : 1} BGB), bis heute ${euro(zinsen)}.${zins.gewerbe ? ' Daneben steht uns je Forderung eine Pauschale von 40 € zu (§ 288 Abs. 5 BGB).' : ''}` : '',
+        zinsen > 0 ? `Für die Zeit des Verzugs berechnen wir Verzugszinsen in Höhe von ${zins.aufschlag} Prozentpunkten über dem jeweiligen Basiszinssatz auf den jeweils offenen Betrag (§ 288 Abs. ${zins.gewerbe ? 2 : 1} BGB), bis heute ${euro(zinsen)}.${zins.gewerbe ? ' Daneben steht uns je Forderung eine Pauschale von 40 € zu (§ 288 Abs. 5 BGB).' : ''}` : '',
         `Bitte überweisen Sie den Gesamtbetrag von ${euro(f.summe_ct + geb + zinsen)} bis spätestens ${datum(frist)} auf das unten genannte Konto` +
           (props.objekt.iban ? ` (IBAN ${props.objekt.iban})` : '') + '.',
         a.stufe >= 3 ? 'Sollte der Betrag bis dahin nicht eingehen, werden wir ohne weitere Ankündigung rechtliche Schritte einleiten.' : '',

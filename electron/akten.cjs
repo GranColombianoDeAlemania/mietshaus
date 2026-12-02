@@ -149,12 +149,12 @@ module.exports = function akten({ db, all, get, PERSON_NAME, bh }) {
     objektKacheln: (modus) => {
       const arten = modus === 'weg' ? ['weg', 'gemischt'] : ['miete', 'gemischt'];
       const t = heute();
-      return all(`SELECT * FROM objekte WHERE art IN (?, ?) ORDER BY bezeichnung`, ...arten).map((o) => {
+      return all(`SELECT * FROM objekte WHERE art IN (?, ?) AND archiviert IS NULL ORDER BY bezeichnung`, ...arten).map((o) => {
         const einheiten = get('SELECT count(*) AS n, coalesce(sum(wohnflaeche), 0) AS f FROM einheiten WHERE objekt_id = ?', o.id);
         const leer = modus === 'weg' ? get(`SELECT count(*) AS n FROM einheiten e WHERE e.objekt_id = ?1 AND NOT EXISTS (SELECT 1 FROM eigentum g
             WHERE g.einheit_id = e.id AND g.beginn <= ?2 AND (g.ende IS NULL OR g.ende = '' OR g.ende >= ?2))`, o.id, t).n
           : get(`SELECT count(*) AS n FROM einheiten e WHERE e.objekt_id = ?1 AND NOT EXISTS (SELECT 1 FROM mietverhaeltnisse m
-            WHERE m.einheit_id = e.id AND m.beginn <= ?2 AND (m.ende IS NULL OR m.ende = '' OR m.ende >= ?2))
+            WHERE (m.einheit_id = e.id OR m.id IN (SELECT vertrag_id FROM vertrag_einheiten WHERE einheit_id = e.id)) AND m.beginn <= ?2 AND (m.ende IS NULL OR m.ende = '' OR m.ende >= ?2))
             AND NOT EXISTS (SELECT 1 FROM eigentum g WHERE g.einheit_id = e.id AND g.selbstnutzer = 1) AND NOT ${selbstSql('e', '?2')}`, o.id, t).n;
         const selbst = get(`SELECT count(*) AS n FROM einheiten e WHERE e.objekt_id = ?1 AND ${selbstSql('e', '?2')}`, o.id, t).n;
         const vorgaenge = get(`SELECT count(*) AS n FROM vorgaenge WHERE objekt_id = ? AND status <> 'erledigt'`, o.id).n;

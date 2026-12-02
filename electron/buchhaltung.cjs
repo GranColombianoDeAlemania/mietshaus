@@ -301,9 +301,10 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
 
   // Default interest on the open items of an account (§ 288 BGB): from the day after the due date for rent and house
   // money (a date by the calendar, § 286 Abs. 2 Nr. 1), for other charges (back payment of a statement, damages) from
-  // the 31st day after the posting – the payment period the letters give. On the amount open today (later partial
-  // payments are not split back, so the interest is never too high); dunning fees bear none. 9 points above the base
-  // rate for commercial tenancies (unit „Gewerbe“ or VAT on the rent), 5 otherwise.
+  // the 31st day after the posting – the payment period the letters give. Period by period on the amount open then: a
+  // partial payment lowers the base from its day on (owner's decision on F-036; before, the amount open today counted
+  // for the whole time). Dunning fees bear none. 9 points above the base rate for commercial tenancies (unit „Gewerbe“
+  // or VAT on the rent), 5 otherwise.
   const eigeneBasiszinsen = () => { try { return JSON.parse(get(`SELECT wert FROM einstellungen WHERE schluessel = 'basiszins_eigene'`)?.wert ?? '[]'); } catch { return []; } };
   function verzugszinsen(kontoId, stichtag = ortszeit.heute()) {
     const k = get('SELECT * FROM konten WHERE id = ?', kontoId);
@@ -312,12 +313,25 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     const aufschlag = gewerbe ? 9 : 5;
     const eigene = eigeneBasiszinsen();
     const plus = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
-    const posten = offenePostenKonto(kontoId, stichtag).offen.map((o) => {
-      const gebuehr = o.teile.filter((t) => t.kategorie === 'mahngebuehr').reduce((s, t) => s + t.betrag_ct, 0);
-      const basis = Math.max(0, o.offen_ct - gebuehr);
+    const basisVon = (o) => (o ? Math.max(0, o.offen_ct - o.teile.filter((t) => t.kategorie === 'mahngebuehr').reduce((s, t) => s + t.betrag_ct, 0)) : 0);
+    // The open items change only on days with a posting on the account: those days split the time into periods.
+    const tageMitBuchung = all(`SELECT DISTINCT datum FROM buchungen WHERE (soll_id = ?1 OR haben_id = ?1) AND datum <= ?2 ORDER BY datum`, kontoId, stichtag).map((x) => x.datum);
+    const stand = new Map();
+    const offenAm = (d) => { if (!stand.has(d)) stand.set(d, new Map(offenePostenKonto(kontoId, d).offen.map((o) => [o.id, o]))); return stand.get(d); };
+    const posten = [...offenAm(stichtag).values()].map((o) => {
+      const basis = basisVon(o);
       const ab = o.monat ? plus(o.datum, 1) : plus(o.datum, 31);
-      const z = bz.verzugszins(basis, ab, stichtag, aufschlag, eigene);
-      return { id: o.id, text: o.text, basis_ct: basis, ab, tage: z.tage, ct: z.ct };
+      const grenzen = [ab, ...tageMitBuchung.filter((d) => d > ab)];
+      const abschnitte = [];
+      grenzen.forEach((von, i) => {
+        const bis = i + 1 < grenzen.length ? plus(grenzen[i + 1], -1) : stichtag;
+        const b = basisVon(offenAm(von).get(o.id));
+        if (abschnitte.length && abschnitte.at(-1).basis_ct === b) abschnitte.at(-1).bis = bis;
+        else abschnitte.push({ von, bis, basis_ct: b });
+      });
+      for (const a of abschnitte) Object.assign(a, (({ ct, tage }) => ({ ct, tage }))(bz.verzugszins(a.basis_ct, a.von, a.bis, aufschlag, eigene)));
+      const tage = ab <= stichtag ? bz.verzugszins(1, ab, stichtag, aufschlag, eigene).tage : 0;
+      return { id: o.id, text: o.text, basis_ct: basis, ab, tage, ct: abschnitte.reduce((s, a) => s + a.ct, 0), abschnitte: abschnitte.filter((a) => a.basis_ct > 0) };
     });
     return { aufschlag, gewerbe, basiszins: bz.basiszinsAm(stichtag, eigene), satz: (bz.basiszinsAm(stichtag, eigene) ?? 0) + aufschlag,
       posten, summe_ct: posten.reduce((s, p) => s + p.ct, 0), fehlt_basiszins: bz.fehltAktuell(stichtag, eigene) };

@@ -17,7 +17,7 @@ module.exports = function pruefung({ all, get, PERSON_NAME, bh, aw, einstellunge
     const e = einstellungen();
     const add = (bereich, schluessel, stufe, text, x = {}) => punkte.push({ bereich, schluessel, stufe, text, ...x });
     const pruefe = (fn) => { geprueft++; fn(); };
-    const objekte = all('SELECT * FROM objekte ORDER BY bezeichnung');
+    const objekte = all('SELECT * FROM objekte WHERE archiviert IS NULL ORDER BY bezeichnung');
     const vertragTab = (typ) => (typ === 'weg' ? 'eigentum' : 'mietverhaeltnisse');
 
     // ---------- master data ----------

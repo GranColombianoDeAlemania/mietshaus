@@ -212,7 +212,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Reproduktion (Test B-29):** Ein Haus mit Mietvertrag, einer Mietzahlung und einer gebuchten Abrechnung lässt sich löschen. Danach sind 0 von 8 Buchungen übrig. Einheiten und Verträge mit Buchungen lehnen das Löschen dagegen ab („Trage stattdessen ein Vertragsende ein“). Über das Haus liefen beide Regeln per ON DELETE CASCADE ins Leere. Nur Buchungen im festgeschriebenen Zeitraum hielten über den Sperr-Trigger stand (B-01). Im Server konnte außerdem jeder Benutzer ohne Verwalterrecht ein WEG-Haus samt Beschluss-Sammlung löschen; einzelne Beschlüsse darf seit F-020 nur ein Verwalter löschen.
 - **Erwartet:** Was an Einheit und Vertrag geschützt ist, bleibt auch beim Löschen des Hauses erhalten. Ein versehentlich angelegtes Haus mit nur automatischen Monats-Sollstellungen bleibt löschbar, wie beim Vertrag.
 - **Rechtsgrundlage:** Aufbewahrung von Büchern und Aufzeichnungen (10 Jahre) und Buchungsbelegen (8 Jahre seit BEG IV, 2025) nach § 147 Abs. 1, 3 AO, soweit eine Pflicht besteht. Unveränderbarkeit nach § 146 Abs. 4 AO. Beschluss-Sammlung nach § 24 Abs. 7, 8 WEG. Prüfdatum 2026-12-02.
-- **Status:** behoben. Gibt es Buchungen außer automatischen Monats-Sollstellungen, Mahnungen oder Ratenpläne, lehnt `remove('objekte')` ab. Hat das Haus Beschlüsse, darf es im Server nur ein Verwalter löschen (403). Verbesserungsvorschlag an den Eigentümer: ein Haus „archivieren“ (ausblenden) statt löschen, und endgültig löschen erst nach Ablauf der Aufbewahrungsfrist.
+- **Status:** behoben. Gibt es Buchungen außer automatischen Monats-Sollstellungen, Mahnungen oder Ratenpläne, lehnt `remove('objekte')` ab. Hat das Haus Beschlüsse, darf es im Server nur ein Verwalter löschen (403). Verbesserungsvorschlag an den Eigentümer: ein Haus „archivieren“ (ausblenden) statt löschen, und endgültig löschen erst nach Ablauf der Aufbewahrungsfrist. Nachtrag (E-13): Archivieren umgesetzt (`objektArchivieren`, nur ohne laufende Verträge; Haus fehlt dann in Listen, Cockpit, Hinweisen, Prüfbericht, Sollstellung; Zurückholen jederzeit; Test „Archiv“, 6 Prüfungen). Endgültiges Löschen nach Fristablauf ist nicht umgesetzt: Die Festschreibungs-Trigger verbieten das Löschen gesperrter Buchungen, das bräuchte eine eigene Entscheidung.
 
 ## F-028 · Ergebnis eines angefochtenen Beschlusses über das Formular änderbar
 - **Schwere:** mittel · **Typ:** RISIKO
@@ -275,7 +275,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Beobachtung (Probe B-15):** Für Vorgänge entstehen keine Protokolleinträge, also gibt es weder Nachweis noch Rückgängig. Wird ein Zähler gelöscht, landen seine Zählerstände als „gelöscht“ im Protokoll. Sie lassen sich aber nicht zurückholen, weil der Zähler selbst fehlt; der Fremdschlüssel schlägt fehl.
 - **Erwartet (Vorschlag):** Zähler in `PROTOKOLLIERT` aufnehmen, denn die Ablesewerte sind Grundlage der Heizkostenabrechnung (§§ 4–6 HeizkostenV). Für Vorgänge und Termine entscheidet der Eigentümer.
 - **Rechtsgrundlage:** § 6 HeizkostenV (Verbrauchserfassung als Abrechnungsgrundlage). Prüfdatum 2026-12-02.
-- **Status:** offen. Kein eindeutiger Fehler, deshalb nicht geändert.
+- **Status:** behoben (E-13): Zähler stehen im Änderungsprotokoll; ein gelöschter Zähler kommt mit seinen Ständen zurück. Vorgänge und Termine bleiben wie bisher außerhalb. Test F-035 (2, ohne Fix rot).
 
 ## F-036 · Verzugszinsen nach einer Teilzahlung zu niedrig ausgewiesen (bewusste Vereinfachung)
 - **Schwere:** niedrig · **Typ:** VERBESSERUNG
@@ -285,10 +285,11 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - Ausgewiesen: 300 € für 25 Tage = 1,29 €.
 - **Erwartet (Vorschlag):** Den Zins abschnittsweise auf den jeweils offenen Betrag rechnen; die Zahlungen sind über die Zuordnung (§ 366 BGB) bekannt.
 - **Rechtsgrundlage:** § 288 Abs. 1 BGB (Verzinsung der Geldschuld während des Verzugs). Basiszins nach § 247 BGB: 1,27 % ab 01.01.2026 und 1,52 % ab 01.07.2026, öffentlich bestätigt. Prüfdatum 2026-12-02.
-- **Status:** offen. Die Abweichung geht nie zulasten des Mieters, deshalb nicht geändert; Entscheidung beim Eigentümer. Ebenfalls in B-11 geprüft und grün:
-  - Wechsel des Basiszinssatzes, negativer Basiszins bis 2022 und Schaltjahr (365er-Jahr wie dokumentiert)
-  - Fälligkeit am 3. Werktag ohne Samstag mit Feiertagen je Land (BE 06.01., BY 07.01.2026)
-  - Gewerbe mit 9 Punkten und Mahngebühr ohne Zins
+- **Status:** behoben (E-13): Verzugszinsen abschnittsweise auf den jeweils offenen Betrag; die Abschnitte stehen im Ergebnis, der Mahnbrief nennt „auf den jeweils offenen Betrag“. Handwerte: B-11 1,74 € (vorher 1,29 €), Rechentest August 3,90 € (vorher 2,50 €). Weiter nur für heute noch offene Posten. Tests: B-11/F-036 (2), Rechentest (ohne Fix rot).
+  - Weiter in B-11 geprüft und grün:
+    - Wechsel des Basiszinssatzes, negativer Basiszins bis 2022 und Schaltjahr (365er-Jahr wie dokumentiert)
+    - Fälligkeit am 3. Werktag ohne Samstag mit Feiertagen je Land (BE 06.01., BY 07.01.2026)
+    - Gewerbe mit 9 Punkten und Mahngebühr ohne Zins
 
 ## F-037 · Indexmiete: Hinweis „Erhöhung möglich“ gleich nach einer schon eingetragenen, künftigen Anpassung
 - **Schwere:** mittel · **Typ:** BUG (Rechenfehler; der Hinweis widerspricht § 557b Abs. 2 BGB)

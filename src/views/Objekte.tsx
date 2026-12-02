@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { call, OBJEKT_ART, zahl, type Modus, type Row } from '../api';
+import { call, datum, fehler, OBJEKT_ART, zahl, type Modus, type Row } from '../api';
 import { FormDialog, type Field } from '../Form';
 import { useAktion } from '../aktion';
+import { useLoad } from '../useLoad';
+import { bestaetigen } from '../frage';
 
 const FELDER: Field[] = [
   { key: 'bezeichnung', label: 'Bezeichnung', required: true, wide: true },
@@ -38,6 +40,13 @@ const FELDER: Field[] = [
 export function Objekte(props: { modus: Modus; objekte: Row[]; reload: () => void; onOpen: (id: number) => void; onEinheiten: (id: number) => void }) {
   const [edit, setEdit] = useState<Row | null>(null);
   useAktion('neues-objekt', () => setEdit({ art: props.modus, wj_beginn: '01-01' }));
+  // Archived houses (sold, management ended): hidden everywhere, books and documents kept; they can come back.
+  const [archiv, ladeArchiv] = useLoad<Row[]>(() => call('objekte', props.modus, { archiv: true }), [props.modus, props.objekte]);
+  const [archivZeigen, setArchivZeigen] = useState(false);
+  async function archivieren(o: Row, an: boolean) {
+    if (an && !await bestaetigen(`${o.bezeichnung} archivieren? Das Haus verschwindet aus Listen, Cockpit und Hinweisen; Buchungen und Belege bleiben erhalten. Du kannst es jederzeit zurückholen.`, { ja: 'Archivieren' })) return;
+    try { await call('objektArchivieren', o.id, an); props.reload(); ladeArchiv(); } catch (e) { fehler(e); }
+  }
 
   return (
     <section>
@@ -71,10 +80,25 @@ export function Objekte(props: { modus: Modus; objekte: Row[]; reload: () => voi
                 <td className="aktionen" onClick={(e) => e.stopPropagation()}>
                   <button onClick={() => props.onEinheiten(o.id)}>Einheiten</button>
                   <button onClick={() => setEdit(o)}>Bearbeiten</button>
+                  <button onClick={() => archivieren(o, true)}>Archivieren</button>
                 </td>
               </tr>
             ))}
           </tbody>
+        </table>
+      )}
+      {(archiv?.length ?? 0) > 0 && (
+        <div className="buttons">
+          <button className="link" onClick={() => setArchivZeigen(!archivZeigen)}>{archivZeigen ? 'Archivierte Häuser ausblenden' : `Archivierte Häuser (${archiv!.length})`}</button>
+        </div>
+      )}
+      {archivZeigen && (archiv?.length ?? 0) > 0 && (
+        <table>
+          <thead><tr><th>Archiviert</th><th>Bezeichnung</th><th>Anschrift</th><th /></tr></thead>
+          <tbody>{archiv!.map((o) => (
+            <tr key={o.id}><td>{datum(o.archiviert)}</td><td>{o.bezeichnung}</td><td>{[o.strasse, [o.plz, o.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ')}</td>
+              <td className="aktionen"><button onClick={() => archivieren(o, false)}>Zurückholen</button></td></tr>
+          ))}</tbody>
         </table>
       )}
       {edit && (

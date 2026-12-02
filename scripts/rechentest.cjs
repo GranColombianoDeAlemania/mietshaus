@@ -2454,11 +2454,13 @@ Stadtsparkasse München | IBAN DE02 7015 0000 0000 1234 56 | BIC SSKMDEMMXXX`;
   gleich('Mehr zuordnen als gezahlt geht nicht', /mehr, als gezahlt/.test(fehlerVon(() => t11.zahlungZuordnen(zahlung, [{ posten_id: r11.prepare(`SELECT id FROM buchungen WHERE text LIKE 'BK-Abrechnung%'`).get().id, betrag_ct: 99999 }]))), true);
 
   // Default interest: of August's rent (due by the 3rd working day, Wed 5 Aug 2026 – Saturday the 1st does not count)
-  // 500 € are still open (the 300 € went to it); rate 1.52 % + 5 = 6.52 %, from 6 Aug to 2 Sep 28 days:
-  // 500 × 6.52 % × 28/365 = 2.50 €.
+  // 500 € are still open (the 300 € paid on 1 Sep went to it); rate 1.52 % + 5 = 6.52 %, from 6 Aug to 2 Sep 28 days.
+  // Period by period (owner's decision on F-036): 800 € × 6.52 % × 26/365 (6.–31.08.) = 3.716 → 3.72 €, then
+  // 500 € × 6.52 % × 2/365 (1.–2.09.) = 0.179 → 0.18 € = 3.90 € (before: 500 € for all 28 days = 2.50 €).
   const zins = t11.verzugszinsen(k1, '2026-09-02');
   const aug = zins.posten.find((p) => p.text.includes('08/2026'));
-  gleich('Verzugszinsen: Basiszins + 5 Punkte, tagesgenau', [zins.satz, aug.tage, aug.ct], [6.52, 28, Math.round(50000 * 0.0652 * 28 / 365)]);
+  gleich('Verzugszinsen: Basiszins + 5 Punkte, tagesgenau, abschnittsweise', [zins.satz, aug.tage, aug.ct, aug.abschnitte.map((x) => [x.von, x.bis, x.basis_ct])],
+    [6.52, 28, Math.round(80000 * 0.0652 * 26 / 365) + Math.round(50000 * 0.0652 * 2 / 365), [['2026-08-06', '2026-08-31', 80000], ['2026-09-01', '2026-09-02', 50000]]]);
   // Across the change on 1 July: 1.27 % until 30 June, 1.52 % after.
   const bz = require('../electron/basiszins.cjs');
   gleich('Zins über den Wechsel des Basiszinssatzes', bz.verzugszins(100000, '2026-06-21', '2026-07-10', 5).ct, Math.round(100000 * 0.0627 * 10 / 365 + 100000 * 0.0652 * 10 / 365));

@@ -819,14 +819,17 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
     gleich(`B-11 ${land}: fällig ${faellig}, ${tage} Zinstage, 6,27 %`, [z.posten.map((p) => [p.ab, p.tage, p.ct]), z.satz],
       [[[faellig.slice(0, 8) + String(Number(faellig.slice(8)) + 1).padStart(2, '0'), tage, Math.round(50000 * 0.0627 * tage / 365)]], 6.27]);
     if (land !== 'BE') continue;
-    // A dunning fee bears no interest; a partial payment reduces the base – for the whole period (documented: the
-    // interest is never too high). Exact would be 500 € for 13 days and 300 € for 12 days = 1.74 €; shown: 1.29 € (F-036).
+    // A dunning fee bears no interest; a partial payment lowers the base from its day on (owner's decision on F-036, E-13):
+    // 500 € × 6.27 % × 13/365 (7.–19.01.) = 111.66 → 112 ct, plus 300 € × 6.27 % × 12/365 (20.–31.01.) = 61.84 → 62 ct = 1.74 €.
+    // Before the decision the 300 € open today counted for all 25 days: 1.29 €.
     const { kat, bank } = { kat: (x) => t.konten(ob).find((y) => y.kategorie === x)?.id, bank: t.konten(ob).find((y) => y.klasse === 'geld').id };
     t.buchen({ objekt_id: ob, datum: '2026-01-10', text: 'Mahngebühr', positionen: [{ soll_id: k, haben_id: kat('mahngebuehr'), betrag_ct: 500 }] });
     t.buchen({ objekt_id: ob, datum: '2026-01-20', text: 'Teilzahlung', positionen: [{ soll_id: bank, haben_id: k, betrag_ct: 20000 }] });
     const z2 = t.verzugszinsen(k, '2026-01-31');
-    gleich('B-11 Mahngebühr ohne Zins, Miete nach Teilzahlung auf 300 € (ganzer Zeitraum)', z2.posten.map((p) => [p.basis_ct, p.ct]).sort((a, b) => a[0] - b[0]),
-      [[0, 0], [30000, Math.round(30000 * 0.0627 * 25 / 365)]]);
+    gleich('B-11/F-036 Mahngebühr ohne Zins, Miete abschnittsweise: 500 € 13 Tage + 300 € 12 Tage = 1,74 €', z2.posten.map((p) => [p.basis_ct, p.ct, p.tage]).sort((a, b) => a[0] - b[0]),
+      [[0, 0, 0], [30000, 174, 25]]); // the fee: interest only from the 31st day (10.02.), none yet
+    gleich('B-11/F-036 Abschnitte nennen Zeitraum, Betrag und Zins', z2.posten.find((p) => p.basis_ct === 30000).abschnitte.map((a) => [a.von, a.bis, a.basis_ct, a.ct]),
+      [['2026-01-07', '2026-01-19', 50000, 112], ['2026-01-20', '2026-01-31', 30000, 62]]);
   }
   // Commercial unit: 9 points → 500 € × 10.27 % × 25/365 = 351.71 → 352 ct.
   const r = open(':memory:');
@@ -1713,6 +1716,64 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
     [12, 0]);
   gleich('F-008 Verbindung gelöst: Hinweis jetzt auch für G1', t.hinweise({ alle: true }).filter((h) => h.schluessel.startsWith('garage-ohne-vertrag:')).map((h) => h.schluessel).sort(),
     [`garage-ohne-vertrag:${g1}`, `garage-ohne-vertrag:${g2}`].sort());
+}
+
+// ---------- F-035 (E-13): meters in the change log – a deleted meter comes back with its readings ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob } = mietshaus(t, { bezeichnung: 'Zählerhaus' });
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  const z = t.save('zaehler', { objekt_id: ob, einheit_id: e, art: 'waerme', nummer: 'WMZ-1' });
+  t.save('zaehlerstaende', { zaehler_id: z, datum: '2025-12-31', stand: 1234.5 });
+  t.remove('zaehler', z);
+  const eintrag = (tabelle, aktion) => r.prepare('SELECT id FROM protokoll WHERE tabelle = ? AND aktion = ? ORDER BY id DESC LIMIT 1').get(tabelle, aktion)?.id;
+  gleich('F-035 Löschen des Zählers steht im Protokoll', !!eintrag('zaehler', 'gelöscht'), true);
+  const zurueck = [t.protokollRueckgaengig(eintrag('zaehler', 'gelöscht')), t.protokollRueckgaengig(eintrag('zaehlerstaende', 'gelöscht'))];
+  gleich('F-035 Zähler und Stand kommen zurück', [zurueck, t.get('zaehler', z)?.nummer, r.prepare('SELECT stand FROM zaehlerstaende WHERE zaehler_id = ?').get(z)?.stand],
+    [['wiederhergestellt', 'wiederhergestellt'], 'WMZ-1', 1234.5]);
+}
+
+// ---------- Verbesserung aus F-027 (E-13): archive a house instead of deleting it ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank } = mietshaus(t, { bezeichnung: 'Verkauftes Haus' });
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: t.save('personen', { anrede: 'Frau', vorname: 'A', nachname: 'Archiv' }), beginn: '2024-01-01', kaltmiete_ct: 50000 });
+  t.buchen({ objekt_id: ob, datum: '2024-02-03', text: 'Miete Februar', positionen: [{ soll_id: bank, haben_id: t.kontoVon('miete', v).id, betrag_ct: 50000 }] });
+  gleich('Archiv: Haus mit Buchungen lässt sich nicht löschen, Meldung nennt Archivieren', /archiviere es stattdessen/.test(fehlerVon(() => t.remove('objekte', ob))), true);
+  gleich('Archiv: nicht mit laufendem Vertrag', /einen laufenden Vertrag/.test(fehlerVon(() => t.objektArchivieren(ob))), true);
+  t.save('mietverhaeltnisse', { id: v, ende: '2025-06-30' });
+  const n = r.prepare('SELECT count(*) AS n FROM buchungen').get().n;
+  const imBericht = () => t.pruefbericht().punkte.some((p) => (p.links ?? []).some((l) => l.ziel?.objekt === ob));
+  gleich('Archiv: vorher steht das Haus im Prüfbericht und in den Kacheln', [imBericht(), t.objektKacheln('miete').some((o) => o.id === ob)], [true, true]);
+  gleich('Archiv: nach Vertragsende archiviert, aus Liste, Kacheln und Prüfbericht verschwunden, Buchungen bleiben', [t.objektArchivieren(ob), t.objekte('miete').some((o) => o.id === ob),
+    t.objekte('miete', { archiv: true }).map((o) => o.id), t.objektKacheln('miete').some((o) => o.id === ob), t.pruefbericht().punkte.some((p) => (p.links ?? []).some((l) => l.ziel?.objekt === ob)),
+    r.prepare('SELECT count(*) AS n FROM buchungen').get().n], ['archiviert', false, [ob], false, false, n]);
+  gleich('Archiv: zurückholen', [t.objektArchivieren(ob, false), t.objekte('miete').some((o) => o.id === ob)], ['zurückgeholt', true]);
+}
+
+// ---------- Verbesserung (E-13): central world check on save for every table with a house, unit or account ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob: privat } = mietshaus(t, { bezeichnung: 'Privathaus Welt' });
+  const weg = t.neuesObjekt({ bezeichnung: 'WEG-Haus Welt', art: 'weg', strasse: 'Weg 2', plz: '10115', ort: 'Berlin' });
+  const welt = (w) => kontextSetzen(r, { welt: w });
+  const anderWelt = (f) => /Welt Privat/.test(fehlerVon(f));
+  welt('privat');
+  const e = t.save('einheiten', { objekt_id: privat, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  const z = t.save('zaehler', { objekt_id: privat, einheit_id: e, art: 'strom', nummer: 'S-1' });
+  const kostenPrivat = t.konten(privat).find((k) => k.klasse === 'kosten').id;
+  welt('weg');
+  gleich('Welt: Einheit des Privathauses aus WEG nicht zu ändern', anderWelt(() => t.save('einheiten', { id: e, bezeichnung: 'x' })), true);
+  gleich('Welt: Zähler des Privathauses aus WEG nicht zu löschen', [anderWelt(() => t.remove('zaehler', z)), t.get('zaehler', z)?.nummer], [true, 'S-1']);
+  gleich('Welt: neue Versicherung für das Privathaus aus WEG abgelehnt', anderWelt(() => t.save('versicherungen', { objekt_id: privat, art: 'Gebäude' })), true);
+  // Without a world (Claude, background jobs): a link across the worlds is refused all the same.
+  kontextSetzen(r, { welt: null });
+  gleich('Welt: Dauerausgabe des WEG-Hauses mit Kostenkonto des Privathauses abgelehnt', /beiden Welten/.test(fehlerVon(() => t.save('dauerausgaben',
+    { objekt_id: weg, bezeichnung: 'Quer', kosten_konto_id: kostenPrivat, betrag_ct: 1000, intervall_monate: 1, naechste: '2026-12-15', aktiv: 1 }))), true);
 }
 
 // R2-R/F-062: robustness of the analysis against tiny files that claim huge sizes (asynchronous: pdf.js).

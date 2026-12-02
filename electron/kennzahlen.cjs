@@ -61,7 +61,8 @@ const ZAEHLER = { kaltwasser: 'Kaltwasser', warmwasser: 'Warmwasser', waerme: 'W
 const GRUND = { index: 'Indexmiete', staffel: 'Staffelmiete', erhoehung: 'Mieterhöhung', modernisierung: 'Modernisierungszuschlag', nk_anpassung: 'Neue Vorauszahlungen', manuell: 'Mietänderung' };
 
 module.exports = function kennzahlen({ all, get, PERSON_NAME, bh, aw, ab, vw, dl, da }) {
-  const objekteFuer = (modus) => all('SELECT * FROM objekte WHERE art IN (?, ?) ORDER BY bezeichnung', ...artenFuer(modus));
+  // Archived houses are left out of the cockpit.
+  const objekteFuer = (modus) => all('SELECT * FROM objekte WHERE art IN (?, ?) AND archiviert IS NULL ORDER BY bezeichnung', ...artenFuer(modus));
   const idListe = (objekte) => (objekte.length ? objekte.map((o) => Number(o.id)).join(',') : '-1');
   const vertragName = (typ, id) => get(`SELECT ${PERSON_NAME} AS name, e.bezeichnung AS einheit, e.id AS einheit_id, e.objekt_id FROM ${vertragTab(typ)} v
     JOIN personen p ON p.id = v.person_id JOIN einheiten e ON e.id = v.einheit_id WHERE v.id = ?`, id);

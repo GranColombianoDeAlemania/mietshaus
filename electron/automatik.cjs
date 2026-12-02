@@ -36,7 +36,7 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
       db.prepare(`INSERT INTO einstellungen (schluessel, wert) VALUES ('auto_soll_ab', ?) ON CONFLICT (schluessel) DO NOTHING`).run(ab_monat);
     }
     let erzeugt = 0;
-    for (const o of all('SELECT id FROM objekte')) {
+    for (const o of all('SELECT id FROM objekte WHERE archiviert IS NULL')) {
       const neu = bh.sollstellung(o.id, ab_monat, monat, true).filter((z) => !z.vorhanden);
       if (neu.length) {
         bh.sollstellung(o.id, ab_monat, monat, false);
@@ -83,7 +83,7 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
     const t = heute();
     const jahr = Number(t.slice(0, 4));
     const monat = Number(t.slice(5, 7));
-    const objekte = all('SELECT * FROM objekte ORDER BY bezeichnung');
+    const objekte = all('SELECT * FROM objekte WHERE archiviert IS NULL ORDER BY bezeichnung');
     const e = einst();
 
     // A new half-year without its base rate (1 January / 1 July): default interest in reminders would use the old one.
@@ -389,7 +389,7 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
     const ende = `${jahr}-12-31`;
     const liste = `jahreswechsel-${jahr}`;
     const haken = new Set(all('SELECT punkt FROM checkliste WHERE liste = ?', liste).map((x) => x.punkt));
-    const objekte = all('SELECT * FROM objekte');
+    const objekte = all('SELECT * FROM objekte WHERE archiviert IS NULL');
     const mietObjekte = objekte.filter((o) => o.art !== 'weg' && n(`SELECT count(*) AS n FROM mietverhaeltnisse m JOIN einheiten x ON x.id = m.einheit_id WHERE x.objekt_id = ? AND m.beginn <= ?`, o.id, ende));
     const wegObjekte = objekte.filter((o) => o.art !== 'miete' && n(`SELECT count(*) AS n FROM eigentum g JOIN einheiten x ON x.id = g.einheit_id WHERE x.objekt_id = ?`, o.id));
     const bankBis = objekte.every((o) => {
