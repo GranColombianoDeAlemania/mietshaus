@@ -413,12 +413,13 @@ function client(adresse) {
   // ---------- 4c. sending a mail ----------
   // A tiny SMTP server that accepts everything and keeps the message.
   const empfangen = [];
+  let smtpWarten = 0;
   const smtp = require('node:net').createServer((sock) => {
     let daten = false, puffer = '';
     sock.write('220 test ESMTP\r\n');
     sock.on('data', (c) => {
       puffer += c.toString('utf8');
-      if (daten) { if (puffer.includes('\r\n.\r\n')) { empfangen.push(puffer); puffer = ''; daten = false; sock.write('250 OK\r\n'); } return; }
+      if (daten) { if (puffer.includes('\r\n.\r\n')) { empfangen.push(puffer); puffer = ''; daten = false; setTimeout(() => sock.write('250 OK\r\n'), smtpWarten); } return; }
       for (;;) {
         const i = puffer.indexOf('\r\n'); if (i < 0) break;
         const z = puffer.slice(0, i); puffer = puffer.slice(i + 2);
@@ -438,6 +439,21 @@ function client(adresse) {
   pruefe('… mit Betreff und Anhang', /Subject: Ihre Rechnung/.test(empfangen[0] ?? '') && /filename\*?[0-9]*\*?=[^\n]*pdf/i.test(empfangen[0] ?? ''), (empfangen[0] ?? '').match(/.*filename.*/gi)?.join(' | '));
   const abgelegt = await anna.call('dokument', gesendet.dokument_id);
   pruefe('… im Archiv bei der Person', abgelegt?.typ === 'E-Mail' && abgelegt.person_id === kunde && /\.eml$/.test(abgelegt.datei), JSON.stringify(abgelegt && { typ: abgelegt.typ, person: abgelegt.person_id, datei: abgelegt.datei }));
+  // The sent mail is filed after waiting for the mail server; another user's request meanwhile must not lend it its
+  // user, device or world (F-055).
+  {
+    smtpWarten = 400;
+    const unterwegs = anna.anfrage('/api/mail/senden', { methode: 'POST', kopf: { 'X-Welt': 'privat', 'X-Geraet': 'annas-mac' }, json: { an: 'mia@example.org', betreff: 'Kontext', text: 'Hallo' } });
+    await warte(150);
+    await ben.anfrage('/api/call', { methode: 'POST', kopf: { 'X-Welt': 'weg', 'X-Geraet': 'bens-handy' }, json: { fn: 'objekte', args: ['miete'] } });
+    const k = await (await unterwegs).json();
+    smtpWarten = 0;
+    const annaId = raw.prepare("SELECT id FROM benutzer WHERE login = 'anna'").get().id;
+    const kz = raw.prepare('SELECT welt, geaendert_benutzer, geaendert_von FROM dokumente WHERE id = ?').get(k.dokument_id);
+    const kp = raw.prepare("SELECT benutzer FROM protokoll WHERE tabelle = 'dokumente' AND datensatz = ? ORDER BY id DESC LIMIT 1").get(k.dokument_id);
+    pruefe('Gesendete Mail behält Absender, Gerät und Welt (F-055)', kz?.geaendert_benutzer === annaId && kz.geaendert_von === 'annas-mac' && kz.welt === 'privat' && kp?.benutzer === annaId,
+      JSON.stringify({ kz, kp, annaId }));
+  }
   pruefe('Ungültige Adresse abgelehnt', (await anna.anfrage('/api/mail/senden', { methode: 'POST', json: { an: 'kein-mail', betreff: 'x' } })).status === 400);
   smtp.close();
 

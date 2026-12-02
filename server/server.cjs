@@ -867,7 +867,7 @@ async function starten(o) {
     if (post && p === '/api/mail/senden') {
       const m = await jsonLesen(req);
       kontext(req, w);
-      const r = await fachlich(() => versand.senden(m));
+      const r = await fachlich(() => versand.senden(m, { vorAblage: () => kontext(req, w) }));
       senden('aktualisiert');
       return json(res, 200, r);
     }

@@ -592,3 +592,44 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
     - Anmelden prüft die Bremse erst nach dem Text, und Prüfen, Passwortvergleich und Zählen laufen synchron.
     - Einladung: Prüfen und Einlösen sind synchron; ein Link lässt sich auch parallel nur einmal einlösen.
     - Passkey: Die Challenge wird synchron vor dem ersten `await` entnommen und ist damit nur einmal nutzbar. Parallele Versuche umgehen zwar die Bremse, eine Signatur lässt sich aber nicht erraten.
+
+## F-055 · Gesendete E-Mail: Archiv-Eintrag mit Benutzer und Welt einer fremden Anfrage
+- **Schwere:** mittel · **Typ:** BUG (Nebenläufigkeit, Änderungsprotokoll, Trennung der Welten)
+- **Ort:**
+  - server/versand.cjs `senden`: legt die gesendete Mail erst nach `await sendMail` und `await …build()` ab, mit `roh`.
+  - server/server.cjs `/api/mail/senden`: setzt den Kontext nur vor dem Senden.
+- **Reproduktion (Probe und Servertest, erfundene Benutzer):**
+  1. Ein SMTP-Ersatz wartet 400–600 ms vor seinem letzten „250 OK“.
+  2. Anna sendet aus der Welt „privat“ vom Gerät „annas-mac“.
+  3. Während des Wartens ruft Ben in der Welt „weg“ vom Gerät „bens-handy“ die Häuserliste ab.
+  4. Ergebnis ohne Fix: Der Archiv-Eintrag der Mail hat `welt = 'weg'`, `geaendert_benutzer` = Ben, `geaendert_von` = „bens-handy“. Auch das Änderungsprotokoll nennt Ben.
+  5. Kontrolle ohne Ben: Die Mail stand ohne Welt und ohne Benutzer im Archiv, Gerät „nas“. Die Hintergrund-Analyse der vorher gesendeten Mail hatte inzwischen den Systemkontext gesetzt. Das passiert also auch mit nur einem Benutzer, etwa bei mehreren Mails nacheinander.
+- **Erwartet:** Die gesendete Mail trägt Absender, Gerät und Welt der sendenden Anfrage. So steht es in der eigenen Doku: In welt.cjs heißt es, ein Eintrag gehöre zu der Welt, in der er angelegt wird; laut db.cjs tragen Änderungen ihren Benutzer.
+- **Folge:**
+  - Das Protokoll nennt den falschen Urheber.
+  - Die Mail mit ihren Anhängen liegt in der falschen Welt oder ohne Haus und Projekt in beiden Welten.
+  - Die Konfliktprüfung beim Speichern vergleicht mit dem falschen Benutzer.
+- **Rechtsgrundlage:** keine unmittelbare Norm. Eingestuft als Widerspruch zur eigenen Doku (Nachvollziehbarkeit des Änderungsprotokolls). Prüfdatum 2026-12-02.
+- **Status:** behoben. `senden(m, { vorAblage })`: Der Server setzt den Kontext der Anfrage direkt vor der Ablage noch einmal. Ab dort läuft alles synchron bis zum Archiv-Eintrag.
+  - Servertest mit verzögertem SMTP-Ersatz; Gegenprobe ohne Fix rot.
+  - Gleiche Ursache gesucht, sonst ohne Fund:
+    - Alle übrigen Schreibwege setzen den Kontext unmittelbar vor synchronen Schreibzugriffen. Das gilt für `/api/call`, die Server-Funktionen, Hochladen, Ablegen und Einstellungen; das Zählerfoto schreibt, bevor es auf die Ziffernerkennung wartet.
+    - Hintergrundjobs (Analyse, Mail-Eingang, Bank, Bildsuche) schreiben über `dbSystem`, das den Systemkontext bei jedem Zugriff setzt.
+    - Die Module der Rechenkern-API enthalten kein `async`.
+    - Der Doppel-Schutz `X-Vorgang` ist auch bei gleichzeitigen Anfragen dicht (`laufend` wird ohne `await` dazwischen gesetzt; der Servertest prüft das mit `Promise.all`).
+    - Die Konfliktprüfung arbeitet mit Millisekunden (`%f`).
+
+## F-056 · Gelöschte Datensatznummern werden neu vergeben: alte Protokolleinträge zeigen auf den neuen Datensatz
+- **Schwere:** niedrig · **Typ:** RISIKO
+- **Ort:**
+  - Schema: alle Tabellen haben `id INTEGER PRIMARY KEY` ohne `AUTOINCREMENT`; SQLite vergibt die Nummer des gelöschten höchsten Datensatzes neu.
+  - src/views/Protokoll.tsx `protokollZiel`
+  - Tabelle `vorgangsschluessel`
+- **Beleg (Probe mit erfundenen Daten):**
+  - Person 2 wird angelegt, geändert und gelöscht. Die nächste neue Person bekommt wieder die Nummer 2.
+  - Unter Nummer 2 stehen dann die Einträge beider Personen im Protokoll. Der Link „#2“ der alten Einträge („angelegt“, „geändert“) öffnet die neue Person.
+  - Der Kommentar in Protokoll.tsx geht dagegen davon aus, dass die Seite eines gelöschten Datensatzes leer bleibt.
+- **Abgesichert (geprüft):** Rückgängig weist alle alten Einträge auf dem neuen Datensatz ab. Es vergleicht mit dem Schnappschuss bzw. meldet „Unter dieser Nummer gibt es schon wieder einen Datensatz“. Die Meldung „wurde danach noch geändert“ passt allerdings nicht ganz.
+- **Mögliche weitere Folge:** Der Doppel-Schutz speichert Antworten 60 Tage. Eine darin genannte Nummer kann inzwischen gelöscht und neu vergeben sein; ein spät abgleichendes Gerät könnte dann eine Folgeänderung, etwa ein Foto, an den neuen Datensatz hängen. Das setzt eine seltene Abfolge voraus: neu angelegt, gelöscht, neu vergeben, erst dann wiederholt.
+- **Empfehlung:** Nummern nicht wiederverwenden (`AUTOINCREMENT`, das braucht einen Tabellenumbau), oder im Protokoll nur verlinken, wenn nach dem Eintrag kein „gelöscht“ für dieselbe Nummer folgt.
+- **Status:** offen. Kein eindeutiger Fehler mit kleinem Fix, deshalb keine Codeänderung.

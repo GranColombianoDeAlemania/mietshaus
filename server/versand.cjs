@@ -29,7 +29,9 @@ module.exports = function versand({ db, passwort, dokumentOrdner, importieren })
   }
 
   // m: { an, cc, betreff, text, dokumente: [ids], ablage: { objekt_id, person_id, einheit_id } }
-  async function senden(m) {
+  // vorAblage: sets the sending request's context (user, device, world) once more. The sent mail is filed only after
+  // waiting for the mail server, and meanwhile other requests – or the background analysis – set theirs (F-055).
+  async function senden(m, { vorAblage } = {}) {
     const k = konfig();
     const an = String(m.an ?? '').trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+(\s*[,;]\s*[^@\s]+@[^@\s]+\.[^@\s]+)*$/.test(an)) throw new Error('Bitte eine gültige E-Mail-Adresse angeben.');
@@ -46,6 +48,7 @@ module.exports = function versand({ db, passwort, dokumentOrdner, importieren })
     const info = await nodemailer.createTransport(k.transport).sendMail(mail);
     // The sent mail into the archive (without the copy to oneself).
     const eml = await new MailComposer({ ...mail, bcc: undefined, messageId: info.messageId, date: new Date() }).compile().build();
+    vorAblage?.(); // from here on synchronous up to the archive entry
     const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'mietshaus-mail-'));
     try {
       const datei = path.join(ordner, `E-Mail ${String(m.betreff).replace(/[/\\:*?"<>|]/g, '_').slice(0, 60)}.eml`);
