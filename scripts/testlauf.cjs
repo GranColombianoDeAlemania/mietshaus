@@ -663,5 +663,37 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-29/F-029 nach Storno lässt sich die Auszahlung wieder buchen', [fehlerVon(() => t.darlehenAuszahlungBuchen(dl, bank)), t.saldoBis(dk, '2026-12-31')], ['kein Fehler', -10000000]);
 }
 
+// ---------- B-08: deposit (§ 551 BGB) – at most three months' cold rent; recorded deposit payments are not lost ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob } = mietshaus(t, { bezeichnung: 'Kautionshaus' });
+  const frage = (fn) => { try { fn(); return null; } catch (e) { return e.code === 'RUECKFRAGE' ? 'rückfrage' : e.message; } };
+  const w = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 60 });
+  const g = t.save('einheiten', { objekt_id: ob, nr: 2, bezeichnung: 'Laden', art: 'Gewerbe', wohnflaeche: 80 });
+  const p = t.save('personen', { anrede: 'Frau', vorname: 'K', nachname: 'Kaution' });
+  kontextSetzen(r, { rueckfrage: '1' });
+  // 600.00 € cold rent: 1,800.00 € is the limit (§ 551 Abs. 1 BGB) – one cent more is asked about, the limit itself not.
+  let v;
+  gleich('B-08 Kaution genau drei Kaltmieten: keine Rückfrage', frage(() => { v = t.save('mietverhaeltnisse', { einheit_id: w, person_id: p, beginn: '2026-01-01', kaltmiete_ct: 60000, kaution_ct: 180000 }); }), null);
+  gleich('B-08 Kaution 1 Cent über drei Kaltmieten: Rückfrage', frage(() => t.save('mietverhaeltnisse', { id: v, kaution_ct: 180001 })), 'rückfrage');
+  gleich('B-08 Kaltmiete gesenkt unter ein Drittel der Kaution: Rückfrage (Stand beim Speichern)', frage(() => t.save('mietverhaeltnisse', { id: v, kaltmiete_ct: 59999 })), 'rückfrage');
+  // Commercial lease: § 551 does not apply (§ 578 BGB does not refer to it) – no question for six months' rent.
+  gleich('B-08 Gewerbe: sechs Kaltmieten ohne Rückfrage', frage(() => t.save('mietverhaeltnisse', { einheit_id: g, person_id: p, beginn: '2026-01-01', kaltmiete_ct: 100000, kaution_ct: 600000 })), null);
+  kontextSetzen(r, { rueckfrage: null });
+  // The first of three instalments (§ 551 Abs. 2 BGB) is recorded. Deleting the contract (no payments in the books,
+  // only the automatic charges) took the deposit and its payment with it – the tenant's 600.00 € left no trace (F-031).
+  const k = t.kautionAnlegen(v);
+  t.save('kautionsbewegungen', { kaution_id: k, datum: '2026-01-01', art: 'einzahlung', betrag_ct: 60000, text: '1. Rate' });
+  const reste = () => r.prepare('SELECT count(*) AS n FROM kautionsbewegungen WHERE kaution_id = ?').get(k).n;
+  gleich('B-08/F-031 Vertrag mit Kautionszahlung nicht löschbar', [/Kaution/.test(fehlerVon(() => t.remove('mietverhaeltnisse', v))), reste()], [true, 1]);
+  gleich('B-08/F-031 Einheit mit Kautionszahlung nicht löschbar', [/Kaution/.test(fehlerVon(() => t.remove('einheiten', w))), reste()], [true, 1]);
+  gleich('B-08/F-031 Haus mit Kautionszahlung nicht löschbar', [/Kaution/.test(fehlerVon(() => t.remove('objekte', ob))), reste()], [true, 1]);
+  // A deposit only set up (no payment yet) does not hold a contract entered by mistake.
+  const v2 = t.save('mietverhaeltnisse', { einheit_id: g, person_id: p, beginn: '2027-01-01', kaltmiete_ct: 100000 });
+  t.kautionAnlegen(v2);
+  gleich('B-08/F-031 Vertrag mit leerer Kaution bleibt löschbar', fehlerVon(() => t.remove('mietverhaeltnisse', v2)), 'kein Fehler');
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

@@ -1749,6 +1749,12 @@ function api(db) {
     }),
     remove: (table, id) => {
       if (EIGENE_ART[table]) wl.zugriff(EIGENE_ART[table], id);
+      // Recorded deposit payments are the tenant's money held in trust (§ 551 Abs. 3 BGB): they keep the contract, its
+      // unit and its house, as payments in the books do (F-031). A deposit only set up, without payments, does not.
+      const kautionDran = { mietverhaeltnisse: 'k.vertrag_id = ?1', einheiten: 'k.vertrag_id IN (SELECT id FROM mietverhaeltnisse WHERE einheit_id = ?1)',
+        objekte: 'k.vertrag_id IN (SELECT m.id FROM mietverhaeltnisse m JOIN einheiten e ON e.id = m.einheit_id WHERE e.objekt_id = ?1)' }[table];
+      if (kautionDran && get(`SELECT count(*) AS n FROM kautionsbewegungen b JOIN kautionen k ON k.id = b.kaution_id WHERE ${kautionDran}`, id).n)
+        throw new Error('Dazu sind Kautionszahlungen erfasst; sie müssen erhalten bleiben. Trage stattdessen ein Vertragsende ein und rechne die Kaution ab.');
       if (table === 'beschluesse') {
         // The counter keeps the number of a deleted entry, so it is never given again.
         const b = get('SELECT objekt_id, nr FROM beschluesse WHERE id = ?', id);

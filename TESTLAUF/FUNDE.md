@@ -233,3 +233,19 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Erwartet (Vorschlag):** Rückfrage, wenn eine Sonderumlage mit gleichem Text, Datum und Betrag schon gebucht ist, oder die Maske nach dem Buchen leeren.
 - **Rechtsgrundlage:** Sonderumlage als Beschluss über Nachschüsse (§ 28 Abs. 1 WEG) – je Beschluss eine Belastung. Prüfdatum 2026-12-02.
 - **Status:** offen – nicht geändert, weil zwei gleich lautende Umlagen am selben Tag (etwa zwei Raten) denkbar sind; Entscheidung beim Eigentümer.
+
+## F-031 · Vertrag, Einheit oder Haus löschen nahm erfasste Kautionszahlungen spurlos mit
+- **Schwere:** mittel · **Typ:** BUG (Datenverlust, Widerspruch zur eigenen Regel „Zahlungen halten den Vertrag“)
+- **Ort:** electron/db.cjs `remove` (Tabellen `mietverhaeltnisse`, `einheiten`, `objekte`); Fremdschlüssel `kautionen.vertrag_id` → ON DELETE CASCADE → `kautionsbewegungen`
+- **Reproduktion (Test B-08):** Ein neuer Vertrag hat nur die automatischen Sollstellungen und als 1. Rate eine Kautionszahlung von 600,00 €. Der Vertrag lässt sich löschen, ebenso seine Einheit und das Haus. Danach gibt es 0 Kautionsbewegungen. Zahlungen in der Buchhaltung halten den Vertrag dagegen („Trage stattdessen ein Vertragsende ein“). Die Kaution läuft außerhalb der Buchhaltung und war deshalb nicht geschützt.
+- **Erwartet:** Eine erfasste Kautionszahlung bleibt erhalten, bis die Kaution abgerechnet ist. Eine nur angelegte Kaution ohne Zahlung hält einen versehentlich angelegten Vertrag nicht.
+- **Rechtsgrundlage:** Die Kaution ist vom Vermögen des Vermieters getrennt anzulegen; die Erträge stehen dem Mieter zu (§ 551 Abs. 3 BGB). Sie ist nach Ende des Mietverhältnisses abzurechnen und zurückzuzahlen. Prüfdatum 2026-12-02.
+- **Status:** behoben. Gibt es Kautionsbewegungen, lehnen Vertrag, Einheit und Haus das Löschen mit Hinweis auf Vertragsende und Kautionsabrechnung ab. Die Kaution selbst bleibt in ihrer Ansicht ausdrücklich löschbar. Geprüft und grün: Höhe höchstens drei Nettokaltmieten mit Rückfrage ab 1 Cent darüber, nicht bei Gewerbe (§ 551 Abs. 1 BGB; § 578 BGB verweist nicht auf § 551). Die Zinsberechnung ist im Rechentest abgedeckt.
+
+## F-032 · Kautionsabrechnung (PDF) ohne die seit der letzten Zinsbuchung aufgelaufenen Zinsen
+- **Schwere:** niedrig · **Typ:** RISIKO
+- **Ort:** src/views/MieteExtras.tsx `KautionDetail.abrechnung` (nimmt nur erfasste Bewegungen)
+- **Reproduktion (Code-Stelle):** Hat die Kaution einen Zinssatz und gibt es seit der letzten Zinsbuchung Zinsen (Knopf „Zinsen bis heute berechnen“ nicht benutzt), nennt der Brief einen zu kleinen „verbleibenden Betrag“. Es gibt keinen Hinweis darauf.
+- **Erwartet (Vorschlag):** Vor dem Erstellen nach `kautionZinsVorschlag(heute)` fragen bzw. die Zinsen als Zeile vorschlagen.
+- **Rechtsgrundlage:** § 551 Abs. 3 S. 3, 4 BGB (Erträge stehen dem Mieter zu und erhöhen die Sicherheit). Prüfdatum 2026-12-02.
+- **Status:** offen. Das ist eine Verbesserung der Oberfläche ohne eindeutigen Fehler, Entscheidung beim Eigentümer.
