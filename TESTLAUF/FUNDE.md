@@ -249,3 +249,29 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Erwartet (Vorschlag):** Vor dem Erstellen nach `kautionZinsVorschlag(heute)` fragen bzw. die Zinsen als Zeile vorschlagen.
 - **Rechtsgrundlage:** § 551 Abs. 3 S. 3, 4 BGB (Erträge stehen dem Mieter zu und erhöhen die Sicherheit). Prüfdatum 2026-12-02.
 - **Status:** offen. Das ist eine Verbesserung der Oberfläche ohne eindeutigen Fehler, Entscheidung beim Eigentümer.
+
+## F-033 · Wiederherstellen aus dem Änderungsprotokoll mischte die Welten (Privat/WEG)
+- **Schwere:** mittel · **Typ:** BUG (Widerspruch zur Doku „opening a record of the other world by its number is refused“ und „Two worlds that never mix“)
+- **Ort:** electron/db.cjs `rueckgaengig`, Zweig „gelöscht“ (direktes INSERT ohne `weltPruefen`); Spaltenauswahl nur aus `TABLES`
+- **Reproduktion (Test B-15):**
+  1. In der WEG-Welt ließen sich ein gelöschtes privates Projekt und der Posten eines privaten Projekts wiederherstellen. Die beiden anderen Rückgängig-Wege („angelegt“ und „geändert“) lehnen das über `remove` und `save` ab.
+  2. Ein WEG-Projekt ohne Haus kam nach Löschen und Wiederherstellen als **privates** Projekt zurück, auch wenn das Wiederherstellen in der WEG-Welt geschah: `bereich` 'weg' → 'privat'. Grund ist, dass `bereich` nicht in `TABLES.projekte` steht und deshalb der Standardwert griff. Das Projekt verschwand aus der WEG-Welt und tauchte privat auf.
+- **Erwartet:** Ein Eintrag der anderen Welt lässt sich von hier nicht wiederherstellen. Ein wiederhergestellter Eintrag kommt in seine eigene Welt zurück.
+- **Rechtsgrundlage:** keine (Datenintegrität). Prüfdatum 2026-12-02.
+- **Status:** behoben. `weltWiederherstellen` prüft die Verweise und die eigene Weltspalte gegen die aktuelle Welt. Zurückgeschrieben werden zusätzlich `projekte.bereich` sowie bei Dokumenten `welt` und, falls die Ziele noch existieren, `projekt_id` und `vorgang_id`.
+
+## F-034 · Endgültig gelöschtes Dokument ließ sich aus dem Protokoll „wiederherstellen“ – ohne Datei
+- **Schwere:** niedrig · **Typ:** BUG (kaputter Datensatz)
+- **Ort:** electron/db.cjs `rueckgaengig`, Zweig „gelöscht“; electron/archiv.cjs `endgueltig`; server/server.cjs entfernt danach die Datei (`dateienEntfernen`)
+- **Reproduktion (Test B-15):** Dokument in den Papierkorb, dann endgültig löschen; die Datei wird vom Server entfernt. „Rückgängig“ im Protokoll meldete trotzdem „wiederhergestellt“. Es entstand ein Eintrag im Papierkorb ohne Datei, ohne Volltext (`dokumente_fts`) und ohne OCR, Prüfsumme und Analyse. Diese Spalten stehen nicht in `TABLES`.
+- **Erwartet:** Ablehnen mit Hinweis auf den Papierkorb, solange die Datei nicht mehr existiert.
+- **Rechtsgrundlage:** keine. Prüfdatum 2026-12-02.
+- **Status:** behoben. Ein Dokument, das im Papierkorb lag und dessen Datei kein anderer Eintrag mehr nutzt, wird nicht wiederhergestellt. Hinweis: Ein Dokument, das über das allgemeine `remove` gelöscht und aus dem Protokoll zurückgeholt wird, verliert weiterhin Volltext und OCR. Das ist eine Verbesserung, über die der Eigentümer entscheidet.
+
+## F-035 · Vorgänge, Termine, Projektaufgaben und Zähler stehen nicht im Änderungsprotokoll
+- **Schwere:** niedrig · **Typ:** VERBESSERUNG
+- **Ort:** electron/db.cjs `PROTOKOLLIERT`
+- **Beobachtung (Probe B-15):** Für Vorgänge entstehen keine Protokolleinträge, also gibt es weder Nachweis noch Rückgängig. Wird ein Zähler gelöscht, landen seine Zählerstände als „gelöscht“ im Protokoll. Sie lassen sich aber nicht zurückholen, weil der Zähler selbst fehlt; der Fremdschlüssel schlägt fehl.
+- **Erwartet (Vorschlag):** Zähler in `PROTOKOLLIERT` aufnehmen, denn die Ablesewerte sind Grundlage der Heizkostenabrechnung (§§ 4–6 HeizkostenV). Für Vorgänge und Termine entscheidet der Eigentümer.
+- **Rechtsgrundlage:** § 6 HeizkostenV (Verbrauchserfassung als Abrechnungsgrundlage). Prüfdatum 2026-12-02.
+- **Status:** offen. Kein eindeutiger Fehler, deshalb nicht geändert.

@@ -12,15 +12,15 @@
 
 ## Stand
 - Startphase abgeschlossen. Prüfrunde 1 läuft (Backlog von oben).
-- Erledigt: B-01 (F-002, F-003), B-02 (F-004, F-015), B-03 (F-005; F-008 Rechtsfrage), B-04/B-06 (F-006, F-007), B-05 grün, B-07 grün, B-09/B-10 grün, B-12 (F-009, F-010), B-13 grün, B-14 grün, F-011 (Rechte, aus B-28/F), B-16 (F-012), B-17 (F-013, F-014), B-19 (F-016), B-21 (F-017; F-018 Rechtsfrage), B-23 (F-019, F-020, F-021, F-022), B-20 (F-023), B-26 (F-025, Sonderumlage grün), B-27 (F-024), B-29 (F-026, F-027, F-029; F-028 und F-030 Risiken), B-08 (F-031; F-032 Risiko).
-- Letzter Commit: F-031 (B-08). `npm test` grün: Rechentest 813, Sicherung 31, Claude/Rückgängig 33, Server 214, FinTS 23; Testlauf 123.
+- Erledigt: B-01 (F-002, F-003), B-02 (F-004, F-015), B-03 (F-005; F-008 Rechtsfrage), B-04/B-06 (F-006, F-007), B-05 grün, B-07 grün, B-09/B-10 grün, B-12 (F-009, F-010), B-13 grün, B-14 grün, F-011 (Rechte, aus B-28/F), B-16 (F-012), B-17 (F-013, F-014), B-19 (F-016), B-21 (F-017; F-018 Rechtsfrage), B-23 (F-019, F-020, F-021, F-022), B-20 (F-023), B-26 (F-025, Sonderumlage grün), B-27 (F-024), B-29 (F-026, F-027, F-029; F-028 und F-030 Risiken), B-08 (F-031; F-032 Risiko), B-15 (F-033, F-034; F-035 Verbesserung).
+- Letzter Commit: F-033/F-034 (B-15). `npm test` grün: Rechentest 813, Sicherung 31, Claude/Rückgängig 33, Server 214, FinTS 23; Testlauf 136.
 
 ## Nächste fünf Schritte
-1. B-15 Welt-Trennung über direkte IDs (auch Wiederherstellen aus dem Protokoll)
-2. B-11 Verzugszinsen-Randfälle (Basiszinswechsel, Teilzahlung)
-3. B-24 Index-/Staffelmiete (§§ 557a, 557b BGB)
-4. BERICHT.md auf Stand F-032 bringen
-5. B-25 GiroCode-Betrag = Briefbetrag
+1. B-11 Verzugszinsen-Randfälle (Basiszinswechsel, Teilzahlung)
+2. B-24 Index-/Staffelmiete (§§ 557a, 557b BGB)
+3. BERICHT.md auf Stand F-035 bringen
+4. B-25 GiroCode-Betrag = Briefbetrag
+5. B-18 Teilmonate (Ein-/Auszug, Umlage tagesgenau)
 
 ## Zähler
-- Funde: 32 (kritisch 0, hoch 9, mittel 15, niedrig 8; davon 2 Rechtsfragen, 4 Risiken offen) · behoben: 26 · Backlog-Punkte erledigt: 22
+- Funde: 35 (kritisch 0, hoch 9, mittel 16, niedrig 10; davon 2 Rechtsfragen, 4 Risiken offen) · behoben: 28 · Backlog-Punkte erledigt: 23

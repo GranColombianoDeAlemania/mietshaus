@@ -695,5 +695,54 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-08/F-031 Vertrag mit leerer Kaution bleibt löschbar', fehlerVon(() => t.remove('mietverhaeltnisse', v2)), 'kein Fehler');
 }
 
+// ---------- B-15: the two worlds (Privat, WEG) – a record of the other world is not reached by its number ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob: privat } = mietshaus(t, { bezeichnung: 'Privathaus' });
+  const weg = t.neuesObjekt({ bezeichnung: 'WEG-Haus', art: 'weg', strasse: 'Gemeinschaftsweg 1', plz: '10115', ort: 'Berlin' });
+  const welt = (w) => kontextSetzen(r, { welt: w });
+  const eintrag = (tabelle, id, aktion) => r.prepare('SELECT id FROM protokoll WHERE tabelle = ? AND datensatz = ? AND aktion = ? ORDER BY id DESC').get(tabelle, id, aktion)?.id;
+  const anderWelt = (f) => /Welt Privat/.test(fehlerVon(f));
+  const da = (tabelle, id) => r.prepare(`SELECT count(*) AS n FROM ${tabelle} WHERE id = ?`).get(id).n;
+  welt('privat');
+  const vg = t.save('vorgaenge', { objekt_id: privat, titel: 'Heizung privat' });
+  const pj = t.save('projekte', { titel: 'Privates Projekt' });
+  t.save('projekte', { id: pj, titel: 'Privates Projekt (geändert)' });
+  const pj2 = t.save('projekte', { titel: 'Zweites privates Projekt' });
+  const pp = t.save('projektposten', { projekt_id: pj, art: 'rechnung', titel: 'Material', betrag_ct: 10000 });
+  welt('weg');
+  // Opening, changing, deleting and undoing creation or change are refused from the WEG world (as documented).
+  gleich('B-15 privater Vorgang aus WEG nicht zu öffnen', anderWelt(() => t.get('vorgaenge', vg)), true);
+  gleich('B-15 … nicht zu ändern', anderWelt(() => t.save('vorgaenge', { id: vg, titel: 'x' })), true);
+  gleich('B-15 … nicht zu löschen', anderWelt(() => t.remove('vorgaenge', vg)), true);
+  gleich('B-15 Änderung eines privaten Projekts nicht über „Rückgängig“ zurückzunehmen', anderWelt(() => t.protokollRueckgaengig(eintrag('projekte', pj, 'geändert'))), true);
+  gleich('B-15 Neuanlage eines privaten Projekts nicht über „Rückgängig“ zu löschen', [anderWelt(() => t.protokollRueckgaengig(eintrag('projekte', pj2, 'angelegt'))), da('projekte', pj2)], [true, 1]);
+  gleich('B-15 WEG-Vorgang darf nicht an das Privathaus', /beiden Welten|Welt Privat/.test(fehlerVon(() => t.save('vorgaenge', { objekt_id: privat, titel: 'falsch' }))), true);
+  // Deleted in the private world, the WEG world brought it back from the change log – the one path without the check.
+  welt('privat');
+  t.remove('projektposten', pp);
+  t.remove('projekte', pj2);
+  welt('weg');
+  gleich('B-15/F-033 gelöschtes privates Projekt nicht aus der WEG-Welt wiederherstellbar', [anderWelt(() => t.protokollRueckgaengig(eintrag('projekte', pj2, 'gelöscht'))), da('projekte', pj2)], [true, 0]);
+  gleich('B-15/F-033 gelöschter Posten eines privaten Projekts ebenso', [anderWelt(() => t.protokollRueckgaengig(eintrag('projektposten', pp, 'gelöscht'))), da('projektposten', pp)], [true, 0]);
+  welt('privat');
+  gleich('B-15/F-033 in der eigenen Welt geht das Wiederherstellen', [t.protokollRueckgaengig(eintrag('projekte', pj2, 'gelöscht')), t.protokollRueckgaengig(eintrag('projektposten', pp, 'gelöscht'))], ['wiederhergestellt', 'wiederhergestellt']);
+  // A WEG project (no house) deleted and brought back – also in the WEG world – came back as a private one: the world
+  // column is not among the form's columns that the restore writes (F-033).
+  welt('weg');
+  const wp = t.save('projekte', { titel: 'WEG-Büroumzug' });
+  t.remove('projekte', wp);
+  gleich('B-15/F-033 wiederhergestelltes WEG-Projekt bleibt in der WEG-Welt', [t.protokollRueckgaengig(eintrag('projekte', wp, 'gelöscht')), r.prepare('SELECT bereich FROM projekte WHERE id = ?').get(wp)?.bereich], ['wiederhergestellt', 'weg']);
+  // A document deleted for good (trash emptied, file removed by the server) came back from the log without its file (F-034).
+  welt('privat');
+  const dok = t.save('dokumente', { objekt_id: privat, titel: 'Rechnung Heizung', datei: 'test-heizung.pdf', status: 'abgelegt' });
+  t.dokumentLoeschen([dok]);
+  gleich('B-15/F-034 endgültiges Löschen meldet die Datei zum Entfernen', t.dokumentEndgueltig([dok]), ['test-heizung.pdf']);
+  gleich('B-15/F-034 endgültig gelöschtes Dokument nicht aus dem Protokoll zurückholbar', [/endgültig gelöscht/.test(fehlerVon(() => t.protokollRueckgaengig(eintrag('dokumente', dok, 'gelöscht')))), da('dokumente', dok)], [true, 0]);
+  kontextSetzen(r, { welt: null });
+  gleich('B-15 ohne Welt (Claude, Hintergrund) ist alles erreichbar', !!t.get('vorgaenge', vg) && !!t.get('projekte', pj2) && !!weg, true);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

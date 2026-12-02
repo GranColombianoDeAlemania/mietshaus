@@ -1676,6 +1676,22 @@ function api(db) {
     if (table === 'projekte' && row.id) teile.push(['projekt', row.id]);
     wl.gleich(...teile);
   }
+  // The same for a deleted record brought back from the change log (rueckgaengig): it does not exist yet, so its world
+  // comes from its links and its own world column. Returns those world columns, which the form (TABLES) leaves out –
+  // without them a WEG project came back as a private one (F-033).
+  function weltWiederherstellen(table, alt) {
+    const teile = (WELT_VERWEISE[table] ?? []).map(([art, spalte]) => [art, alt[spalte] ?? null]);
+    for (const [art, id] of teile) if (id != null) wl.zugriff(art, id);
+    wl.gleich(...teile);
+    const eigene = table === 'projekte' ? alt.bereich : table === 'dokumente' && alt.objekt_id == null && alt.projekt_id == null ? alt.welt : null;
+    const jetzt = wl.aktuelle();
+    if ((eigene === 'privat' || eigene === 'weg') && jetzt && eigene !== jetzt)
+      throw new Error(`Dieser Eintrag gehört zur Welt ${weltModul.NAME[eigene]}. Wechsle oben links die Welt, um ihn wiederherzustellen.`);
+    const gibt = (t, id) => id != null && !!get(`SELECT 1 FROM ${t} WHERE id = ?`, id);
+    if (table === 'projekte') return ['bereich'].filter((k) => k in alt);
+    if (table === 'dokumente') return ['welt', ...(gibt('projekte', alt.projekt_id) ? ['projekt_id'] : []), ...(gibt('vorgaenge', alt.vorgang_id) ? ['vorgang_id'] : [])].filter((k) => k in alt);
+    return [];
+  }
   // A world condition for liste() on these tables.
   const weltListe = (table) => ({
     projekte: `(${weltModul.KW} IS NULL OR bereich = ${weltModul.KW})`,
@@ -2086,7 +2102,12 @@ function api(db) {
         return 'zurückgesetzt';
       }
       if (jetzt) throw new Error('Unter dieser Nummer gibt es schon wieder einen Datensatz.');
-      const keys = ['id', ...spalten.filter((k) => k in (alt ?? {}))];
+      // A document deleted for good: its file is gone (F-034). Documents come back from the trash until it is emptied.
+      if (p.tabelle === 'dokumente' && alt?.status === 'papierkorb' && !get('SELECT 1 FROM dokumente WHERE datei = ?', alt.datei))
+        throw new Error('Dieses Dokument wurde endgültig gelöscht, seine Datei gibt es nicht mehr. Gelöschte Dokumente lassen sich nur aus dem Papierkorb zurückholen, solange er nicht geleert ist.');
+      // As undoing a creation or a change (through remove and save): not from the other world, and back into its own (F-033).
+      const weltSpalten = weltWiederherstellen(p.tabelle, alt ?? {});
+      const keys = ['id', ...spalten.filter((k) => k in (alt ?? {})), ...weltSpalten];
       db.prepare(`INSERT INTO ${p.tabelle} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(...keys.map((k) => alt[k] ?? null));
       if (SYNC.has(p.tabelle)) bh.syncKonten();
       sollNachziehen(vertragVon(p.tabelle, p.datensatz));
