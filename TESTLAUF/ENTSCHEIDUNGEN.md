@@ -21,3 +21,9 @@
 - **E-10 (2026-12-02):** F-061: Ein Termin einer Dauerausgabe im festgeschriebenen Zeitraum bleibt stehen. Er wird weder übersprungen noch umdatiert. Behoben ist nur, dass er die übrigen Dauerausgaben anhielt.
   - Begründung: Überspringen ließe eine echte Lastschrift aus den Büchern fallen. Umdatieren auf den ersten offenen Tag wäre eine Buchungsentscheidung mit Folgen für die Abrechnungen. Beides entscheidet der Eigentümer (BERICHT, Risiken Punkt 9).
   - Ein Hinweis im Cockpit wäre eine neue Funktion und kommt deshalb nur auf Wunsch.
+
+## E-11 · cross-spawn per Lockfile-Update (2026-12-02)
+- **Anlass:** F-001 blockiert die CI (Audit-Schritt) und damit jedes Release.
+- **Entscheidung:** Der Eigentümer hat das Paket-Update ausdrücklich beauftragt („Mach beide Pakete fertig“). Nur `cross-spawn` wird angehoben, innerhalb der vom MCP-SDK erlaubten Spanne `^7.0.5`; keine neue Abhängigkeit, package.json unverändert.
+- **Nicht gemacht:** die übrigen mittleren Funde (hono, fast-xml-parser). Kleinster Eingriff; sie blockieren nichts und sind hier nicht von außen erreichbar.
+

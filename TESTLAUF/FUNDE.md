@@ -12,7 +12,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - **Ausnutzbar hier nicht:** Die Lücke betrifft nur Windows, und die App nutzt vom SDK nur `StdioServerTransport` (electron/mcp.cjs). cross-spawn braucht nur die Client-Seite.
   - **Aber die CI bricht ab:** `npm audit --omit=dev --audit-level=high` endet mit Code 1, lokal geprüft. Der letzte CI-Lauf (01.12.2026, Lauf 46761516573) scheiterte genau an diesem Schritt, Mac-Build und Docker-Image wurden übersprungen. master hat dieselbe Version im Lockfile. Das nächste Release würde also nicht gebaut.
   - **Kleinste Abhilfe:** `npm update cross-spawn`. Das SDK verlangt `^7.0.5`, also hebt ein reines Lockfile-Update auf 7.1.2 ohne Änderung an package.json; das SDK selbst ist schon die neueste Version. Daneben sind hono und @hono/node-server (mittel) sowie fast-xml-parser (mittel) offen.
-- **Status:** offen (Paket-Updates nicht eigenmächtig, E-05 – Risiko für Laufzeitverhalten; Empfehlung im Bericht). **Vor dem nächsten Release nötig.**
+- **Status:** behoben (2026-12-02, auf ausdrücklichen Wunsch des Eigentümers, E-11). `npm update cross-spawn` hebt nur das Lockfile von 7.0.6 auf 7.1.2; package.json unverändert. Danach endet `npm audit --omit=dev --audit-level=high` mit Code 0 (lokal geprüft), alle Testreihen grün. Weiter offen (mittel, CI bricht daran nicht ab): hono/@hono/node-server (nur im MCP-SDK, Stdio – über das Netz nicht erreichbar) und fast-xml-parser über lib-fints (Antworten des Bankservers).
 
 ## F-002 · Sperre der Festschreibung prüfte beim Ändern nur das alte Datum
 - **Schwere:** niedrig · **Typ:** RISIKO
