@@ -259,5 +259,39 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-07 Beginn 15.3.2025 → früheste Erhöhung 1.7.2026', t.mieterhoehungPruefen(v2, 44000, '2026-07-01', 20, '2026-01-10').frueheste_wirkung, '2026-07-01');
 }
 
+// ---------- B-09: deadline for the statement (§ 556 Abs. 3 BGB, §§ 187 f. BGB) ----------
+{
+  const { nkFrist } = require('../electron/buchhaltung.cjs');
+  gleich('B-09 Abrechnungsfrist: 31.12. → 31.12. Folgejahr, 30.6. → 30.6., 28.2.2027 (Monatsende) → 29.2.2028, 15.3. → 15.3.',
+    [nkFrist('2025-12-31'), nkFrist('2026-06-30'), nkFrist('2027-02-28'), nkFrist('2025-03-15')], ['2026-12-31', '2027-06-30', '2028-02-29', '2026-03-15']);
+}
+
+// ---------- B-10: heating costs by consumption and area (§§ 7, 8 HeizkostenV) ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank, kat } = mietshaus(t);
+  const e1 = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 60 });
+  const e2 = t.save('einheiten', { objekt_id: ob, nr: 2, bezeichnung: 'W2', art: 'Wohnung', wohnflaeche: 40 });
+  const pe = (n) => t.save('personen', { anrede: 'Frau', vorname: 'H', nachname: n });
+  t.save('mietverhaeltnisse', { einheit_id: e1, person_id: pe('Warm'), beginn: '2024-01-01', kaltmiete_ct: 60000, hk_vz_ct: 15000 });
+  t.save('mietverhaeltnisse', { einheit_id: e2, person_id: pe('Kalt'), beginn: '2024-01-01', kaltmiete_ct: 40000, hk_vz_ct: 8000 });
+  t.save('umlageschluessel', { objekt_id: ob, bezeichnung: 'Wärme', einheit: 'kWh', typ: 'zaehler', zaehler_art: 'waerme' });
+  const z1 = t.save('zaehler', { objekt_id: ob, einheit_id: e1, art: 'waerme', nummer: 'H1', einheit: 'kWh', faktor: 1 });
+  const z2 = t.save('zaehler', { objekt_id: ob, einheit_id: e2, art: 'waerme', nummer: 'H2', einheit: 'kWh', faktor: 1 });
+  t.ablesung('2024-12-31', { [z1]: 1000, [z2]: 500 });
+  t.ablesung('2025-12-31', { [z1]: 4000, [z2]: 1500 });
+  t.buchen({ objekt_id: ob, datum: '2025-02-01', text: 'Heizöl', positionen: [{ soll_id: kat('bk04'), haben_id: bank, betrag_ct: 300000 }] });
+  t.sollstellung(ob, '2025-01', '2025-12');
+  const a = t.nkAbrechnung(ob, '2025-01-01', '2025-12-31', { heizung: 'intern', verbrauchsanteil: 70 });
+  // By hand: 3,000 € → 70 % = 2,100 € by consumption 3,000 : 1,000 kWh = 1,575 / 525 €; 30 % = 900 € by area 60 : 40 = 540 / 360 €.
+  const heiz = (id) => a.ergebnisse.filter((x) => x.segment.einheit.id === id).reduce((s, x) => s + x.heiz_ct, 0);
+  gleich('B-10 Heizkosten 70/30 (von Hand: 2.115 € und 885 €)', [heiz(e1), heiz(e2)], [211500, 88500]);
+  gleich('B-10 Heizkosten: Summe = Kosten', heiz(e1) + heiz(e2), 300000);
+  const vz = a.ergebnisse.filter((x) => x.segment.vertrag).map((x) => [x.hk_vz_ct, x.ergebnis_ct]).sort((p, q) => p[0] - q[0]);
+  // Advance payments 12 × 80 € = 960 € and 12 × 150 € = 1,800 €: results 885 − 960 = −75 € and 2,115 − 1,800 = 315 €.
+  gleich('B-10 Ergebnis nach Vorauszahlungen (Gutschrift −75 €, Nachzahlung 315 €)', vz, [[96000, -7500], [180000, 31500]]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;
