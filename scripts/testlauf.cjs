@@ -293,5 +293,28 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-10 Ergebnis nach Vorauszahlungen (Gutschrift −75 €, Nachzahlung 315 €)', vz, [[96000, -7500], [180000, 31500]]);
 }
 
+// ---------- B-12: CSV exports – a cell must never start a formula (CSV/formula injection) ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank, kat } = mietshaus(t);
+  // A transfer whose purpose an outsider chose ends up as a booking text.
+  t.buchen({ objekt_id: ob, datum: '2025-05-05', text: '=HYPERLINK("http://boese.example";"Klick")', positionen: [{ soll_id: kat('instandhaltung'), haben_id: bank, betrag_ct: 1234 }] });
+  t.buchen({ objekt_id: ob, datum: '2025-05-06', text: '@SUMME(1+1)', positionen: [{ soll_id: kat('instandhaltung'), haben_id: bank, betrag_ct: 100 }] });
+  t.buchen({ objekt_id: ob, datum: '2025-05-07', text: 'Gutschrift', positionen: [{ soll_id: bank, haben_id: kat('instandhaltung'), betrag_ct: 500 }] });
+  const paket = t.steuerpaketDaten(ob, 2025);
+  const zellen = paket.journal.replace(/^﻿/, '').split('\r\n').flatMap((z) => z.match(/("([^"]|"")*"|[^;]*)(;|$)/g).map((c) => c.replace(/;$/, '').replace(/^"|"$/g, '').replace(/""/g, '"')));
+  gleich('B-12/F-009 keine Zelle beginnt mit = + @ (Formel)', zellen.filter((c) => /^[=+@]/.test(c)), []);
+  gleich('B-12/F-009 Text bleibt lesbar (mit vorangestelltem Apostroph)', zellen.includes(`'=HYPERLINK("http://boese.example";"Klick")`), true);
+  gleich('B-12 negative Beträge bleiben Zahlen', paket.journal.includes(';-') || !paket.journal.includes("'-"), true);
+}
+
+// ---------- B-12 (same cause): calendar feed – a title cannot start a new line ----------
+{
+  const { ics } = require('../server/ics.cjs');
+  const feed = ics([{ art: 'termin', datum: '2026-12-10', titel: 'Begehung\rATTACH:http://boese.example/x\r\nX-EVIL:1' }], { jetzt: new Date('2026-12-02T10:00:00Z') });
+  gleich('B-12/F-010 kein eingeschleuster Kalendereintrag (CR, CRLF)', feed.split('\r\n').some((z) => /^(ATTACH|X-EVIL)/.test(z)) || /\r(?!\n)/.test(feed), false);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

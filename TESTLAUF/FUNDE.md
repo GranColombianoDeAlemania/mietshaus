@@ -66,3 +66,17 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Bewertung:** Üblich ist „nach Wohneinheiten“; eine Garage verursacht keinen Hausmüll. Es kann aber gewollt sein (z. B. Hausmeister über alle Einheiten). Keine eigenmächtige Änderung.
 - **Empfehlung:** einen zweiten Standardschlüssel „Wohneinheiten“ (ohne Garage/Stellplatz/Keller) anbieten oder beim Zuordnen warnen. Rechtsgrundlage: § 556a Abs. 1 BGB, Prüfdatum 2026-12-02.
 - **Status:** offen (Entscheidung des Eigentümers).
+
+## F-009 · CSV-Exporte ohne Schutz gegen Formel-Injection
+- **Schwere:** mittel · **Typ:** BUG (Sicherheit)
+- **Ort:** electron/auswertung.cjs `steuerpaketDaten` (Journal, Salden, Kontenblätter), src/views/Export.tsx (Listen-Export)
+- **Reproduktion:** Buchungstext `=HYPERLINK("http://boese.example";"Klick")` (z. B. aus dem Verwendungszweck einer Überweisung, den ein Fremder bestimmt) → im Steuerberater-Journal steht die Zelle unverändert; Excel/Numbers führen sie als Formel aus. Test B-12.
+- **Erwartet:** Zellen, die mit `=`, `+`, `@`, Tab/CR oder `-` (ohne folgende Ziffer) beginnen, werden mit einem Apostroph entschärft; Beträge bleiben Zahlen.
+- **Rechtsgrundlage:** – (OWASP „CSV Injection“), Prüfdatum 2026-12-02.
+- **Status:** behoben in beiden CSV-Funktionen.
+
+## F-010 · Kalender-Abo: einzelnes CR im Titel nicht entschärft
+- **Schwere:** niedrig · **Typ:** BUG (Sicherheit)
+- **Ort:** server/ics.cjs `text`
+- **Reproduktion:** Termin-Titel mit `\r` → roh im Feed; Kalender, die ein einzelnes CR als Zeilenende lesen, sehen eine eingeschleuste Eigenschaft (z. B. `ATTACH:`). Test B-12.
+- **Status:** behoben – jede Art Zeilenumbruch wird zu `\n` (RFC 5545).

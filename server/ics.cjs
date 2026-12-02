@@ -2,7 +2,8 @@
 // timed ones for appointments. No amounts and no tenant names – a subscribed calendar may be copied into a cloud.
 const crypto = require('node:crypto');
 
-const text = (t) => String(t ?? '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, (c) => `\\${c}`);
+// Every kind of line break (also a lone CR, which some clients read as a new line) becomes \n (F-010).
+const text = (t) => String(t ?? '').replace(/\\/g, '\\\\').replace(/\r\n?|\n/g, '\\n').replace(/[,;]/g, (c) => `\\${c}`);
 // Lines longer than 75 bytes are folded (a space at the start of the next line continues it).
 function falten(zeile) {
   const teile = [];

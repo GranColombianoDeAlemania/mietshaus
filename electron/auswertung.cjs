@@ -411,8 +411,11 @@ module.exports = function auswertung({ db, all, get, tx, bh, ab }) {
   function steuerpaketDaten(objektId, jahr) {
     const von = `${jahr}-01-01`, bis = `${jahr}-12-31`;
     const o = get('SELECT * FROM objekte WHERE id = ?', objektId);
+    // A cell that starts like a formula (=, +, @, tab, or – not followed by a digit) gets an apostrophe: booking texts
+    // come from outside (bank purpose) and must not run as formulas in the spreadsheet (F-009).
     const csv = (kopf, zeilen) => '\ufeff' + [kopf, ...zeilen].map((z) => z.map((c) => {
-      const s = String(c ?? '');
+      let s = String(c ?? '');
+      if (/^[=+@\t\r]/.test(s) || /^-(?!\d)/.test(s)) s = `'${s}`;
       return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     }).join(';')).join('\r\n');
     const betrag = (ct) => ((ct ?? 0) / 100).toFixed(2).replace('.', ',');

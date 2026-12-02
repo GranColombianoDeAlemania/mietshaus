@@ -8,8 +8,10 @@ import { hinweis } from '../frage';
 // Semicolon CSV with UTF-8 BOM so Excel and Numbers open umlauts correctly.
 const csv = (kopf: string[], zeilen: (string | number | null | undefined)[][]) =>
   '﻿' + [kopf, ...zeilen].map((z) => z.map((c) => {
-    const s = c == null ? '' : typeof c === 'number' ? String(c).replace('.', ',') : String(c);
-    return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    let s = c == null ? '' : typeof c === 'number' ? String(c).replace('.', ',') : String(c);
+    // Text that starts like a formula gets an apostrophe, so the spreadsheet shows it instead of running it (F-009).
+    if (typeof c !== 'number' && (/^[=+@\t\r]/.test(s) || /^-(?!\d)/.test(s))) s = `'${s}`;
+    return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   }).join(';')).join('\r\n');
 
 const cent = (ct: number | null | undefined) => (ct == null ? '' : ((ct ?? 0) / 100).toFixed(2).replace('.', ','));
