@@ -401,6 +401,9 @@ How the depth was found: the installer of a personal finance program the user ow
 - Splitting a payment: one transfer for several contracts of the same payer is split when it is exactly their monthly amounts; „Aufteilen…“ splits by hand over any accounts; a learned rule remembers the split.
 - History per tenant, unit and contract: notes with @mentions (the user gets it in the bell), changes from the change log (who, which fields, app or Claude), events; filter for notes, changes and events. The contract page has its own history. Notes and own fields are part of the data disclosure and of the anonymisation.
 - Own fields (Settings → Zusatzfelder) for houses, units, people, tenancies and ownerships: text, number, date, yes/no or a choice; in the forms under „Weitere Angaben“ and on the record's page.
+- Test run (TESTLAUF/): 63 findings, 49 fixed with tests – among them double booking of statements on repeated clicks, deleting a house took its books along, loan interest after a special repayment, the lock (GoBD) could be taken back, mail passwords redirectable, worlds Privat/WEG mixed by background jobs, a recurring expense in a locked period stopped all others (now also shown in the cockpit).
+- Robustness: scanned PDF pages rendered at most 25 MP, OCR for the first 50 pages, images over 100 MP not decoded (measured from the header), a document being read when the server ends is marked failed instead of read again and again.
+- Hourly automation 12× faster (index for the charge lookup: 5.8 s → 0.5 s at 250 contracts); CI audit green again (cross-spawn 7.1.2).
 
 ### 0.31.0 – passwords: change and forgot
 
