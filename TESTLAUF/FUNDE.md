@@ -749,3 +749,34 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Gleiche Ursache gesucht:**
   - Geprüft wurden die Schleifen der Hintergrundjobs. Bildsuche und Erinnerungen fangen schon je Eintrag ab. Die Pflicht-Vorgänge legen nur Vorgänge an und buchen nicht. Die Sollstellung überspringt gesperrte Monate und Verträge ohne Konto. Kein weiterer Fund.
   - Der Automatik-Lauf ruft die Sollstellung ohne eigenes Abfangen auf. Würfe sie, fielen auch Pflichten, Dauerausgaben und die DSGVO-Löschungen dieses Laufs aus. Ein Weg dorthin wurde nicht gefunden, deshalb kein Fund.
+
+## F-062 · Analyse ohne Größengrenze: Ein winziges PDF mit riesiger Seite oder sehr vielen Seiten belegt Gigabytes bzw. Stunden – auch über den Mail-Eingang
+- **Schwere:** mittel · **Typ:** RISIKO (Robustheit, Verfügbarkeit). Gefunden bei Runde 2, Robustheit der Eingaben.
+- **Ort:**
+  - electron/pdf.cjs `pdfLesen`: Seiten ohne Textebene werden mit Faktor 2,8 gerendert (`createCanvas(Math.ceil(viewport.width), …)`), ohne Obergrenze für Pixel oder Seitenzahl.
+  - electron/analyse.cjs `warteschlange` / electron/archiv.cjs `zuAnalysieren`: Ein Dokument bleibt `analyse = 'offen'`, bis die Analyse fertig ist oder einen Fehler meldet.
+  - electron/eingang.cjs `mailAbrufen`: Anhänge werden von jedem Absender übernommen (nur die Dateiendung wird geprüft) und laufen danach von selbst in die Analyse.
+- **Beleg (Messung 2026-12-02, Probe im Scratchpad, eigener Prozess, keine OCR):**
+
+  | Seite (pt) | Datei | Bild (px) | Speicher-Spitze |
+  |---|---|---|---|
+  | 595 × 595 | 431 Byte | 1666 × 1666 | 142 MB |
+  | 2000 × 2000 | 433 Byte | 5600 × 5600 | 250 MB |
+  | 4000 × 4000 | 433 Byte | 11200 × 11200 | 586 MB |
+
+  - Der Bedarf wächst mit der Pixelzahl (Breite × Höhe × 4 Byte).
+  - Die Seitengröße erlaubt PDF bis 14 400 × 14 400 pt. Das ergibt hier 40 320 × 40 320 px, also rund 6,5 GB für eine Seite einer Datei von unter 1 KB.
+  - Auf einem NAS mit 2–4 GB RAM beendet das den Serverprozess. Danach bleibt das Dokument `offen`, wird beim Neustart wieder analysiert und beendet ihn erneut (Absturzschleife).
+  - Seitenzahl: Rendern einer leeren A4-Seite dauert rund 0,2 s, dazu kommt OCR je Seite. Ein PDF mit 10 000 leeren Seiten ist klein, hält die Warteschlange aber stundenlang an und legt 10 000 Vorschaubilder ab.
+  - Ein echter Absturz wurde hier nicht vorgeführt (8 GB RAM, Arbeitsrechner des Eigentümers). Deshalb ist der Fund als RISIKO eingestuft, nicht als BUG.
+- **Gleiche Ursache:**
+  - Fotos und Bilder werden voll dekodiert, bevor ihre Größe bekannt ist: `ziffernLesen` (Zählerfoto) und die Bildsuche (`bildsuche.cjs`, `loadImage` im Hauptprozess) mit @napi-rs/canvas, die Foto-OCR in Tesseract (eigener Worker, aber derselbe Prozessspeicher).
+  - HEIC läuft in einem eigenen Prozess mit 200 MB Puffer und ist abgeschottet.
+  - XML (E-Rechnung) wird ohne Entitäten zerlegt, deshalb gibt es kein Entity-Expansion-Risiko. Office-Dateien werden nicht entpackt, deshalb gibt es kein Zip-Bomben-Risiko.
+- **Rechtsgrundlage:** keine (Robustheit). Prüfdatum 2026-12-02.
+- **Vorschlag (nicht eigenmächtig umgesetzt):**
+  1. Den Renderfaktor je Seite so begrenzen, dass Breite × Höhe höchstens z. B. 25 Megapixel ergibt. A4 bleibt unverändert bei 2,8 (3,9 MP), A0 würde verkleinert.
+  2. Die OCR auf die ersten z. B. 50 Seiten begrenzen und den Rest im Dokument vermerken.
+  3. Bilder vor dem Dekodieren an den Kopfdaten messen (z. B. `exifr` oder PNG/JPEG-Header) und oberhalb einer Grenze nicht dekodieren.
+  4. Den Status vor der Analyse auf „läuft“ setzen. Ein beim Start noch laufendes Dokument wird als Fehler markiert („Analyse abgebrochen“) statt wiederholt.
+- **Status:** offen (Risiko an den Eigentümer).

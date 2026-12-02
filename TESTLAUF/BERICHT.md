@@ -5,14 +5,14 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 ## Funde nach Schwere
 | kritisch | hoch | mittel | niedrig | gesamt |
 |---|---|---|---|---|
-| 0 | 10 | 25 | 26 | 61 |
+| 0 | 10 | 26 | 26 | 62 |
 
 - **Behoben: 45**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
-- **Offen: 16**
+- **Offen: 17**
   - Rechtsfragen: F-008, F-018, F-042, F-053, F-058
-  - Risiken: F-001, F-028, F-030, F-032, F-039, F-041, F-043, F-045, F-056
+  - Risiken: F-001, F-028, F-030, F-032, F-039, F-041, F-043, F-045, F-056, F-062
   - Verbesserungen: F-035, F-036
-- **Typen** (ausgezählt aus FUNDE.md): 44 BUG (davon 5 Sicherheit, 1 Datenschutz, 2 Leistung, 5 Stichtage/Rundung, 1 Testtechnik, 1 Nebenläufigkeit/Protokoll, 2 Trennung der Welten, 1 Robustheit im Hintergrundjob), 5 RECHTSFRAGE, 10 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
+- **Typen** (ausgezählt aus FUNDE.md): 44 BUG (davon 5 Sicherheit, 1 Datenschutz, 2 Leistung, 5 Stichtage/Rundung, 1 Testtechnik, 1 Nebenläufigkeit/Protokoll, 2 Trennung der Welten, 1 Robustheit im Hintergrundjob), 5 RECHTSFRAGE, 11 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
 
 ## Die zehn wichtigsten Funde
 1. **F-026** – hoch, behoben. „Speichern & buchen“ bei Betriebskosten- und WEG-Abrechnung buchte bei jedem Klick erneut. Mieter bzw. Eigentümer wurden doppelt belastet, Mahnung und Zinsen liefen auf den doppelten Betrag.
@@ -98,6 +98,7 @@ Zahlen: Rechentest 813, Testlauf 247, Server 225, Sicherung 31, Claude/Rückgän
 7. **F-043:** Bei „Mietmonat ab Einzug“ den Vorauszahlungs-Zeitraum über den Jahreswechsel tageweise auf beide Abrechnungsjahre teilen?
 8. **F-045:** Stündlichen Automatik-Lauf beschleunigen (heute 5,8 s Stillstand je Lauf bei 250 Verträgen, wachsend)?
 9. **F-061:** Eine Dauerausgabe mit „selbst buchen“ hat einen Termin im festgeschriebenen Zeitraum. Soll sie ihn überspringen (wie die Sollstellung gesperrte Monate), am ersten offenen Tag buchen oder stehen bleiben und im Cockpit gemeldet werden? Heute bleibt sie stehen, mit allen späteren Terminen, und nur das Serverprotokoll nennt sie. Die übrigen Dauerausgaben laufen seit dem Fix weiter. (§ 146 Abs. 4 AO)
+10. **F-062:** Grenzen für die Analyse: Seiten ohne Text höchstens z. B. 25 Megapixel rendern, OCR auf die ersten 50 Seiten, Bilder vor dem Dekodieren messen, ein beim Absturz laufendes Dokument nicht endlos wiederholen? Ein PDF unter 1 KB kann heute rund 6,5 GB anfordern (gemessen bis 586 MB bei 4000 pt), auch per Mail von beliebigen Absendern.
 
 **Verbesserungen:**
 - **F-035:** Zähler ins Änderungsprotokoll aufnehmen (HeizkostenV).
