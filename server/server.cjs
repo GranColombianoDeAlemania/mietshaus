@@ -506,6 +506,9 @@ async function starten(o) {
     if (o.modus === 'server' && post && p === '/api/einrichten') {
       if (auth.anzahl() > 0) throw new Fehler(409, 'Es gibt schon einen Benutzer.');
       const { login, name, passwort: pw } = await jsonLesen(req);
+      // Checked again after the body arrived, right before the (synchronous) insert: a second set-up that started
+      // meanwhile would otherwise also pass and get its own account and session (F-054).
+      if (auth.anzahl() > 0) throw new Fehler(409, 'Es gibt schon einen Benutzer.');
       const id = fachlich(() => auth.anlegen({ login, name, passwort: pw }));
       return json(res, 200, { ok: true }, { 'Set-Cookie': cookie(req, 'mietshaus', auth.sitzungAnlegen(id, req.headers['user-agent']), 30) });
     }

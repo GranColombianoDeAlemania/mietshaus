@@ -574,3 +574,21 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Frage an den Eigentümer:** Soll die Einstufung bei kurzen Zeiträumen dem Wortlaut folgen, also den Wert runden und die Tabelle kürzen? Wenn ja: nach Tagen oder nach Monaten?
 - **Rechtsgrundlage:** § 5 Abs. 1 S. 3 und 4 CO2KostAufG, gelesen am 2026-12-02.
 - **Status:** offen. Bis zur Entscheidung bleibt das bisherige Verhalten. Der Test R2-S hält es fest.
+
+## F-054 · Zwei gleichzeitige Ersteinrichtungen legten zwei Konten an
+- **Schwere:** niedrig · **Typ:** BUG (Sicherheit, Nebenläufigkeit). Das widerspricht der eigenen Regel „Es gibt schon einen Benutzer“ (409).
+- **Ort:** server/server.cjs, Route `/api/einrichten`. Geprüft wurde nur *vor* `await jsonLesen(req)`.
+- **Reproduktion (Probe und Servertest, erfundene Logins, Passwörter nicht ausgegeben):**
+  1. Frischer Server ohne Benutzer.
+  2. Zwei POST-Anfragen schicken zuerst ihre Kopfzeilen. Beide Handler bestehen die Prüfung `auth.anzahl() > 0` und warten auf den Anfragetext.
+  3. Danach kommen beide Texte an. Ergebnis: zweimal 200, zwei Konten mit Sitzung. Das erste wird Verwalter, das zweite normaler Benutzer.
+- **Erwartet:** Nur eine Einrichtung gelingt; jede weitere bekommt 409, auch wenn sie zeitgleich begonnen hat.
+- **Folge:** Wer im Moment der Einrichtung den Server erreicht, bekommt unbemerkt ein eigenes Konto mit Lesezugriff auf alle Objekte. Ohne den Wettlauf würde er die Einrichtung nur blockieren, und das fiele auf. Das Fenster ist klein, und das Konto steht in der Benutzerliste; deshalb niedrig.
+- **Rechtsgrundlage:** Art. 32 DSGVO (Sicherheit der Verarbeitung, Schutz vor unbefugtem Zugang). Prüfdatum 2026-12-02.
+- **Status:** behoben. Die Prüfung läuft nach dem Eintreffen des Textes ein zweites Mal, direkt vor dem synchronen `auth.anlegen`. Zwischen Prüfung und Einfügen liegt damit kein `await` mehr.
+  - Servertest: Eine Anfrage wartet mit ihrem Text, bis die erste Einrichtung durch ist, und muss 409 bekommen.
+  - Gegenprobe ohne Fix: 3 Prüfungen rot (F-054, „Zweiter Benutzer“, „Letzter aktiver Benutzer bleibt“).
+  - Gleiche Ursache an anderen Stellen gesucht, ohne Fund:
+    - Anmelden prüft die Bremse erst nach dem Text, und Prüfen, Passwortvergleich und Zählen laufen synchron.
+    - Einladung: Prüfen und Einlösen sind synchron; ein Link lässt sich auch parallel nur einmal einlösen.
+    - Passkey: Die Challenge wird synchron vor dem ersten `await` entnommen und ist damit nur einmal nutzbar. Parallele Versuche umgehen zwar die Bremse, eine Signatur lässt sich aber nicht erraten.

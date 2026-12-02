@@ -46,9 +46,23 @@ function client(adresse) {
   pruefe('Ohne Anmeldung 401', (await fremd.anfrage('/api/call', { methode: 'POST', json: { fn: 'objekte', args: ['miete'] } })).status === 401);
   pruefe('Ohne Kennung 403', (await fetch(`${s.url}/api/call`, { method: 'POST', body: '{}' })).status === 403);
   pruefe('Zu kurzes Passwort abgelehnt', (await anna.anfrage('/api/einrichten', { methode: 'POST', json: { login: 'anna', passwort: 'kurz' } })).status === 400);
+  // Two set-ups at the same time (F-054): this one has passed the check „no user yet“ while its body is still on the
+  // way; when the body arrives after Anna's set-up, it must be refused like any later one.
+  const wartend = (() => {
+    const u = new URL('/api/einrichten', s.url);
+    const body = JSON.stringify({ login: 'spaet', name: 'Späte Anfrage', passwort: 'geheim-genug-2' });
+    const req = require('node:http').request({ hostname: u.hostname, port: u.port, path: u.pathname, method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Mietshaus': '1', 'Content-Length': Buffer.byteLength(body) } });
+    const status = new Promise((ok, nein) => { req.on('response', (r) => { r.resume(); ok(r.statusCode); }); req.on('error', nein); });
+    req.flushHeaders();
+    return { senden: () => req.end(body), status };
+  })();
+  await warte(300);
   const r1 = await anna.anfrage('/api/einrichten', { methode: 'POST', json: { login: 'anna', name: 'Anna Meier', passwort: 'geheim-genug-1' } });
   pruefe('Erster Benutzer angelegt', r1.ok && /mietshaus=/.test(anna.keks()), r1.status);
   pruefe('Cookie ist HttpOnly und SameSite', /HttpOnly; SameSite=Strict/.test(r1.headers.get('set-cookie') ?? ''));
+  wartend.senden();
+  pruefe('Gleichzeitige zweite Einrichtung abgewiesen (F-054)', (await wartend.status) === 409);
   pruefe('Keine zweite Einrichtung', (await fremd.anfrage('/api/einrichten', { methode: 'POST', json: { login: 'x', passwort: 'geheim-genug-1' } })).status === 409);
   const benId = await anna.call('benutzerAnlegen', { login: 'ben', name: 'Ben Becker', passwort: 'auch-geheim-22' });
   pruefe('Zweiter Benutzer', benId > 0 && (await anna.call('benutzerListe')).length === 2);

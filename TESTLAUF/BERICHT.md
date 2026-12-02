@@ -5,14 +5,14 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 ## Funde nach Schwere
 | kritisch | hoch | mittel | niedrig | gesamt |
 |---|---|---|---|---|
-| 0 | 10 | 22 | 21 | 53 |
+| 0 | 10 | 22 | 22 | 54 |
 
-- **Behoben: 39**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
+- **Behoben: 40**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
 - **Offen: 14**
   - Rechtsfragen: F-008, F-018, F-042, F-053
   - Risiken: F-001, F-028, F-030, F-032, F-039, F-041, F-043, F-045
   - Verbesserungen: F-035, F-036
-- **Typen** (ausgezählt aus FUNDE.md): 38 BUG (davon 4 Sicherheit, 1 Datenschutz, 2 Leistung, 4 Stichtage/Rundung, 1 Testtechnik), 4 RECHTSFRAGE, 9 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
+- **Typen** (ausgezählt aus FUNDE.md): 39 BUG (davon 5 Sicherheit, 1 Datenschutz, 2 Leistung, 4 Stichtage/Rundung, 1 Testtechnik), 4 RECHTSFRAGE, 9 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
 
 ## Die zehn wichtigsten Funde
 1. **F-026** – hoch, behoben. „Speichern & buchen“ bei Betriebskosten- und WEG-Abrechnung buchte bei jedem Klick erneut. Mieter bzw. Eigentümer wurden doppelt belastet, Mahnung und Zinsen liefen auf den doppelten Betrag.
@@ -67,8 +67,9 @@ Weitere wichtige Funde, alle behoben:
 | Sitzungen (Ablauf, Abmelden, Sperre, Rollen, Passwort-Links) | testlauf B-28 | grün nach F-047 |
 | Stichtage quer: 4 Zeitzonen, Schaltjahr, Monatsende, Jahresfristen; CO₂-Einstufung (§ 5 CO2KostAufG), Glasfaser-Grenze | testlauf R2-S, Zeitzonen-Probe | grün nach F-048–F-052 (F-053 offen) |
 | Rollen quer: private Finanzen zweier Benutzer (20 Zugriffe mit fremden Kennungen), sensible Tabellen über die allgemeinen Aufrufe, Claude-Werkzeuge an den Verwalter-Sperren vorbei | testlauf R2-R (Gegenprobe: ohne Besitzprüfung rot) | grün, kein Fund |
+| Nebenläufigkeit (läuft): zwei gleichzeitige Ersteinrichtungen; Anmelden, Einladung und Passkey auf Prüfen-dann-Warten gelesen | servertest (Gegenprobe: ohne Fix 3 rot) | grün nach F-054 |
 
-Zahlen: Rechentest 813, Testlauf 216, Server 214, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
+Zahlen: Rechentest 813, Testlauf 216, Server 215, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
 
 ## Offene Fragen an den Eigentümer
 **Rechtsfragen** (Prüfdatum jeweils 2026-12-02):
