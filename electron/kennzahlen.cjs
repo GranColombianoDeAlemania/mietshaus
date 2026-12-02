@@ -3,6 +3,7 @@
 // landlord's own flat costs. Amounts in cents; every figure comes from postings, contracts or meter readings.
 const { tageZwischen, tageImMonat, einheitVonSql, nkFaellig } = require('./buchhaltung.cjs');
 const ortszeit = require('./zeit.cjs');
+const kalenderRegeln = require('./kalender.cjs');
 const zustaendige = require('./zustaendig.cjs');
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -804,10 +805,13 @@ module.exports = function kennzahlen({ all, get, PERSON_NAME, bh, aw, ab, vw, dl
         add(v.datum, `Eigentümerversammlung${v.ort ? ` (${v.ort})` : ''}`, { ziel: { seite: 'versammlungen', objektId: v.objekt_id } });
         if (!v.einladung_am) add(plusTage(v.datum, -21 - (v.einladung_weg === 'email' || v.einladung_weg === 'hand' ? 0 : 3)), `Einladung zur Versammlung am ${datumDe(v.datum)} verschicken`, { wichtig: true, ziel: { seite: 'versammlungen', objektId: v.objekt_id } });
       }
-      // § 45 WEG: an action against a resolution within one month, its grounds within two months.
-      for (const b of all(`SELECT * FROM beschluesse WHERE objekt_id IN (${ids}) AND datum >= ? AND status <> 'aufgehoben'`, plusTage(t, -62))) {
-        add(plusMonateGenau(b.datum, 1), `Anfechtungsfrist Beschluss Nr. ${b.nr} (${b.titel}) endet – ohne Klage wird er bestandskräftig`, { ziel: { seite: 'beschluesse', objektId: b.objekt_id } });
-        add(plusMonateGenau(b.datum, 2), `Begründungsfrist für eine Anfechtung von Beschluss Nr. ${b.nr} endet`, { ziel: { seite: 'beschluesse', objektId: b.objekt_id } });
+      // § 45 WEG: an action against a resolution within one month, its grounds within two months; a last day on a
+      // Saturday, Sunday or public holiday moves to the next working day (§ 193 BGB, F-012).
+      const land = get(`SELECT wert FROM einstellungen WHERE schluessel = 'bundesland'`)?.wert || null;
+      const fristende = (d) => kalenderRegeln.naechsterWerktag(d, land);
+      for (const b of all(`SELECT * FROM beschluesse WHERE objekt_id IN (${ids}) AND datum >= ? AND status <> 'aufgehoben'`, plusTage(t, -65))) {
+        add(fristende(plusMonateGenau(b.datum, 1)), `Anfechtungsfrist Beschluss Nr. ${b.nr} (${b.titel}) endet – ohne Klage wird er bestandskräftig`, { ziel: { seite: 'beschluesse', objektId: b.objekt_id } });
+        add(fristende(plusMonateGenau(b.datum, 2)), `Begründungsfrist für eine Anfechtung von Beschluss Nr. ${b.nr} endet`, { ziel: { seite: 'beschluesse', objektId: b.objekt_id } });
       }
     }
     for (const v of all(`SELECT * FROM versicherungen WHERE objekt_id IN (${ids})`)) {

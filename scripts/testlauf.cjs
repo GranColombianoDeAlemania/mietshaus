@@ -316,5 +316,19 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-12/F-010 kein eingeschleuster Kalendereintrag (CR, CRLF)', feed.split('\r\n').some((z) => /^(ATTACH|X-EVIL)/.test(z)) || /\r(?!\n)/.test(feed), false);
 }
 
+// ---------- B-16: WEG deadlines – challenge and grounds (§ 45 WEG, §§ 188, 193 BGB) ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  t.setzeEinstellungen({ bundesland: 'BE' });
+  const ob = t.neuesObjekt({ bezeichnung: 'WEG Frist', art: 'weg', strasse: 'Fristweg 1', plz: '10115', ort: 'Berlin' });
+  // Resolution on Thu 22.10.2026: one month ends Sun 22.11. → Mon 23.11.; two months end Tue 22.12. (stays).
+  t.save('beschluesse', { objekt_id: ob, nr: 1, datum: '2026-10-22', titel: 'Dach', status: 'gueltig' });
+  // Resolution on Sat 31.10.2026: one month ends Mon 30.11. (§ 188 Abs. 3 – no 31st); two months Thu 31.12.
+  t.save('beschluesse', { objekt_id: ob, nr: 2, datum: '2026-10-31', titel: 'Fenster', status: 'gueltig' });
+  const k = t.kalender('2026-11-01', '2027-01-31').filter((x) => /Anfechtungsfrist|Begründungsfrist/.test(x.titel)).map((x) => [x.datum, x.titel.match(/Nr\. (\d)/)[1], /Begründung/.test(x.titel) ? 'B' : 'A']);
+  gleich('B-16/F-012 Fristende am Sonntag → Montag; 31. → Monatsende', k.sort(), [['2026-11-23', '1', 'A'], ['2026-11-30', '2', 'A'], ['2026-12-22', '1', 'B'], ['2026-12-31', '2', 'B']]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

@@ -87,3 +87,11 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Reproduktion:** Als Benutzer ohne Verwalter-Recht `setzeEinstellungen({ smtp_server: 'smtp.boese.example' })` (oder `smtp_benutzer` = IMAP-Benutzer, dann greift die Rückfalllösung auf das IMAP-Passwort), danach „Verbindung testen“ → der Server meldet sich mit dem entschlüsselten gespeicherten Passwort beim fremden Server an. Ebenso `server_adresse` → Passwort-Links in E-Mails zeigen auf eine fremde Seite.
 - **Erwartet:** Nur Verwalter dürfen festlegen, wohin gespeicherte Zugangsdaten und Passwort-Links gehen; alle anderen Einstellungen bleiben für alle änderbar (gewollt).
 - **Status:** behoben – 403 für Nicht-Verwalter bei mail_/smtp_-Server, -Port, -Verschlüsselung, -Benutzer, -Passwort und server_adresse (Schnittstelle und Speicher-Routen). Servertest +4 Prüfungen.
+
+## F-012 · Anfechtungs- und Begründungsfrist (§ 45 WEG) ohne § 193 BGB
+- **Schwere:** niedrig · **Typ:** BUG
+- **Ort:** electron/kennzahlen.cjs `fristen` (Kalender, Cockpit, Kalender-Abo)
+- **Reproduktion:** Beschluss am Do 22.10.2026 → Anfechtungsfrist angezeigt bis So 22.11.2026; richtig ist Mo 23.11.2026. Test B-16.
+- **Folgen:** Der Verwalter hält einen Beschluss einen Tag zu früh für bestandskräftig; eine am Montag erhobene Klage ist noch fristgerecht.
+- **Rechtsgrundlage:** § 45 Satz 1 WEG, §§ 187 Abs. 1, 188 Abs. 2 und 3, 193 BGB; Prüfdatum 2026-12-02.
+- **Status:** behoben (Fristende auf nächsten Werktag nach Bundesland). Nebenbei: Abfragefenster von 62 auf 65 Tage, damit eine verschobene Begründungsfrist nicht herausfällt.
