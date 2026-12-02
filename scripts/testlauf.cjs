@@ -65,7 +65,10 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-02/F-004 stornierte Forderung ist nicht offen, die echten Monate bleiben offen', op.offen.map((o) => o.monat), ['2026-01', '2026-03']);
 
   // Random sequences of charges, payments, part payments, refunds and cancellations: the sum always matches the balance.
-  let zufall = 7;
+  // Eight fixed seeds (reproducible); TESTLAUF_SAAT tries another one.
+  let fehler = 0;
+  for (const saat of process.env.TESTLAUF_SAAT ? [Number(process.env.TESTLAUF_SAAT)] : [3, 4, 5, 7, 9, 13, 19, 22]) {
+  let zufall = saat;
   const rnd = (n) => { zufall = (zufall * 1103515245 + 12345) % 2147483648; return zufall % n; };
   const t2r = open(':memory:');
   const t2 = api(t2r);
@@ -75,7 +78,6 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   t2.sollstellung(h.ob, '2025-01', '2026-06');
   const k2 = t2.kontoVon('miete', v2).id;
   const ertrag = t2.konten(h.ob).find((x) => x.klasse === 'einnahme').id;
-  let fehler = 0;
   for (let i = 0; i < 120; i++) {
     const d = `2025-${String(1 + rnd(12)).padStart(2, '0')}-${String(1 + rnd(28)).padStart(2, '0')}`;
     const a = rnd(5);
@@ -83,11 +85,13 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
     else if (a === 1) t2.buchen({ objekt_id: h.ob, datum: d, text: 'Rückzahlung', positionen: [{ soll_id: k2, haben_id: h.bank, betrag_ct: 100 + rnd(5000) }] });
     else if (a === 2) t2.buchen({ objekt_id: h.ob, datum: d, text: 'Gebühr', positionen: [{ soll_id: k2, haben_id: ertrag, betrag_ct: 500 + rnd(2000) }] });
     else if (a === 3) {
-      const x = t2r.prepare(`SELECT id FROM buchungen b WHERE (soll_id = ?1 OR haben_id = ?1) AND storno_von IS NULL AND NOT EXISTS (SELECT 1 FROM buchungen s WHERE s.storno_von = b.id) ORDER BY random() LIMIT 1`).get(k2);
+      const kand = t2r.prepare(`SELECT id FROM buchungen b WHERE (soll_id = ?1 OR haben_id = ?1) AND storno_von IS NULL AND NOT EXISTS (SELECT 1 FROM buchungen s WHERE s.storno_von = b.id) ORDER BY id`).all(k2);
+      const x = kand.length ? kand[rnd(kand.length)] : null;
       if (x) t2.buchungStornieren(x.id, '2025-12-31');
     } else {
       const z = t2r.prepare(`SELECT id FROM buchungen WHERE haben_id = ? AND soll_id = ? LIMIT 1`).get(k2, h.bank);
-      const c = t2r.prepare(`SELECT id, betrag_ct FROM buchungen WHERE soll_id = ? ORDER BY random() LIMIT 1`).get(k2);
+      const kc = t2r.prepare(`SELECT id, betrag_ct FROM buchungen WHERE soll_id = ? ORDER BY id`).all(k2);
+      const c = kc.length ? kc[rnd(kc.length)] : null;
       if (z && c) try { t2.zahlungZuordnen(z.id, [{ posten_id: c.id, betrag_ct: Math.min(c.betrag_ct, 1000) }]); } catch { /* more than paid */ }
     }
     for (const st of ['2025-06-30', '2025-12-31', '2026-06-30']) {
@@ -96,7 +100,16 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
       if (o.summe_ct !== s2 || o.offen.some((x) => x.offen_ct <= 0 || x.offen_ct > x.soll_ct) || o.guthaben_ct < 0) fehler++;
     }
   }
-  gleich('B-02 Zufallsfolgen: Summe = Saldo, jeder Posten 0 < offen ≤ Soll', fehler, 0);
+  }
+  gleich('B-02/F-015 Zufallsfolgen (8 Saaten): Summe = Saldo, jeder Posten 0 < offen ≤ Soll', fehler, 0);
+  // F-015: 34.20 € paid out without any credit are owed – an open item, so the account and the list agree.
+  const t3r = open(':memory:'); const t3 = api(t3r); const h3 = mietshaus(t3, { bezeichnung: 'Auszahlhaus' });
+  const v3 = t3.save('mietverhaeltnisse', { einheit_id: t3.save('einheiten', { objekt_id: h3.ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 }),
+    person_id: t3.save('personen', { anrede: 'Frau', vorname: 'A', nachname: 'Aus' }), beginn: '2025-01-01', kaltmiete_ct: 40000 });
+  const k3 = t3.kontoVon('miete', v3).id;
+  t3.buchen({ objekt_id: h3.ob, datum: '2025-03-05', text: 'Auszahlung', positionen: [{ soll_id: k3, haben_id: h3.bank, betrag_ct: 3420 }] });
+  const o3 = t3.offenePostenKonto(k3, '2025-03-31');
+  gleich('B-02/F-015 Auszahlung ohne Guthaben ist offen', [o3.summe_ct, o3.offen.map((x) => [x.text, x.offen_ct])], [3420, [['Auszahlung ohne Guthaben', 3420]]]);
 }
 
 // ---------- B-03: operating costs – the shares of every cost type add up to its total, to the cent ----------
@@ -328,6 +341,31 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   t.save('beschluesse', { objekt_id: ob, nr: 2, datum: '2026-10-31', titel: 'Fenster', status: 'gueltig' });
   const k = t.kalender('2026-11-01', '2027-01-31').filter((x) => /Anfechtungsfrist|Begründungsfrist/.test(x.titel)).map((x) => [x.datum, x.titel.match(/Nr\. (\d)/)[1], /Begründung/.test(x.titel) ? 'B' : 'A']);
   gleich('B-16/F-012 Fristende am Sonntag → Montag; 31. → Monatsende', k.sort(), [['2026-11-23', '1', 'A'], ['2026-11-30', '2', 'A'], ['2026-12-22', '1', 'B'], ['2026-12-31', '2', 'B']]);
+}
+
+// ---------- B-17: votes by heads – one vote per owner or community of owners (§ 25 Abs. 2 WEG) ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  t.setzeEinstellungen({ bundesland: 'BE' });
+  const ob = t.neuesObjekt({ bezeichnung: 'WEG Köpfe', art: 'weg', strasse: 'Kopfweg 1', plz: '10115', ort: 'Berlin' });
+  const e = [1, 2, 3, 4].map((i) => t.save('einheiten', { objekt_id: ob, nr: i, bezeichnung: `W${i}`, art: 'Wohnung', wohnflaeche: 50, mea: 250 }));
+  const p = (n) => t.save('personen', { anrede: 'Frau', vorname: 'K', nachname: n });
+  const anna = p('Anna'), bernd = p('Bernd'), clara = p('Clara');
+  // W1 Anna alone, W2 Anna with Bernd, W3 Bernd with Anna (the same community, entered the other way), W4 Clara.
+  t.save('eigentum', { einheit_id: e[0], person_id: anna, beginn: '2020-01-01', hausgeld_ct: 1 });
+  t.save('eigentum', { einheit_id: e[1], person_id: anna, person2_id: bernd, beginn: '2020-01-01', hausgeld_ct: 1 });
+  t.save('eigentum', { einheit_id: e[2], person_id: bernd, person2_id: anna, beginn: '2020-01-01', hausgeld_ct: 1 });
+  t.save('eigentum', { einheit_id: e[3], person_id: clara, beginn: '2020-01-01', hausgeld_ct: 1 });
+  // Heads: Anna (W1), the community Anna/Bernd (W2 and W3 – identical owners count once), Clara → 3 votes.
+  const k = t.stimmen(ob, 'kopf', '2026-06-01');
+  gleich('B-17/F-014 Kopfprinzip: Anna allein, Gemeinschaft Anna/Bernd (W2+W3), Clara = 3 Stimmen', [k.length, k.reduce((s, x) => s + x.stimmen, 0)], [3, 3]);
+  // The same without the reversed entry: W3 belongs to Clara as well → Anna, Anna/Bernd, Clara (two flats, one vote) = 3.
+  r.prepare('UPDATE eigentum SET person_id = ?, person2_id = NULL WHERE einheit_id = ?').run(clara, e[2]);
+  const k2 = t.stimmen(ob, 'kopf', '2026-06-01');
+  gleich('B-17/F-014 Alleineigentum und Miteigentum derselben Person sind zwei Köpfe', [k2.length, k2.map((x) => x.einheiten.join('+')).sort()], [3, ['W1', 'W2', 'W3+W4']]);
+  const m = t.stimmen(ob, 'mea', '2026-06-01');
+  gleich('B-17 MEA-Prinzip: Summe = alle Anteile', m.reduce((s, x) => s + x.stimmen, 0), 1000);
 }
 
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);

@@ -2211,7 +2211,11 @@ Stadtsparkasse München | IBAN DE02 7015 0000 0000 1234 56 | BIC SSKMDEMMXXX`;
   t5.topStimmenSpeichern(t1, 'kopf', [{ person_id: eig[0], wahl: 'ja' }, { person_id: eig[1], wahl: 'ja' }, { person_id: eig[2], wahl: 'nein' }]);
   const t2 = top('doppelt');
   t5.topStimmenSpeichern(t2, 'kopf', [{ person_id: eig[0], wahl: 'ja' }, { person_id: eig[1], wahl: 'ja' }, { person_id: eig[2], wahl: 'enthaltung' }]);
-  gleich('Doppelt qualifizierte Mehrheit: 2:1 nein, 2:0 mit 700 MEA ja', [t5.topBeschliessen(t1), t5.topBeschliessen(t2)], ['abgelehnt', 'angenommen']);
+  // A structural change passes with a simple majority (§ 20 Abs. 1 WEG); the doubly qualified majority only decides who
+  // pays (Testlauf F-013): 2:1 – adopted, costs only for those in favour; 2:0 with 700 of 1000 MEA – costs for all.
+  gleich('Bauliche Veränderung: 2:1 angenommen (Kosten nur Zustimmende), 2:0 mit 700 MEA (Kosten alle)', [t5.topBeschliessen(t1), t5.topBeschliessen(t2)], ['angenommen', 'angenommen']);
+  const texte = r5.prepare('SELECT text FROM beschluesse WHERE objekt_id = ?').all(ob).filter((b) => /Bauliche Veränderung/.test(b.text ?? '')).map((b) => /nur die Eigentümer, die zugestimmt/.test(b.text) ? 'zustimmende' : /tragen alle/.test(b.text) ? 'alle' : '?');
+  gleich('... Kostenfolge im Beschlusstext (§ 21 Abs. 2/3 WEG)', texte.sort(), ['alle', 'zustimmende']);
   // A new vote gets a new number; the old entry is set aside with a note. Deleted numbers are never given again.
   t5.topStimmenSpeichern(t1, 'kopf', [{ person_id: eig[0], wahl: 'ja' }, { person_id: eig[1], wahl: 'ja' }, { person_id: eig[2], wahl: 'ja' }]);
   t5.topBeschliessen(t1);

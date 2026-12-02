@@ -390,6 +390,13 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
         });
       }
     }
+    // More paid out to the person than they paid in (a refund without credit): the excess is owed like a charge (F-015).
+    if (zahlungen < 0) {
+      const aus = get(`SELECT b.id, b.datum, b.text FROM buchungen b JOIN konten g ON g.id = b.haben_id WHERE b.soll_id = ?1 AND g.klasse = 'geld'
+        AND b.datum <= ?2 AND ${NICHT_STORNIERT('b')} ORDER BY b.datum DESC, b.id DESC LIMIT 1`, kontoId, stichtag);
+      offen.push({ id: aus?.id ?? 0, datum: aus?.datum ?? stichtag, monat: null, text: 'Auszahlung ohne Guthaben', teile: [{ id: aus?.id ?? 0, text: aus?.text ?? 'Auszahlung', betrag_ct: -zahlungen, kategorie: 'auszahlung' }],
+        soll_ct: -zahlungen, bezahlt_ct: 0, offen_ct: -zahlungen, status: 'nicht bezahlt', bestimmt: false, verzug: Math.max(0, tageZwischen(aus?.datum ?? stichtag, stichtag)) });
+    }
     const guthaben = Math.max(0, zahlungen);
     offen.sort((a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : a.id - b.id));
     return { offen, guthaben_ct: guthaben, summe_ct: offen.reduce((s, o) => s + o.offen_ct, 0) - guthaben };

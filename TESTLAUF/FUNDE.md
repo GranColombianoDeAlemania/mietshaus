@@ -95,3 +95,24 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Folgen:** Der Verwalter hält einen Beschluss einen Tag zu früh für bestandskräftig; eine am Montag erhobene Klage ist noch fristgerecht.
 - **Rechtsgrundlage:** § 45 Satz 1 WEG, §§ 187 Abs. 1, 188 Abs. 2 und 3, 193 BGB; Prüfdatum 2026-12-02.
 - **Status:** behoben (Fristende auf nächsten Werktag nach Bundesland). Nebenbei: Abfragefenster von 62 auf 65 Tage, damit eine verschobene Begründungsfrist nicht herausfällt.
+
+## F-013 · Bauliche Veränderung ohne doppelt qualifizierte Mehrheit als „abgelehnt“ eingetragen
+- **Schwere:** hoch · **Typ:** BUG (Fachlogik WEG)
+- **Ort:** electron/verwaltung.cjs `topBeschliessen` (Mehrheit „doppelt“), src/views/WegExtras.tsx (Beschriftung)
+- **Reproduktion:** TOP mit Mehrheit „doppelt qualifiziert“, 2 Ja / 1 Nein nach Köpfen (66,7 %, also nicht mehr als zwei Drittel) → Ergebnis „abgelehnt“ in der Beschluss-Sammlung. Rechentest (Abschnitt WEG-Versammlung) und Test B-17.
+- **Erwartet:** Seit dem WEMoG (1.12.2020) wird eine bauliche Veränderung mit einfacher Mehrheit beschlossen (§ 20 Abs. 1, § 25 Abs. 1 WEG). Die doppelt qualifizierte Mehrheit (§ 21 Abs. 2 Nr. 1) entscheidet nur, ob alle Eigentümer die Kosten tragen – sonst nur die Zustimmenden (§ 21 Abs. 3). Ein mit 2:1 gefasster Beschluss ist angenommen.
+- **Rechtsgrundlage:** §§ 20 Abs. 1, 21 Abs. 2 und 3, 25 Abs. 1 WEG; Auslegung „mehr als die Hälfte der MEA“ nach h. M. (u. a. LG München I, 36 S 14653/23); Prüfdatum 2026-12-02.
+- **Status:** behoben – Ergebnis nach einfacher Mehrheit, der Beschlusstext nennt die Kostenfolge (alle / nur Zustimmende). Die alte Testerwartung im Rechentest („2:1 abgelehnt“) bildete die falsche Regel ab und wurde begründet geändert. **Bitte als Eigentümer bestätigen** (siehe Bericht).
+
+## F-014 · Kopfprinzip: Allein- und Miteigentum derselben Person zu einer Stimme zusammengefasst
+- **Schwere:** mittel · **Typ:** BUG (Fachlogik WEG)
+- **Ort:** electron/verwaltung.cjs `stimmen`
+- **Reproduktion:** W1 gehört Anna allein, W2 Anna und Bernd gemeinsam, W3/W4 Clara → 2 Stimmen (Anna mit W1+W2, Clara). Richtig: 3 (Anna; die Gemeinschaft Anna/Bernd; Clara). Umgekehrt zählten dieselben Miteigentümer doppelt, wenn sie bei zwei Einheiten in anderer Reihenfolge erfasst waren. Test B-17.
+- **Rechtsgrundlage:** § 25 Abs. 2 WEG (jeder Wohnungseigentümer eine Stimme; Mitberechtigte nur einheitlich) nach h. M.; Prüfdatum 2026-12-02.
+- **Status:** behoben – Gruppen nach der Menge der Eigentümer einer Einheit; je Gruppe eine eindeutige vertretende Person (für die gespeicherten Stimmen), die übrigen Mitglieder werden eingeladen.
+
+## F-015 · Auszahlung ohne Guthaben fehlte in den offenen Posten
+- **Schwere:** mittel · **Typ:** BUG
+- **Ort:** electron/buchhaltung.cjs `offenePostenKonto`
+- **Reproduktion:** Rückzahlung von 34,20 € an einen Mieter ohne vorheriges Guthaben → Kontosaldo 34,20 € höher als die Summe der offenen Posten; der Betrag wurde nie gemahnt. Gefunden durch den Zufallstest B-02 (14 von 25 Saaten betroffen).
+- **Status:** behoben – Überschuss der Auszahlungen über die Zahlungen erscheint als Posten „Auszahlung ohne Guthaben“. Der Zufallstest läuft jetzt mit festen Saaten (reproduzierbar) statt `ORDER BY random()`.

@@ -30,7 +30,7 @@ export function Versammlungen(props: { objekt: Row }) {
   );
 }
 
-const MEHRHEIT: [string, string][] = [['einfach', 'einfache Mehrheit (§ 25 WEG)'], ['doppelt', 'doppelt qualifiziert: > 2/3 der Stimmen und > 1/2 der MEA (§ 21 Abs. 2)'],
+const MEHRHEIT: [string, string][] = [['einfach', 'einfache Mehrheit (§ 25 WEG)'], ['doppelt', 'bauliche Veränderung: einfache Mehrheit; Kosten für alle bei > 2/3 der Stimmen und > 1/2 der MEA (§§ 20, 21)'],
   ['dreiviertel', 'drei Viertel der abgegebenen Stimmen (§ 23 Abs. 1a)'], ['allstimmig', 'Zustimmung aller Eigentümer']];
 const WEG: [string, string][] = [['post', 'per Post (3 Tage Postlauf)'], ['email', 'per E-Mail'], ['hand', 'persönlich übergeben']];
 type Schritt = 'daten' | 'tops' | 'einladung' | 'anwesend' | 'abstimmung' | 'protokoll';

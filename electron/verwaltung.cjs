@@ -42,21 +42,40 @@ module.exports = function verwaltung({ db, all, get, tx, PERSON_NAME, bh }) {
     if (vergeben) db.prepare('INSERT INTO einstellungen (schluessel, wert) VALUES (?, ?) ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert').run(key, String(nr));
     return nr;
   }
+  // Who votes: one entry per owner – a person, or the community of the co-owners of a unit (§ 25 Abs. 2 WEG). Units with
+  // the same owners count once under heads, however the co-owners were entered; a person who owns one unit alone and
+  // another one with someone else is two heads: themselves and the community (F-014). Each entry has a person who stands
+  // for it (person_id, unique among the entries – the votes are stored by it) and the other members (mit, all invited).
   function stimmen(objektId, art, stichtag) {
-    const rows = all(`SELECT g.person_id, g.person2_id, ${PERSON_NAME} AS name, e.mea, e.bezeichnung FROM eigentum g
-      JOIN einheiten e ON e.id = g.einheit_id JOIN personen p ON p.id = g.person_id
-      WHERE e.objekt_id = ? AND g.beginn <= ? AND (g.ende IS NULL OR g.ende = '' OR g.ende >= ?)`, objektId, stichtag, stichtag);
-    const map = new Map();
+    const rows = all(`SELECT g.person_id, g.person2_id, ${PERSON_NAME} AS name, ${PERSON_NAME.replace(/\bp\./g, 'p2.')} AS name2, e.mea, e.bezeichnung FROM eigentum g
+      JOIN einheiten e ON e.id = g.einheit_id JOIN personen p ON p.id = g.person_id LEFT JOIN personen p2 ON p2.id = g.person2_id
+      WHERE e.objekt_id = ? AND g.beginn <= ? AND (g.ende IS NULL OR g.ende = '' OR g.ende >= ?) ORDER BY e.nr, e.id`, objektId, stichtag, stichtag);
+    const gruppen = new Map();
     for (const r of rows) {
-      // Co-owners of a unit vote together (§ 25 Abs. 2 S. 2 WEG) but are each invited.
-      const m = map.get(r.person_id) ?? { person_id: r.person_id, name: r.name, einheiten: [], stimmen: 0, mea: 0, mit: [] };
-      m.einheiten.push(r.bezeichnung);
-      m.mea += r.mea ?? 0;
-      if (r.person2_id && !m.mit.includes(r.person2_id)) m.mit.push(r.person2_id);
-      m.stimmen = art === 'kopf' ? 1 : art === 'mea' ? m.stimmen + (r.mea ?? 0) : m.stimmen + 1;
-      map.set(r.person_id, m);
+      const mitglieder = [...new Set([r.person_id, r.person2_id].filter(Boolean))];
+      const key = [...mitglieder].sort((a, b) => a - b).join('+');
+      const g = gruppen.get(key) ?? { mitglieder, namen: [r.name, r.person2_id && r.person2_id !== r.person_id ? r.name2 : null].filter(Boolean), einheiten: [], stimmen: 0, mea: 0 };
+      g.einheiten.push(r.bezeichnung);
+      g.mea += r.mea ?? 0;
+      g.stimmen = art === 'kopf' ? 1 : art === 'mea' ? g.stimmen + (r.mea ?? 0) : g.stimmen + 1;
+      gruppen.set(key, g);
     }
-    return [...map.values()];
+    // The person standing for an entry: its first member not yet standing for another one (a person alone keeps herself).
+    const vergeben = new Set();
+    const liste = [...gruppen.values()].sort((a, b) => a.mitglieder.length - b.mitglieder.length);
+    const out = [];
+    for (const g of liste) {
+      const pid = g.mitglieder.find((m) => !vergeben.has(m));
+      if (pid == null) {
+        // Every member already stands for another entry (e.g. A, B and A+B): kept with the first one, as before.
+        const ziel = out.find((x) => x.person_id === g.mitglieder[0]);
+        ziel.einheiten.push(...g.einheiten); ziel.mea += g.mea; ziel.stimmen = art === 'kopf' ? 1 : ziel.stimmen + g.stimmen;
+        continue;
+      }
+      vergeben.add(pid);
+      out.push({ person_id: pid, name: g.namen.join(' / '), einheiten: g.einheiten, stimmen: g.stimmen, mea: g.mea, mit: g.mitglieder.filter((m) => m !== pid) });
+    }
+    return out;
   }
 
   return {
@@ -234,8 +253,12 @@ module.exports = function verwaltung({ db, all, get, tx, PERSON_NAME, bh }) {
         const meaGesamt = get('SELECT coalesce(sum(mea), 0) AS m FROM einheiten WHERE objekt_id = ?', t.objekt_id).m;
         const meaJa = einzel.filter((x) => x.wahl === 'ja').reduce((a, x) => a + x.mea, 0);
         const zweiDrittel = ja * 3 > (ja + nein) * 2, haelfte = meaJa * 2 > meaGesamt;
-        ergebnis = zweiDrittel && haelfte ? 'angenommen' : 'abgelehnt';
-        grund = ` Doppelt qualifizierte Mehrheit (§ 21 Abs. 2 Nr. 1 WEG): mehr als zwei Drittel der abgegebenen Stimmen ${zweiDrittel ? 'erreicht' : 'nicht erreicht'}, mehr als die Hälfte der Miteigentumsanteile (${meaJa} von ${meaGesamt}) ${haelfte ? 'erreicht' : 'nicht erreicht'}.`;
+        // A structural change is adopted with a simple majority (§ 20 Abs. 1, § 25 Abs. 1 WEG); the doubly qualified
+        // majority only decides who pays: all owners by their shares (§ 21 Abs. 2 Nr. 1) or only those in favour
+        // (§ 21 Abs. 3). It is not a condition of the resolution (F-013).
+        ergebnis = ja > nein ? 'angenommen' : 'abgelehnt';
+        grund = ` Bauliche Veränderung (§ 20 Abs. 1 WEG), beschlossen mit einfacher Mehrheit. Doppelt qualifizierte Mehrheit (§ 21 Abs. 2 Nr. 1 WEG): mehr als zwei Drittel der abgegebenen Stimmen ${zweiDrittel ? 'erreicht' : 'nicht erreicht'}, mehr als die Hälfte der Miteigentumsanteile (${meaJa} von ${meaGesamt}) ${haelfte ? 'erreicht' : 'nicht erreicht'}`
+          + (ergebnis !== 'angenommen' ? '.' : zweiDrittel && haelfte ? ' – die Kosten tragen alle Eigentümer nach ihren Anteilen.' : ' – die Kosten tragen nur die Eigentümer, die zugestimmt haben (§ 21 Abs. 3 WEG).');
       } else if (mehrheit === 'dreiviertel') {
         ergebnis = ja * 4 >= (ja + nein) * 3 ? 'angenommen' : 'abgelehnt';
         grund = ' Erforderlich: drei Viertel der abgegebenen Stimmen (§ 23 Abs. 1a WEG).';
