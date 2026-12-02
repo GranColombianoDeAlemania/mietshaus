@@ -288,3 +288,20 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - Wechsel des Basiszinssatzes, negativer Basiszins bis 2022 und Schaltjahr (365er-Jahr wie dokumentiert)
   - Fälligkeit am 3. Werktag ohne Samstag mit Feiertagen je Land (BE 06.01., BY 07.01.2026)
   - Gewerbe mit 9 Punkten und Mahngebühr ohne Zins
+
+## F-037 · Indexmiete: Hinweis „Erhöhung möglich“ gleich nach einer schon eingetragenen, künftigen Anpassung
+- **Schwere:** mittel · **Typ:** BUG (Rechenfehler; der Hinweis widerspricht § 557b Abs. 2 BGB)
+- **Ort:** electron/verwaltung.cjs `indexBerechnung`. Aufrufer sind die Automatik (Hinweis im Cockpit, electron/automatik.cjs) und die Kennzahlen (electron/kennzahlen.cjs `erhoehungen`).
+- **Reproduktion (Test B-24, Testdaten):** Miete 800,00 €, Indexanpassung auf 820,51 € (Index 117,0 → 120,0) eingetragen ab 01.01.2027, also nach dem Versand des Schreibens. Danach wird ein neuer Indexwert 120,3 erfasst.
+  - Die App rechnete mit der Indexbasis der künftigen Anpassung (120,0), aber mit der Miete von heute (800,00 €). Sie meldete „+2,00 € pro Monat, frühestens ab 01.01.2027“.
+  - Richtig sind 820,51 € × 120,3 / 120,0 = 822,56 €, frühestens ab 01.01.2028 (ein Jahr nach der Anpassung).
+  - Wer dem Hinweis folgt, verschickt eine unwirksame zweite Erhöhung innerhalb eines Jahres, zudem auf der falschen Basis.
+- **Erwartet:** Eine bereits eingetragene künftige Anpassung zählt als vorgenommen: für die Miete, die Indexbasis und die Jahresfrist.
+- **Rechtsgrundlage:** Die Miete muss jeweils mindestens ein Jahr unverändert bleiben (§ 557b Abs. 2 S. 1 BGB). Wirkung ab Beginn des übernächsten Monats nach Zugang (§ 557b Abs. 3 S. 3 BGB). Prüfdatum 2026-12-02.
+- **Status:** behoben. Bezugstag ist der spätere von heute und dem Datum der letzten eingetragenen Mietänderung. Ebenfalls in B-24 geprüft und grün:
+  - Senkung bei fallendem Index
+  - Modernisierung startet die Jahresfrist nicht neu
+  - § 558 gesperrt während einer Indexmiete
+  - Kappung 15 % exakt in Ganzzahl-Rechnung (575,00 €)
+  - Modernisierungszuschlag außerhalb der Kappung
+  - Fristen nach § 558b (Wirkung 01.03.2027, Zustimmung bis 28.02.2027)

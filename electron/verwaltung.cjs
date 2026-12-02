@@ -147,10 +147,14 @@ module.exports = function verwaltung({ db, all, get, tx, PERSON_NAME, bh }) {
       if (!alt || !neu) throw new Error(`Indexwert fehlt für ${!alt ? basisMonat : neuM}. Bitte unter „Indexwerte“ ergänzen.`);
       const v = get('SELECT * FROM mietverhaeltnisse WHERE id = ?', vertragId);
       const heute = ortszeit.heute();
+      // An adjustment already entered for a coming month (the letter is out) counts as made: the rent, like the base
+      // index above, and the year of § 557b Abs. 2 start from it, not from today (F-037).
+      const bezug = [heute, get(`SELECT max(gueltig_ab) AS d FROM anpassungen WHERE vertrag_typ = 'miete' AND vertrag_id = ? AND kaltmiete_ct IS NOT NULL`, vertragId).d]
+        .filter(Boolean).sort().pop();
       // Unchanged since the last change of the base rent (modernisation and operating costs aside).
       const seit = get(`SELECT max(gueltig_ab) AS d FROM anpassungen WHERE vertrag_typ = 'miete' AND vertrag_id = ? AND kaltmiete_ct IS NOT NULL
-        AND coalesce(grund, '') NOT IN ${NICHT_ZAEHLEND} AND gueltig_ab <= ?`, vertragId, heute).d ?? v.beginn;
-      const aktuell = bh.betraege('miete', vertragId, heute);
+        AND coalesce(grund, '') NOT IN ${NICHT_ZAEHLEND} AND gueltig_ab <= ?`, vertragId, bezug).d ?? v.beginn;
+      const aktuell = bh.betraege('miete', vertragId, bezug);
       const neueMiete = Math.round(aktuell.kaltmiete_ct * neu / alt);
       const z = zugang ?? heute;
       return {

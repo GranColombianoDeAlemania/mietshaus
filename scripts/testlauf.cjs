@@ -796,5 +796,63 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-11 Gewerbe: 9 Punkte (10,27 %), 352 ct', [z.aufschlag, z.satz, z.posten.map((p) => p.ct)], [9, 10.27, [352]]);
 }
 
+// ---------- B-24: indexed and graduated rent (§§ 557a, 557b BGB), rent increase checks (§ 558) – edge cases ----------
+// Index values here are invented test data, not the published consumer price index.
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob } = mietshaus(t, { bezeichnung: 'Indexhaus' });
+  let nr = 0;
+  const vertrag = (beginn, kalt, modell) => {
+    const e = t.save('einheiten', { objekt_id: ob, nr: ++nr, bezeichnung: `W${nr}`, art: 'Wohnung', wohnflaeche: 60 });
+    const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: t.save('personen', { anrede: 'Frau', vorname: 'I', nachname: `Index${nr}` }), beginn, kaltmiete_ct: kalt });
+    if (modell) t.mietmodellSetzen(v, modell);
+    return v;
+  };
+  const anpassung = (v, gueltig_ab, grund, kaltmiete_ct, index_monat = null) => t.save('anpassungen', { vertrag_typ: 'miete', vertrag_id: v, gueltig_ab, grund, kaltmiete_ct, index_monat });
+  t.indexwerteSetzen([['2024-10', 117.0], ['2025-10', 120.0], ['2025-11', 120.3], ['2025-12', 118.8]]);
+  const idx = { art: 'index', basis_monat: '2024-10' };
+  // 800 € × 120.0 / 117.0 = 820.5128 → 820.51 €; one year since 1 Jan 2025, and received 10 Dec 2025 → from 1 Feb 2026.
+  const v1 = vertrag('2025-01-01', 80000, idx);
+  const a1 = t.indexBerechnung(v1, '2025-10', '2025-12-10');
+  gleich('B-24 Index 117,0 → 120,0: 820,51 €, frühestens 01.02.2026', [a1.neue_miete_ct, a1.frueheste_wirkung], [82051, '2026-02-01']);
+  // The index works both ways: 120.0 → 118.8 lowers 800 € by 1 % to 792 €.
+  const v2 = vertrag('2025-01-01', 80000, { art: 'index', basis_monat: '2025-10' });
+  gleich('B-24 Index fällt: Miete sinkt auf 792,00 €', [t.indexBerechnung(v2, '2025-12', '2026-01-10').neue_miete_ct, t.indexBerechnung(v2, '2025-12', '2026-01-10').erhoehung_ct], [79200, -800]);
+  // A modernisation increase (§ 559) does not restart the year of § 557b Abs. 2.
+  const v3 = vertrag('2025-01-01', 80000, idx);
+  anpassung(v3, '2025-09-01', 'modernisierung', 85000);
+  const a3 = t.indexBerechnung(v3, '2025-10', '2025-12-10');
+  gleich('B-24 Modernisierung startet die Jahresfrist nicht neu', [a3.unveraendert_seit, a3.frueheste_wirkung], ['2025-01-01', '2026-02-01']);
+  // The last adjustment is entered as soon as the letter is out – it applies from 1 Jan 2027, a month from now. A new
+  // index value (120.3) then gave cockpit and automation „increase possible: +2.00 € from 1 Feb 2027“: the base index
+  // of the coming adjustment with today's rent, and a year counted from before it (F-037). Right: 820.51 € × 120.3 /
+  // 120.0 = 822.56 €, and not before 1 Jan 2028.
+  const v4 = vertrag('2025-01-01', 80000, idx);
+  anpassung(v4, '2027-01-01', 'index', 82051, '2025-10');
+  const a4 = t.indexBerechnung(v4, '2025-11', '2026-11-20');
+  gleich('B-24/F-037 nach einer schon eingetragenen, künftigen Indexanpassung', [a4.alte_miete_ct, a4.neue_miete_ct, a4.frueheste_wirkung], [82051, 82256, '2028-01-01']);
+  // § 558 during an indexed rent: excluded (§ 557b Abs. 2 S. 3).
+  gleich('B-24 Indexmiete sperrt § 558', t.mieterhoehungPruefen(v1, 90000, '2027-03-01', 20, '2026-12-15').modell_ok, false);
+}
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob } = mietshaus(t, { bezeichnung: 'Kappungshaus' });
+  const vertrag = (nr, kalt) => t.save('mietverhaeltnisse', { einheit_id: t.save('einheiten', { objekt_id: ob, nr, bezeichnung: `W${nr}`, art: 'Wohnung', wohnflaeche: 60 }),
+    person_id: t.save('personen', { anrede: 'Herr', vorname: 'K', nachname: `Kappung${nr}` }), beginn: '2023-01-01', kaltmiete_ct: kalt });
+  // 500 € and a 15 % cap: exactly 575.00 € (50,000 × 1.15 in floating point would be 57,499.99…). Received 15 Dec 2026:
+  // effect from 1 Mar 2027 (third month), consent by 28 Feb 2027 (§ 558b).
+  const v1 = vertrag(1, 50000);
+  const p1 = t.mieterhoehungPruefen(v1, 57500, '2027-03-01', 15, '2026-12-15');
+  gleich('B-24 § 558 Kappung 15 % auf 500 € = 575,00 € (zulässig), Fristen', [p1.grenze_ct, p1.kappung_ok, p1.frist_ok, p1.wirkung_frueh, p1.zustimmung_bis], [57500, true, true, '2027-03-01', '2027-02-28']);
+  gleich('B-24 § 558 ein Cent über der Kappung', t.mieterhoehungPruefen(v1, 57501, '2027-03-01', 15, '2026-12-15').kappung_ok, false);
+  // A modernisation surcharge within the three years stays outside the cap (§ 558 Abs. 3 S. 1): 600 € base → 720 € + 50 €.
+  const v2 = vertrag(2, 60000);
+  t.save('anpassungen', { vertrag_typ: 'miete', vertrag_id: v2, gueltig_ab: '2025-06-01', grund: 'modernisierung', kaltmiete_ct: 65000 });
+  const p2 = t.mieterhoehungPruefen(v2, 77000, '2027-03-01', 20, '2026-12-15');
+  gleich('B-24 § 558 Modernisierungszuschlag außerhalb der Kappung, zählt nicht für die 15 Monate', [p2.basis_ct, p2.zuschlaege_ct, p2.grenze_ct, p2.kappung_ok, p2.letzte_aenderung], [60000, 5000, 77000, true, '2023-01-01']);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;
