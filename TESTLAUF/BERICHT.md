@@ -5,45 +5,74 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 ## Funde nach Schwere
 | kritisch | hoch | mittel | niedrig | gesamt |
 |---|---|---|---|---|
-| 0 | 5 | 8 | 5 | 18 |
+| 0 | 9 | 17 | 11 | 37 |
 
-- Behoben: 15 (F-002 bis F-007, F-009 bis F-017), jeweils mit Test.
-- Offen: F-001 (Abhängigkeiten, Risiko), F-008 und F-018 (Rechtsfragen).
+- **Behoben: 29**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
+- **Offen: 8**
+  - Rechtsfragen: F-008, F-018
+  - Risiken: F-001, F-028, F-030, F-032
+  - Verbesserungen: F-035, F-036
+- **Typen:** 29 BUG (davon 3 Sicherheit, 1 Datenschutz), 2 RECHTSFRAGE, 4 RISIKO und F-002 als behobenes Risiko, 2 VERBESSERUNG.
 
 ## Die zehn wichtigsten Funde
-1. **F-003** Festschreibung (GoBD) ließ sich über die Schnittstelle zurücknehmen – hoch, behoben
-2. **F-011** Jeder Benutzer konnte gespeicherte Mail-Passwörter auf einen eigenen Server umleiten – hoch, behoben
-3. **F-004** Stornierte Forderung erschien als offen, die echte Schuld als bezahlt (Mahnung, Zinsen falsch) – hoch, behoben
-4. **F-013** Bauliche Veränderung ohne doppelt qualifizierte Mehrheit als „abgelehnt“ eingetragen – hoch, behoben (bitte bestätigen, siehe unten)
-5. **F-005** Garagen, Stellplätze und Keller zählten beim Personenschlüssel mit – hoch, behoben
-6. **F-017** Anonymisierung ließ Name und Telefonnummer in Notizen, Vorgängen, Terminen, Protokoll und Kontobezeichnung stehen – mittel, behoben
-7. **F-009** CSV-Exporte ohne Schutz gegen Formel-Injection – mittel, behoben
-8. **F-015** Auszahlung ohne Guthaben fehlte in den offenen Posten – mittel, behoben
-9. **F-016** Zweck einer stornierten Zahlung lenkte andere Zahlungen um – mittel, behoben
-10. **F-014** Kopfprinzip: Allein- und Miteigentum derselben Person zu einer Stimme zusammengefasst – mittel, behoben
+1. **F-026** – hoch, behoben. „Speichern & buchen“ bei Betriebskosten- und WEG-Abrechnung buchte bei jedem Klick erneut. Mieter bzw. Eigentümer wurden doppelt belastet, Mahnung und Zinsen liefen auf den doppelten Betrag.
+2. **F-027** – hoch, behoben. Haus löschen nahm alle Buchungen, Abrechnungen und die Beschluss-Sammlung mit. Einheit und Vertrag mit Buchungen waren dagegen geschützt.
+3. **F-024** – hoch, behoben. Nach einer Sondertilgung wurden Raten mit zu hohen Zinsen gebucht. Dadurch waren die Werbungskosten in der Anlage V zu hoch und das Darlehenskonto stimmte nicht.
+4. **F-003** – hoch, behoben. Die Festschreibung (GoBD) ließ sich über die Schnittstelle zurücknehmen.
+5. **F-011** – hoch, behoben. Jeder Benutzer konnte gespeicherte Mail-Passwörter auf einen eigenen Server umleiten.
+6. **F-004** – hoch, behoben. Eine stornierte Forderung erschien als offen, die echte Schuld als bezahlt.
+7. **F-022** – hoch, behoben. „Rückgängig“ einer Neuanlage löschte später erfasste Daten per Kaskade mit, etwa Einheiten und Dokumente eines Hauses.
+8. **F-013** – hoch, behoben, bitte bestätigen (siehe unten). Eine bauliche Veränderung ohne doppelt qualifizierte Mehrheit wurde als „abgelehnt“ eingetragen.
+9. **F-005** – hoch, behoben. Garagen, Stellplätze und Keller zählten beim Personenschlüssel mit.
+10. **F-037** – mittel, behoben. Bei Indexmiete meldete die App „Erhöhung möglich“ gleich nach einer schon eingetragenen Anpassung. Wer dem Hinweis folgt, verschickt eine unwirksame zweite Erhöhung innerhalb eines Jahres (§ 557b Abs. 2 BGB).
 
-Weitere: F-006 Fälligkeit ohne Angabe am Kalendertag 3 statt am 3. Werktag (mittel, behoben), F-001 Abhängigkeiten (mittel, offen), F-007/F-012 § 193 BGB bei Zahltag und § 45 WEG (niedrig, behoben), F-002 Sperre prüfte nur das alte Datum (niedrig, behoben), F-010 CR im Kalender-Abo (niedrig, behoben).
+Weitere wichtige Funde, alle behoben:
+- **F-031** Kautionszahlungen gingen beim Löschen von Vertrag, Einheit oder Haus verloren.
+- **F-033** Wiederherstellen aus dem Protokoll mischte die Welten Privat/WEG; ein WEG-Projekt kam als privates zurück.
+- **F-023** Betragseingaben: halbe Cent falsch gerundet, „1,234.56“ als 1,23 € gelesen.
+- **F-029** Die Darlehens-Auszahlung ließ sich doppelt buchen.
+- **F-019/F-020/F-021** Fehler im Rückgängig-Mechanismus.
+- **F-017** Lücken bei der Anonymisierung.
+- **F-009** Formel-Injection in CSV-Exporten.
 
 ## Testabdeckung der Rechenkerne
 | Bereich | Abgedeckt durch | Stand |
 |---|---|---|
 | Festschreibung/GoBD | testlauf B-01 | grün nach F-002/F-003 |
-| Offene Posten, § 366 BGB, Storno, Rückzahlung | testlauf B-02 (8 Zufallsfolgen), B-19 | grün nach F-004/F-015/F-016 |
-| Betriebskosten-Verteilung centgenau, Schlüssel | testlauf B-03, Rechentest | grün nach F-005 |
+| Offene Posten, § 366 BGB, Storno, Rückzahlung | testlauf B-02 (8 Zufallsfolgen), B-19, B-23 | grün nach F-004/F-015/F-016/F-019 |
+| Betriebskosten-Verteilung centgenau, Schlüssel | testlauf B-03, Rechentest | grün nach F-005 (F-008 offen) |
 | Heizkosten 70/30 (HeizkostenV §§ 7, 8) | testlauf B-10 | grün |
-| Fälligkeit § 556b, Kündigung § 573c, § 193 BGB | testlauf B-04/B-06, Rechentest | grün nach F-006/F-007 |
-| Mieterhöhung § 558 | testlauf B-07 | grün |
-| Abrechnungsfrist § 556 Abs. 3 | testlauf B-09 | grün |
-| WEG-Jahresabrechnung, Wirtschaftsplan | testlauf B-05 | grün |
-| WEG-Fristen § 45, Mehrheiten §§ 20, 21, 25 | testlauf B-16, B-17, Rechentest | grün nach F-012/F-013/F-014 |
+| Fälligkeit § 556b, Kündigung § 573c, § 193 BGB | testlauf B-04/B-06, B-11, Rechentest | grün nach F-006/F-007 |
+| Verzugszinsen § 288, Basiszins § 247 (2026 öffentlich bestätigt) | testlauf B-11, Rechentest | grün (F-036 Verbesserung) |
+| Mieterhöhung § 558, Index/Staffel §§ 557a, 557b | testlauf B-07, B-24, Rechentest | grün nach F-037 |
+| Kaution § 551 (Höhe, Zinsen, Löschschutz) | testlauf B-08, Rechentest | grün nach F-031 |
+| Abrechnungsfrist § 556 Abs. 3, Buchen der Ergebnisse | testlauf B-09, B-29 | grün nach F-026 |
+| WEG-Jahresabrechnung, Wirtschaftsplan, Sonderumlage | testlauf B-05, B-26 | grün |
+| Erhaltungsrücklage § 28 Abs. 4 WEG | testlauf B-26 | grün nach F-025 |
+| WEG-Fristen § 45, Mehrheiten §§ 20, 21, 25, Beschluss-Sammlung | testlauf B-16, B-17, Server | grün nach F-012/F-013/F-014/F-020 |
+| Darlehen (Annuität, Sondertilgung, Auszahlung) | testlauf B-27, B-29 | grün nach F-024/F-029 |
+| Betragseingabe und Bank-CSV | testlauf B-20 | grün nach F-023 |
+| Rückgängig/Protokoll, Löschschutz | testlauf B-23, B-29, B-15, Server | grün nach F-019–F-022, F-027, F-033/F-034 |
+| Trennung der Welten Privat/WEG | testlauf B-15 | grün nach F-033 |
 | CSV/ICS-Ausgaben | testlauf B-12 | grün nach F-009/F-010 |
-| Anonymisierung (Art. 17 DSGVO) | testlauf B-21 | grün nach F-017 |
-| Kaution, Verzugszinsen-Randfälle, Index/Staffel, Rücklage, Darlehen, GiroCode, Leistung | – | noch offen (Backlog) |
+| Anonymisierung (Art. 17 DSGVO) | testlauf B-21 | grün nach F-017 (F-018 offen) |
+| GiroCode, Teilmonate, Leistung, Sitzungen | – | noch offen (Backlog B-25, B-18, B-22, B-28) |
 
-Zahlen: Rechentest 813, Testlauf 63, Server 208, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
+Zahlen: Rechentest 813, Testlauf 154, Server 214, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
 
-## Offene Rechtsfragen für den Eigentümer
-1. **F-008:** Sollen Garagen und Stellplätze beim Schlüssel „Einheiten“ als ganze Einheit mitzählen? (§ 556a BGB, Prüfdatum 2026-12-02)
-2. **F-013 (bitte bestätigen):** Eine bauliche Veränderung gilt jetzt mit einfacher Mehrheit als beschlossen (§ 20 Abs. 1, § 25 Abs. 1 WEG); die doppelt qualifizierte Mehrheit entscheidet nur, ob alle Eigentümer die Kosten tragen (§ 21 Abs. 2, 3 WEG). Prüfdatum 2026-12-02.
-3. **F-018:** Dürfen Buchungstexte mit Namen nach Ablauf der Aufbewahrungsfrist (§ 147 AO) bereinigt oder gelöscht werden, obwohl der Zeitraum festgeschrieben ist? (Art. 17 DSGVO, Prüfdatum 2026-12-02)
-4. **F-001 (Risiko):** Abhängigkeiten aktualisieren? Nicht eigenmächtig gemacht (E-05).
+## Offene Fragen an den Eigentümer
+**Rechtsfragen** (Prüfdatum jeweils 2026-12-02):
+1. **F-008:** Sollen Garagen und Stellplätze beim Schlüssel „Einheiten“ als ganze Einheit mitzählen? (§ 556a BGB)
+2. **F-013 (bitte bestätigen):** Eine bauliche Veränderung gilt jetzt mit einfacher Mehrheit als beschlossen (§ 20 Abs. 1, § 25 Abs. 1 WEG). Die doppelt qualifizierte Mehrheit entscheidet nur, ob alle Eigentümer die Kosten tragen (§ 21 Abs. 2, 3 WEG).
+3. **F-018:** Dürfen Buchungstexte mit Namen nach Ablauf der Aufbewahrungsfrist bereinigt werden, obwohl der Zeitraum festgeschrieben ist? (Art. 17 DSGVO, § 147 AO)
+
+**Risiken, nicht eigenmächtig geändert:**
+1. **F-028:** Soll das Ergebnis eines angefochtenen Beschlusses im Formular gesperrt sein? Status, Vermerk und Gericht blieben änderbar. (§ 24 Abs. 7 S. 3, § 44 WEG)
+2. **F-030:** Rückfrage, wenn eine gleich lautende Sonderumlage am selben Tag schon gebucht ist?
+3. **F-032:** Soll die Kautionsabrechnung aufgelaufene Zinsen selbst vorschlagen? (§ 551 Abs. 3 BGB)
+4. **F-001:** Abhängigkeiten aktualisieren? (E-05)
+
+**Verbesserungen:**
+- **F-035:** Zähler ins Änderungsprotokoll aufnehmen (HeizkostenV).
+- **F-036:** Verzugszinsen bei Teilzahlungen abschnittsweise rechnen.
+- **Aus F-027:** Häuser archivieren statt löschen.
