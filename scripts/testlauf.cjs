@@ -1272,5 +1272,145 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('R2-R Claude-Werkzeuge rufen keine Verwalter- oder benutzereigenen Funktionen auf', [...new Set(geschuetzt)], []);
 }
 
+// ---------- Runde 2 · Mutationsprüfung: Grenzwerte, an denen absichtlich eingebaute Fehler unbemerkt blieben ----------
+// Each check kills a mutation that survived the first run (E-09); the mutation is named in brackets. Hand values; norms read
+// 2026-12-02 on gesetze-im-internet.de: §§ 286, 288, 555c, 556, 556d, 558, 559, 559b BGB, § 7 HeizkostenV.
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank, kat } = mietshaus(t, { bezeichnung: 'Grenzhaus' });
+  const vertrag = (nr, qm, beginn, kalt) => t.save('mietverhaeltnisse', { einheit_id: t.save('einheiten', { objekt_id: ob, nr, bezeichnung: `G${nr}`, art: 'Wohnung', wohnflaeche: qm }),
+    person_id: t.save('personen', { anrede: 'Frau', vorname: 'G', nachname: `Grenze${nr}` }), beginn, kaltmiete_ct: kalt });
+  // § 558 Abs. 3: 115 % of 500.50 € = 575.575 € – 575.58 € would exceed it, so the cap is 575.57 € (rounded down).
+  const v1 = vertrag(1, 50, '2022-01-01', 50050);
+  const k1 = (ct) => t.mieterhoehungPruefen(v1, ct, '2026-07-01', 15, '2026-04-15');
+  gleich('R2-M Kappungsgrenze 15 % abgerundet: 575,57 € zulässig, 575,58 € nicht (§ 558 Abs. 3 BGB) [floor → round]',
+    [k1(57557).grenze_ct, k1(57557).kappung_ok, k1(57558).kappung_ok], [57557, true, false]);
+  // The three years count back from the effect (01.07.2026 → 01.07.2023): the rent then was 400 €; the increase of
+  // 15.07.2023 to 450 € lies inside the three years → cap 120 % of 400 € = 480 €, not of 450 €.
+  const v2 = vertrag(2, 50, '2020-01-01', 40000);
+  t.save('anpassungen', { vertrag_typ: 'miete', vertrag_id: v2, gueltig_ab: '2023-07-15', grund: 'erhoehung', kaltmiete_ct: 45000 });
+  const k2 = (ct) => t.mieterhoehungPruefen(v2, ct, '2026-07-01', 20, '2026-04-15');
+  gleich('R2-M Kappungsgrenze: Basis ist die Miete drei Jahre vor Wirksamwerden (§ 558 Abs. 3 BGB) [36 → 35 Monate]',
+    [k2(48000).basis_ct, k2(48000).grenze_ct, k2(48000).kappung_ok, k2(48001).kappung_ok], [40000, 48000, true, false]);
+  // § 559 Abs. 3a: at most 3 €/m² within six years, 2 €/m² only if the rent was *below* 7 €/m². 490 € for 70 m² is exactly
+  // 7.00 €/m² → 3 €/m² × 70 m² = 210 €.
+  const v3 = vertrag(3, 70, '2020-01-01', 49000);
+  const m3 = (ct, ank = '2026-01-01') => t.modernisierungPruefen(v3, ct, '2026-07-01', '2026-03-15', ank, '2026-04-01', 10000);
+  gleich('R2-M Modernisierung bei genau 7,00 €/m²: Grenze 3 €/m² (§ 559 Abs. 3a S. 2 BGB „weniger als 7 Euro“) [< → <=]', [m3(55000).satz, m3(55000).grenze_ct], [3, 21000]);
+  // § 559b Abs. 2 S. 2 Nr. 2: announced +100 €; +110 € is not *more* than 10 % above it, +110.01 € is → six months later.
+  gleich('R2-M Modernisierung: mehr als 10 % über der Ankündigung verschiebt um sechs Monate (§ 559b Abs. 2 S. 2 Nr. 2 BGB) [1,1 → 1,2]',
+    [m3(60000).mehr_als_angekuendigt, m3(60000).verlaengert, m3(60001).mehr_als_angekuendigt, m3(60001).verlaengert], [false, false, true, true]);
+  // § 555c Abs. 1: notice at the latest three months before the works (01.04.2026 → by 01.01.2026); 15.01.2026 is late,
+  // so the increase applies six months later (§ 559b Abs. 2 S. 2 Nr. 1).
+  gleich('R2-M Modernisierung: Ankündigung spätestens drei Monate vor Beginn (§ 555c Abs. 1 BGB) [3 → 2 Monate]',
+    [m3(55000, '2026-01-01').ankuendigung_frist_ok, m3(55000, '2026-01-15').ankuendigung_frist_ok, m3(55000, '2026-01-15').verlaengert], [true, false, true]);
+  // § 559 Abs. 3a S. 1: an earlier modernisation increase within the six years before the effect counts (15.07.2020 +60 €):
+  // 3 €/m² × 60 m² = 180 € minus 60 € = 120 €.
+  const v4 = vertrag(4, 60, '2018-01-01', 60000);
+  t.save('anpassungen', { vertrag_typ: 'miete', vertrag_id: v4, gueltig_ab: '2020-07-15', grund: 'modernisierung', kaltmiete_ct: 66000 });
+  const m4 = t.modernisierungPruefen(v4, 70000, '2026-07-01', '2026-03-15', '2026-01-01', '2026-04-01', null);
+  gleich('R2-M Modernisierung: frühere Erhöhung innerhalb von sechs Jahren zählt (§ 559 Abs. 3a S. 1 BGB) [72 → 71 Monate]', [m4.frueher_ct, m4.grenze_ct], [6000, 12000]);
+  // Another charge (back payment of a statement) bears interest from the 31st day after its posting – the payment period of
+  // the letters (§ 286 Abs. 3 BGB: 30 days): 10.01.2026 → 10.02.2026; up to 01.03.2026 = 20 days;
+  // 100 € × 6.27 % × 20/365 = 34.36 → 34 ct.
+  const k5 = t.kontoVon('miete', vertrag(5, 50, '2026-01-01', 50000)).id;
+  t.buchen({ objekt_id: ob, datum: '2026-01-10', text: 'Nachzahlung NK 2025', positionen: [{ soll_id: k5, haben_id: kat('nk_ergebnis'), betrag_ct: 10000 }] });
+  gleich('R2-M Zinsen auf eine Nachzahlung ab dem 31. Tag nach Buchung: 20 Tage, 34 ct (§§ 286 Abs. 3, 288 Abs. 1 BGB) [31 → 30 Tage]',
+    t.verzugszinsen(k5, '2026-03-01').posten.filter((p) => /Nachzahlung/.test(p.text)).map((p) => [p.ab, p.tage, p.ct]), [['2026-02-10', 20, 34]]);
+  // Cost jump hint (economic efficiency, § 556 Abs. 3 S. 1 BGB; the program's thresholds: more than 10 % and more than 50 €):
+  // property tax 1,000 € → 1,150 € is flagged, insurance 1,000 € → 1,100 € (exactly +10 %) is not.
+  const flaeche = t.schluessel(ob).find((k) => k.typ === 'flaeche').id;
+  for (const [kategorie, vorher, jetzt] of [['bk01', 100000, 115000], ['bk13', 100000, 110000]]) {
+    t.save('konten', { id: kat(kategorie), schluessel_id: flaeche, umlagefaehig: 1 });
+    t.buchen({ objekt_id: ob, datum: '2024-05-05', text: `${kategorie} 2024`, positionen: [{ soll_id: kat(kategorie), haben_id: bank, betrag_ct: vorher }] });
+    t.buchen({ objekt_id: ob, datum: '2025-05-05', text: `${kategorie} 2025`, positionen: [{ soll_id: kat(kategorie), haben_id: bank, betrag_ct: jetzt }] });
+  }
+  const gestiegen = t.nkPruefung(ob, '2025-01-01', '2025-12-31', { heizung: 'ohne' }).punkte
+    .filter((p) => /gegenüber dem Vorjahr um \d+ % gestiegen/.test(p.text)).map((p) => p.text.match(/„([^“]+)“/)?.[1]);
+  gleich('R2-M Hinweis Kostensprung erst über 10 % (Grundsteuer +15 % ja, Versicherung genau +10 % nein) [1,1 → 1,2]',
+    gestiegen, [t.konten(ob).find((x) => x.kategorie === 'bk01').bezeichnung]);
+  // § 556 Abs. 3 S. 2 BGB: the statement must arrive by the end of the twelfth month – on the last day it is still in time.
+  const { nkFrist } = require('../electron/buchhaltung.cjs');
+  const heute = require('../electron/zeit.cjs').heute();
+  const minus = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) - n * 864e5).toISOString().slice(0, 10);
+  const abgelaufen = (frist) => {
+    let bis = null;
+    for (let n = 360; n <= 372 && !bis; n++) if (nkFrist(minus(frist, n)) === frist) bis = minus(frist, n);
+    return bis && t.nkAbrechnung(ob, minus(bis, 364), bis, { heizung: 'ohne' }).frist.abgelaufen;
+  };
+  gleich('R2-M Abrechnungsfrist: am letzten Tag noch rechtzeitig, am Tag danach abgelaufen (§ 556 Abs. 3 S. 2 BGB) [> → >=]',
+    [abgelaufen(heute), abgelaufen(minus(heute, 1))], [false, true]);
+  // § 556d Abs. 1 BGB: at most 10 % above the local comparative rent. 6.25 €/m² × 32.16 m² = 201.00 € → 221.10 € exactly;
+  // in floating point 625 × 32.16 × 1.1 = 22109.99… gave 221.09 € (F-057).
+  const ob2 = t.neuesObjekt({ bezeichnung: 'Bremsgrenzhaus', art: 'miete', strasse: 'Bremsweg 2', plz: '10115', ort: 'Berlin', mietpreisbremse: 1, vergleichsmiete_ct: 625 });
+  const wb = t.save('einheiten', { objekt_id: ob2, nr: 1, bezeichnung: 'B1', art: 'Wohnung', wohnflaeche: 32.16 });
+  const mb = (ct) => t.mietpreisbremse(wb, ct, '2026-08-01');
+  gleich('R2-M Mietpreisbremse: Grenze genau 110 % (221,10 €), genau die Grenze ist zulässig (§ 556d Abs. 1 BGB, F-057)', [mb(22110).grenze_ct, mb(22110).ok, mb(22111).ok], [22110, true, false]);
+}
+{
+  // § 7 Abs. 1 S. 1 HeizkostenV: at least 50 %, at most 70 % of the heating costs by consumption.
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank, kat } = mietshaus(t, { bezeichnung: 'Heizgrenzhaus' });
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'H1', art: 'Wohnung', wohnflaeche: 60 });
+  t.save('mietverhaeltnisse', { einheit_id: e, person_id: t.save('personen', { anrede: 'Frau', vorname: 'H', nachname: 'Heizgrenze' }), beginn: '2024-01-01', kaltmiete_ct: 60000, hk_vz_ct: 15000 });
+  t.buchen({ objekt_id: ob, datum: '2025-02-01', text: 'Heizöl', positionen: [{ soll_id: kat('bk04'), haben_id: bank, betrag_ct: 300000 }] });
+  const anteilFehler = (p) => t.nkPruefung(ob, '2025-01-01', '2025-12-31', { heizung: 'intern', verbrauchsanteil: p }).punkte.some((x) => /Verbrauchsanteil der Heizkosten beträgt/.test(x.text));
+  gleich('R2-M Heizkosten: 50 % und 70 % nach Verbrauch zulässig, 49 % und 71 % nicht (§ 7 Abs. 1 HeizkostenV) [< 50 → <= 50]', [49, 50, 70, 71].map(anteilFehler), [true, false, false, true]);
+}
+
+{
+  // Mutation check, second run (E-09): the year of an indexed rent, WEG majorities and the rounding of WEG heating costs.
+  // Norms read 2026-12-02 on gesetze-im-internet.de: § 557b BGB, §§ 21, 23, 25 WEG, § 7 HeizkostenV.
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob } = mietshaus(t, { bezeichnung: 'Indexgrenzhaus' });
+  t.indexwerteSetzen([['2024-10', 117.0], ['2025-10', 120.0]]);
+  const vi = t.save('mietverhaeltnisse', { einheit_id: t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'I1', art: 'Wohnung', wohnflaeche: 60 }),
+    person_id: t.save('personen', { anrede: 'Frau', vorname: 'I', nachname: 'Indexgrenze' }), beginn: '2025-07-15', kaltmiete_ct: 80000 });
+  t.mietmodellSetzen(vi, { art: 'index', basis_monat: '2024-10' });
+  // 800 € × 120.0 / 117.0 = 820.51 €. Unchanged for at least one year since 15.07.2025 → from 15.07.2026, i.e. from the
+  // start of August; receipt on 10.01.2026 alone would allow 01.03.2026 (§ 557b Abs. 3 S. 3). The later date counts.
+  const ai = t.indexBerechnung(vi, '2025-10', '2026-01-10');
+  gleich('R2-M Indexmiete: ein Jahr unverändert seit 15.07.2025 → frühestens 01.08.2026 (§ 557b Abs. 2 BGB) [12 → 11 Monate]', [ai.neue_miete_ct, ai.frueheste_wirkung], [82051, '2026-08-01']);
+  const ow = t.neuesObjekt({ bezeichnung: 'WEG Grenzen', art: 'weg', strasse: 'Grenzweg 3', plz: '10115', ort: 'Berlin' });
+  const einheiten = [], eig = [['A', 500], ['B', 250], ['C', 250]].map(([n, mea], i) => {
+    const e = t.save('einheiten', { objekt_id: ow, nr: i + 1, bezeichnung: `E${n}`, art: 'Wohnung', wohnflaeche: 60, mea });
+    einheiten.push(e);
+    const p = t.save('personen', { anrede: 'Frau', vorname: 'E', nachname: `Eigner${n}` });
+    t.save('eigentum', { einheit_id: e, person_id: p, beginn: '2020-01-01', hausgeld_ct: 20000 });
+    return p;
+  });
+  const vs = t.save('versammlungen', { objekt_id: ow, datum: '2026-11-10', art: 'ordentlich', ort: 'Saal' });
+  const top = (mehrheit, x = {}) => t.save('tops', { versammlung_id: vs, nr: 1, titel: 'Probe', beschlussvorschlag: 'Probe', abstimmungsart: 'kopf', mehrheit, ...x });
+  // § 21 Abs. 2 S. 1 Nr. 1 WEG: more than two thirds of the votes cast and more than half of all shares. A (500 of 1,000 MEA)
+  // yes, B and C abstain: 1 of 1 vote cast, but exactly half of the shares → the costs fall only on A (§ 21 Abs. 3).
+  const t1 = top('doppelt');
+  t.topStimmenSpeichern(t1, 'kopf', [{ person_id: eig[0], wahl: 'ja' }, { person_id: eig[1], wahl: 'enthaltung' }, { person_id: eig[2], wahl: 'enthaltung' }]);
+  const e1 = t.topBeschliessen(t1);
+  const text1 = r.prepare('SELECT text FROM beschluesse WHERE objekt_id = ? ORDER BY id DESC LIMIT 1').get(ow)?.text ?? '';
+  gleich('R2-M Doppelt qualifiziert: genau die Hälfte der MEA reicht nicht – Kosten nur Zustimmende (§ 21 Abs. 2 S. 1 Nr. 1 WEG) [> → >=]',
+    [e1, /nur die Eigentümer, die zugestimmt/.test(text1)], ['angenommen', true]);
+  // § 23 Abs. 1a WEG: „mit mindestens drei Vierteln der abgegebenen Stimmen“ – 750 : 250 MEA is exactly three quarters.
+  gleich('R2-M Drei Viertel: 750 zu 250 MEA angenommen, 500 zu 250 abgelehnt (§ 23 Abs. 1a WEG „mindestens“) [>= → >]',
+    [t.topBeschliessen(top('dreiviertel', { abstimmungsart: 'mea', ja: 750, nein: 250, enthaltung: 0 })), t.topBeschliessen(top('dreiviertel', { abstimmungsart: 'mea', ja: 500, nein: 250, enthaltung: 0 }))],
+    ['angenommen', 'abgelehnt']);
+  // § 25 Abs. 1 WEG: „die Mehrheit der abgegebenen Stimmen“ – a tie (500 : 500 MEA) is no majority.
+  gleich('R2-M Einfache Mehrheit: Stimmengleichheit ist abgelehnt (§ 25 Abs. 1 WEG) [> → >=]', t.topBeschliessen(top('einfach', { abstimmungsart: 'mea', ja: 500, nein: 500, enthaltung: 0 })), 'abgelehnt');
+  // Heating costs between owners (§ 7 Abs. 1 HeizkostenV) are rounded like the tenants' statement: 70 % of 1,000.01 € =
+  // 700.007 € → 700.01 € by consumption, 300.00 € by area.
+  t.save('umlageschluessel', { objekt_id: ow, bezeichnung: 'Wärme', einheit: 'kWh', typ: 'zaehler', zaehler_art: 'waerme' });
+  const zs = einheiten.map((e, i) => t.save('zaehler', { objekt_id: ow, einheit_id: e, art: 'waerme', nummer: `WG${i + 1}`, einheit: 'kWh', faktor: 1 }));
+  t.ablesung('2024-12-31', Object.fromEntries(zs.map((z) => [z, 0])));
+  t.ablesung('2025-12-31', Object.fromEntries(zs.map((z, i) => [z, [3000, 1000, 1000][i]])));
+  const kw = Object.fromEntries(t.konten(ow).map((k) => [k.nr, k.id]));
+  const bankW = t.konten(ow).find((k) => k.klasse === 'geld' && k.kategorie !== 'ruecklage').id;
+  t.buchen({ objekt_id: ow, datum: '2025-02-01', text: 'Fernwärme', positionen: [{ soll_id: kw[41000], haben_id: bankW, betrag_ct: 100001 }] });
+  const pw = t.wegAbrechnung(ow, '2025-01-01', '2025-12-31').posten;
+  gleich('R2-M WEG-Heizkosten: 70 % von 1.000,01 € = 700,01 € nach Verbrauch, 300,00 € nach Fläche (§ 7 Abs. 1 HeizkostenV) [round → floor]',
+    ['Verbrauchskosten', 'Grundkosten'].map((s) => pw.find((p) => p.label.includes(s))?.gesamt_ct), [70001, 30000]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

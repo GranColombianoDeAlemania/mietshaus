@@ -2192,7 +2192,9 @@ function api(db) {
       if (!e || !e.mietpreisbremse || (e.art ?? 'Wohnung') !== 'Wohnung') return { gilt: false };
       const vgl = aw.vergleichsmieteQm(einheitId, stichtag);
       const qm = e.wohnflaeche || 0;
-      const grenze = vgl?.ct && qm ? Math.floor(vgl.ct * qm * 1.1) : null;
+      // Integer arithmetic (hundredths of a m², 110 %): in floating point 625 ct × 32.16 m² × 1.1 gave 22109.99… and a limit
+      // 1 ct too low, so a rent of exactly 110 % counted as too high (F-057).
+      const grenze = vgl?.ct && qm ? Math.floor(vgl.ct * Math.round(qm * 100) * 110 / 10000) : null;
       const vor = get(`SELECT id, ende FROM mietverhaeltnisse WHERE einheit_id = ? AND ende IS NOT NULL AND ende <> '' AND ende < ? ORDER BY ende DESC LIMIT 1`, einheitId, stichtag);
       const vormiete = vor ? bh.betraege('miete', vor.id, vor.ende).kaltmiete_ct : null;
       const ausnahme = e.mpb_ausnahme || null;

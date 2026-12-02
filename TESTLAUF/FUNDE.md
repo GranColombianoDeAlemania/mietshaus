@@ -633,3 +633,31 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Mögliche weitere Folge:** Der Doppel-Schutz speichert Antworten 60 Tage. Eine darin genannte Nummer kann inzwischen gelöscht und neu vergeben sein; ein spät abgleichendes Gerät könnte dann eine Folgeänderung, etwa ein Foto, an den neuen Datensatz hängen. Das setzt eine seltene Abfolge voraus: neu angelegt, gelöscht, neu vergeben, erst dann wiederholt.
 - **Empfehlung:** Nummern nicht wiederverwenden (`AUTOINCREMENT`, das braucht einen Tabellenumbau), oder im Protokoll nur verlinken, wenn nach dem Eintrag kein „gelöscht“ für dieselbe Nummer folgt.
 - **Status:** offen. Kein eindeutiger Fehler mit kleinem Fix, deshalb keine Codeänderung.
+
+## F-057 · Mietpreisbremse: Grenze in Gleitkomma gerechnet – bei manchen Flächen 1 ct zu niedrig, genau 110 % galt als zu hoch
+- **Schwere:** niedrig · **Typ:** BUG (Rechenfehler, Rundung). Gefunden bei der Mutationsprüfung beim Lesen der Grenzwerte.
+- **Ort:** electron/db.cjs `mietpreisbremse`: `Math.floor(vgl.ct * qm * 1.1)`. Für die Kappungsgrenze rechnet das Programm schon in Ganzzahlen, weil 50000 × 1,15 = 57499,99… ergibt.
+- **Reproduktion (Test R2-M, erfundene Daten):** Vergleichsmiete 6,25 €/m², Wohnung 32,16 m².
+  - Von Hand: 6,25 × 32,16 = 201,00 €; × 110 % = 221,10 €.
+  - Das Programm rechnete 221,09 €, weil 625 × 32,16 × 1,1 in Gleitkomma 22109,99… ergibt.
+  - Eine Miete von genau 221,10 € galt deshalb als „über der Mietpreisbremse“ (`ok: false`).
+- **Ausmaß:** 614 von 3,9 Mio. Kombinationen betroffen, immer 1 ct zu niedrig. Geprüft: 5,00–20,00 €/m² in 5-ct-Schritten × 20,00–150,00 m² in 0,01-m²-Schritten.
+- **Erwartet:** Genau 110 % sind zulässig, denn die Miete darf die ortsübliche Vergleichsmiete „höchstens um 10 Prozent übersteigen“.
+- **Rechtsgrundlage:** § 556d Abs. 1 BGB, gelesen am 2026-12-02 auf gesetze-im-internet.de.
+- **Status:** behoben. Die Grenze wird jetzt in Ganzzahlen gerechnet: Hundertstel-m² × 110 / 10000, abgerundet. Test R2-M; Gegenprobe ohne Fix rot.
+  - Gleiche Ursache gesucht: `Math.round(vgl.ct * wohnflaeche)` in kennzahlen.cjs (Ziel- und fiktive Miete) und auswertung.cjs. Dort runden Gleitkommafehler nur bei genau x,5 ct anders, und es hängt keine Ja/Nein-Entscheidung daran; deshalb nicht geändert.
+  - § 559 Abs. 3a (`Math.round(satz * qm * 100)`) ist exakt, weil das Ergebnis immer ganzzahlig ist.
+
+## F-058 · Zinsen auf Nachzahlungen ab dem 31. Tag – der Abrechnungsbrief enthält den Verzugshinweis für Verbraucher nicht
+- **Schwere:** niedrig · **Typ:** RECHTSFRAGE
+- **Ort:**
+  - electron/buchhaltung.cjs `verzugszinsen`: Andere Forderungen wie die Nachzahlung aus einer Abrechnung werden „ab dem 31. Tag nach der Buchung“ verzinst.
+  - src/abrechnungDocs.ts: Der Brief sagt nur „innerhalb von 30 Tagen nach Zugang dieser Abrechnung“.
+- **Sachstand:**
+  - § 286 Abs. 3 S. 1 BGB: Verzug spätestens, wenn nicht innerhalb von 30 Tagen nach Fälligkeit und Zugang einer Rechnung gezahlt wird.
+  - Gegenüber einem Verbraucher gilt das nur, wenn auf diese Folgen in der Rechnung besonders hingewiesen worden ist. Wohnraummieter sind in aller Regel Verbraucher.
+  - Ob die im Brief einseitig gesetzte Frist allein einen Verzug nach § 286 Abs. 2 Nr. 2 BGB begründet, ist zweifelhaft. Anders ist es, wenn der Mietvertrag eine Zahlungsfrist für Nachzahlungen enthält; das kann das Programm nicht wissen.
+- **Folge:** Die Offene-Posten-Liste und darauf gestützte Mahnungen weisen ab dem 31. Tag Verzugszinsen aus, die ohne Hinweis im Brief oder ohne Mahnung (§ 286 Abs. 1 BGB) womöglich nicht geschuldet sind. Die Beträge sind klein.
+- **Frage an den Eigentümer:** Soll der Abrechnungsbrief den Hinweis auf die Verzugsfolge enthalten? Ein Vorschlag wäre: „Zahlen Sie nicht innerhalb dieser Frist, geraten Sie ohne weitere Mahnung in Verzug (§ 286 Abs. 3 BGB).“ Oder sollen Zinsen auf solche Forderungen erst nach einer Mahnung laufen?
+- **Rechtsgrundlage:** § 286 Abs. 1, Abs. 2 Nr. 2, Abs. 3 S. 1 BGB, gelesen am 2026-12-02 auf gesetze-im-internet.de.
+- **Status:** offen. Rechtlicher Zweifelsfall, deshalb keine Codeänderung. Der Test R2-M hält den heutigen Zinsbeginn fest.

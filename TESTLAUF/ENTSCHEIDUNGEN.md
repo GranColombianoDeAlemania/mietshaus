@@ -13,3 +13,8 @@
 - **E-08 (2026-12-02):** Tests nehmen „heute“ als Ortsdatum (`electron/zeit.cjs`), so wie das Programm (F-048).
   - Die Läufe unter fremden Zeitzonen (UTC, Los Angeles, Kiritimati, Lord Howe) waren eine einmalige Probe.
   - Sie gehören nicht in `npm test`, weil sie die Laufzeit vervierfachen würden.
+- **E-09 (2026-12-02):** Mutationsprüfung mit einem eigenen kleinen Skript im Scratchpad statt Stryker, also keine neue Abhängigkeit.
+  - Je Lauf genau eine gezielte Mutation an einem gesetzlichen Grenzwert oder einer Rundung, z. B. `<` statt `<=`, 14 statt 15 Monate, 8 statt 9 Prozentpunkte oder `floor` statt `round`. Danach laufen Rechentest und Testlauf. Wird einer rot, gilt die Mutation als „getötet“, sonst als „überlebt“.
+  - Die Originaldatei wird immer zurückgeschrieben, auch bei einem Fehler. Mutationen werden nie committet.
+  - Begründung: Stryker bräuchte eine Entwicklungsabhängigkeit und Konfiguration für Electron und `node:sqlite`. Gezielte Mutationen an den Normstellen sagen für die Fachlogik mehr als zufällige Operator-Mutationen.
+  - Überlebende: Ist die Mutation nach Handrechnung und Norm falsch, bekommt sie einen Test mit Handwert, und die Gegenprobe muss rot werden. Ändert sie das Ergebnis nie (gleichwertig), wird sie nur notiert. Trifft sie nachweislich unerreichbaren Code, wird sie an die wirksame Stelle verlegt – so M9: der Rückfall `?? 12` in der Indexberechnung steht hinter `NOT NULL DEFAULT 12`, geprüft wird deshalb der Setzer `mietmodellSetzen`.
