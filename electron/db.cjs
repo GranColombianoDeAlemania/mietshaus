@@ -1275,6 +1275,10 @@ const MIGRATIONS = [
   // Nearly every balance, open-item and statement query asks per booking whether it was cancelled (storno_von = id).
   // Without this index each such check scanned all bookings – quadratic in the size of the books (F-044).
   `CREATE INDEX IF NOT EXISTS buchungen_storno ON buchungen (storno_von);`,
+  // Journal, account statement and the per-unit evaluations look up the receipt and the project item of every booking;
+  // without these indexes each lookup scanned all documents or project items (F-046).
+  `CREATE INDEX IF NOT EXISTS dokumente_buchung ON dokumente (buchung_id);
+   CREATE INDEX IF NOT EXISTS projektposten_buchung ON projektposten (buchung_id);`,
 ];
 
 // Tables without change time: the log itself, settings of this installation and page state.

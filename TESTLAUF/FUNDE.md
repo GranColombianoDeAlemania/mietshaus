@@ -436,3 +436,23 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Rechtsgrundlage:** keine Rechtsfrage. Prüfdatum 2026-12-02.
 - **Status:** offen. Vorschlag: erst per SQL die Verträge und Monate ohne Soll ermitteln und nur diese durchrechnen.
   - Das Ergebnis muss dasselbe bleiben, das ist vorher zu beweisen. Die Logik zum Nachholen fehlender Monate wird deshalb nicht eigenmächtig umgebaut.
+
+## F-046 · Fehlende Indizes auf dokumente.buchung_id und projektposten.buchung_id (gleiche Ursache wie F-044)
+- **Schwere:** mittel · **Typ:** BUG (Leistung)
+- **Ort:** electron/buchhaltung.cjs `BUCHUNG_SQL` und `einheitVonSql`. Je Buchung laufen bis zu vier Unterabfragen auf `dokumente` und zwei auf `projektposten`.
+  - Betroffen sind Journal, Kontoauszug und die Auswertungen je Einheit (auswertung.cjs, kennzahlen.cjs).
+- **Gefunden durch:** Suche nach derselben Ursache. Der Abfrageplan jeder Anweisung, die während der Probe lief, wurde auf „SCAN“ großer Tabellen geprüft.
+  - Übrige Scans: kleine Tabellen, einmalige Abfragen oder statische Fremdschlüssel-Pfade beim INSERT, die SQLite zur Laufzeit überspringt.
+- **Reproduktion (Probe B-22, erfundene Daten):** 10.540 Buchungen und 3.000 Belege, die an Zahlungen hängen.
+
+  | Abfrage | vorher | nachher |
+  |---|---|---|
+  | Journal eines Hauses, ein Jahr | 335 ms | 3 ms |
+  | Journal eines Hauses, alle Jahre | 1.400 ms | 11 ms |
+  | Kontoauszug eines Mieters über 10 Jahre | 348 ms | 5 ms |
+
+  Die Laufzeit wächst mit Buchungen × Belegen.
+- **Rechtsgrundlage:** keine Rechtsfrage. Prüfdatum 2026-12-02.
+- **Status:** behoben. Eine Migration legt `dokumente_buchung` und `projektposten_buchung` an.
+  - Test: Er nimmt die Abfragen, die Journal und Kontoauszug wirklich ausführen. Keine darf `dokumente` oder `projektposten` per SCAN durchlaufen.
+  - Gegenprobe: Vor der Migration war der Test rot (12 SCANs).

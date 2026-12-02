@@ -1054,6 +1054,27 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
     [/SEARCH sx USING (COVERING )?INDEX \w+ \(storno_von=\?\)/.test(nicht), /SEARCH x USING (COVERING )?INDEX \w+ \(storno_von=\?\)/.test(doch), /SCAN (sx|x)\b/.test(nicht + doch)],
     [true, true, false]);
 }
+// Same cause elsewhere (F-046): journal, account statement and the per-unit evaluations look up the receipt and the
+// project item of every booking (dokumente.buchung_id, projektposten.buchung_id). With 3,000 receipts the journal of
+// one house over all years took 1.4 s instead of 11 ms. The check takes the queries the program really runs.
+{
+  const r = open(':memory:');
+  const orig = r.prepare.bind(r);
+  const gelaufen = [];
+  r.prepare = (sql) => { gelaufen.push(sql); return orig(sql); };
+  const t = api(r);
+  const { ob, bank } = mietshaus(t);
+  const k = t.save('konten', { objekt_id: ob, nr: 18000, bezeichnung: 'Testkonto', klasse: 'person' });
+  gelaufen.length = 0;
+  t.buchungen(ob, { von: '2025-01-01', bis: '2025-12-31' });
+  t.kontoauszug(k, '2025-01-01', '2025-12-31');
+  const scans = [...new Set(gelaufen)].filter((s) => /FROM buchungen b/.test(s))
+    .flatMap((s) => orig(`EXPLAIN QUERY PLAN ${s}`).all().map((x) => x.detail)).filter((d) => /^SCAN (d|pp)\b/.test(d));
+  gleich('F-046 Journal und Kontoauszug: Beleg und Projektposten je Buchung über Index, kein SCAN', scans, []);
+  gleich('F-046 Indizes auf dokumente.buchung_id und projektposten.buchung_id',
+    ['dokumente', 'projektposten'].map((tab) => r.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql LIKE '%(buchung_id)%'`).get(tab).n), [1, 1]);
+  void bank;
+}
 
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;
