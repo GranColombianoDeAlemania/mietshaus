@@ -9,7 +9,7 @@ import { FormDialog, type Field } from '../Form';
 import { AnpassungBrief } from './Mietbriefe';
 import { sollNachfrage } from './Sollstellung';
 import { absaetze, absenderAus, alsPdf, brief, esc, tabelle, empfaengerVon } from '../dokument';
-import { hinweis } from '../frage';
+import { bestaetigen, hinweis } from '../frage';
 
 const KAUTION_ARTEN: [string, string][] = [['konto', 'Kautionskonto (Sparbuch)'], ['bar', 'Barkaution'], ['buergschaft', 'Bankbürgschaft'], ['verpfaendung', 'Verpfändetes Konto']];
 const BEWEGUNGEN: [string, string][] = [['einzahlung', 'Einzahlung'], ['zinsen', 'Zinsen'], ['verrechnung', 'Verrechnung mit Forderungen'], ['auszahlung', 'Auszahlung an Mieter']];
@@ -48,10 +48,22 @@ function KautionDetail(props: { k: Row; objekt: Row; onClose: () => void }) {
   const stand = (bew ?? []).reduce((s, b) => s + (['einzahlung', 'zinsen'].includes(b.art) ? b.betrag_ct : -b.betrag_ct), 0);
 
   async function abrechnung() {
+    // Interest since the last interest entry belongs to the tenant (§ 551 Abs. 3 S. 3, 4 BGB): suggested and, when
+    // confirmed, booked before the letter, so the remaining amount includes it (owner's decision on F-032).
+    let liste = bew ?? [];
+    if (k?.zinssatz) {
+      const zins = await call('kautionZinsVorschlag', props.k.kaution_id, heute());
+      if (zins > 0 && await bestaetigen(`Seit der letzten Zinsbuchung sind ${euro(zins)} Zinsen (${zahl(k.zinssatz)} %) aufgelaufen. Als Zinsen buchen und in die Abrechnung aufnehmen?`)) {
+        await call('save', 'kautionsbewegungen', { kaution_id: props.k.kaution_id, datum: heute(), art: 'zinsen', betrag_ct: zins, text: `Zinsen ${zahl(k.zinssatz)} %` });
+        liste = await call('kautionsbewegungen', props.k.kaution_id);
+        reload();
+      }
+    }
+    const stand = liste.reduce((s, b) => s + (['einzahlung', 'zinsen'].includes(b.art) ? b.betrag_ct : -b.betrag_ct), 0);
     const einst = await call('einstellungen');
     const v = await call('get', 'mietverhaeltnisse', props.k.vertrag_id);
     const p = await empfaengerVon(v);
-    const z = (bew ?? []).map((b) => [datum(b.datum), esc(BEWEGUNGEN.find(([a]) => a === b.art)?.[1] ?? b.art), esc(b.text ?? ''),
+    const z = liste.map((b) => [datum(b.datum), esc(BEWEGUNGEN.find(([a]) => a === b.art)?.[1] ?? b.art), esc(b.text ?? ''),
       `#r${euro(['einzahlung', 'zinsen'].includes(b.art) ? b.betrag_ct : -b.betrag_ct)}`]);
     await alsPdf([brief({ absender: absenderAus(einst), empfaenger: p, betreff: `Kautionsabrechnung – ${props.objekt.bezeichnung}, ${props.k.einheit}`,
       info: [['Objekt', props.objekt.bezeichnung], ['Einheit', props.k.einheit]],

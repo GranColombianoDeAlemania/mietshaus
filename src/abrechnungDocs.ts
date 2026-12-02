@@ -29,7 +29,10 @@ export function nkBrief(a: Row, e: Row, absender: Absender, objekt: Row, mieter:
   const ergebnis = brutto > 0
     ? `Aus der Abrechnung ergibt sich eine <b>Nachzahlung von ${euro(brutto)}</b>. ${vzOffen > 0
       ? 'Bitte überweisen Sie sie zusammen mit den noch offenen Vorauszahlungen (Gesamtbetrag unten)'
-      : 'Bitte überweisen Sie den Betrag'} innerhalb von 30 Tagen nach Zugang dieser Abrechnung auf das unten genannte Konto.`
+      : 'Bitte überweisen Sie den Betrag'} innerhalb von 30 Tagen nach Zugang dieser Abrechnung auf das unten genannte Konto. `
+      // Towards a consumer, default without a reminder 30 days after receipt needs this notice in the invoice
+      // (§ 286 Abs. 3 S. 1 Hs. 2 BGB) – the program charges default interest from day 31 (owner's decision on F-058).
+      + 'Zahlen Sie nicht innerhalb dieser Frist, geraten Sie auch ohne Mahnung in Verzug (§ 286 Abs. 3 BGB).'
     : brutto < 0
       ? `Aus der Abrechnung ergibt sich ein <b>Guthaben von ${euro(-brutto)}</b> zu Ihren Gunsten. ${vzOffen > 0
         ? 'Wir verrechnen es mit den noch offenen Vorauszahlungen (siehe unten).'

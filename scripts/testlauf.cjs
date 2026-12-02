@@ -979,6 +979,9 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
     [g3.html.includes('Wir überweisen Ihnen'), g3.html.includes('verbleibt ein Guthaben von <b>20,00 €</b>'), g3.qr], [false, true, false]);
   const n1 = nk({ ergebnis_ct: 12345 });
   gleich('B-25 NK Nachzahlung 123,45 €: Brief und Code gleich', [n1.html.includes('Nachzahlung von 123,45 €'), n1.codes, n1.html.includes('· 123,45 €')], [true, [12345], true]);
+  // F-058 (owner's decision): the letter names the consequence of not paying, else default after 30 days needs a reminder.
+  gleich('F-058 NK Nachzahlung: Verzugshinweis nach § 286 Abs. 3 BGB im Brief, beim Guthaben nicht',
+    [n1.html.includes('geraten Sie auch ohne Mahnung in Verzug (§ 286 Abs. 3 BGB)'), g1.html.includes('ohne Mahnung in Verzug')], [true, false]);
   const n2 = nk({ ergebnis_ct: 10000 }, 20000);
   gleich('F-040 NK Nachzahlung 100 € und 200 € offene Vorauszahlungen: Zahlungsaufforderung und Code über 300 €',
     [n2.html.includes('Bitte überweisen Sie den Betrag innerhalb'), n2.html.includes('insgesamt sind damit noch <b>300,00 €</b> zu zahlen'), n2.codes], [false, true, [30000]]);

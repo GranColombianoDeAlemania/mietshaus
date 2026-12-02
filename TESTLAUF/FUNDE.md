@@ -251,8 +251,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Reproduktion (Code-Stelle):** Hat die Kaution einen Zinssatz und gibt es seit der letzten Zinsbuchung Zinsen (Knopf „Zinsen bis heute berechnen“ nicht benutzt), nennt der Brief einen zu kleinen „verbleibenden Betrag“. Es gibt keinen Hinweis darauf.
 - **Erwartet (Vorschlag):** Vor dem Erstellen nach `kautionZinsVorschlag(heute)` fragen bzw. die Zinsen als Zeile vorschlagen.
 - **Rechtsgrundlage:** § 551 Abs. 3 S. 3, 4 BGB (Erträge stehen dem Mieter zu und erhöhen die Sicherheit). Prüfdatum 2026-12-02.
-- **Status:** offen. Das ist eine Verbesserung der Oberfläche ohne eindeutigen Fehler, Entscheidung beim Eigentümer.
-
+- **Status:** behoben nach Entscheidung des Eigentümers (E-13): Vor der Kautionsabrechnung rechnet das Programm die seit der letzten Zinsbuchung aufgelaufenen Zinsen aus und schlägt sie vor; nach Bestätigung werden sie gebucht und stehen im Brief. Oberfläche (MieteExtras.tsx), Zinsrechnung durch die vorhandenen Tests abgesichert; Klick-Prüfung im Browser steht aus.
 ## F-033 · Wiederherstellen aus dem Änderungsprotokoll mischte die Welten (Privat/WEG)
 - **Schwere:** mittel · **Typ:** BUG (Widerspruch zur Doku „opening a record of the other world by its number is refused“ und „Two worlds that never mix“)
 - **Ort:** electron/db.cjs `rueckgaengig`, Zweig „gelöscht“ (direktes INSERT ohne `weltPruefen`); Spaltenauswahl nur aus `TABLES`
@@ -668,8 +667,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Folge:** Die Offene-Posten-Liste und darauf gestützte Mahnungen weisen ab dem 31. Tag Verzugszinsen aus, die ohne Hinweis im Brief oder ohne Mahnung (§ 286 Abs. 1 BGB) womöglich nicht geschuldet sind. Die Beträge sind klein.
 - **Frage an den Eigentümer:** Soll der Abrechnungsbrief den Hinweis auf die Verzugsfolge enthalten? Ein Vorschlag wäre: „Zahlen Sie nicht innerhalb dieser Frist, geraten Sie ohne weitere Mahnung in Verzug (§ 286 Abs. 3 BGB).“ Oder sollen Zinsen auf solche Forderungen erst nach einer Mahnung laufen?
 - **Rechtsgrundlage:** § 286 Abs. 1, Abs. 2 Nr. 2, Abs. 3 S. 1 BGB, gelesen am 2026-12-02 auf gesetze-im-internet.de.
-- **Status:** offen. Rechtlicher Zweifelsfall, deshalb keine Codeänderung. Der Test R2-M hält den heutigen Zinsbeginn fest.
-
+- **Status:** behoben nach Entscheidung des Eigentümers (E-13): Der Abrechnungsbrief enthält bei einer Nachzahlung den Hinweis „Zahlen Sie nicht innerhalb dieser Frist, geraten Sie auch ohne Mahnung in Verzug (§ 286 Abs. 3 BGB).“ Der Zinsbeginn ab dem 31. Tag bleibt. Test F-058.
 ## F-059 · Hintergrund-Analyse: Ein Dokument der Welt Privat landet nach Foto-Standort oder Adresse im Text bei einem WEG-Haus (und umgekehrt)
 - **Schwere:** mittel · **Typ:** BUG (Trennung der Welten, Widerspruch zur Doku). Gefunden bei der Wiedervorlage von F-056.
 - **Ort:**
