@@ -957,5 +957,86 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
     [n5.html.includes('Ihre Vorauszahlungen decken'), n5.codes], [false, [20000]]);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// B-18 part months: moving in and out in mid-month. The owner's rule (PLAN.md 0.8/0.8.1): the month of moving in or
+// out is charged in full; „folgemonat“ starts with the next month; „teilbetrag“ charges the days (each amount × days /
+// days of the month) or an agreed amount split like the monthly amounts. Statements count the months charged, or the
+// days lived there (bk_abrechnung 'wohntage'); two contracts charged for the same days split at the move-in day.
+{
+  const r = open(':memory:');
+  const t = api(r);
+  t.setzeEinstellungen({ auto_soll_ab: '2025-01' });
+  const { ob } = mietshaus(t);
+  const pers = (n) => t.save('personen', { anrede: 'Frau', vorname: 'T', nachname: n });
+  const einheit = (o, nr) => t.save('einheiten', { objekt_id: o, nr, bezeichnung: `W${nr}`, art: 'Wohnung', wohnflaeche: 50 });
+  const betrag = { kaltmiete_ct: 90000, bk_vz_ct: 15000, hk_vz_ct: 8000 };
+  const vertrag = (nr, x) => t.save('mietverhaeltnisse', { einheit_id: einheit(ob, nr), person_id: pers(`M${nr}`), ...betrag, ...x });
+  // Charges of a month by category, with their texts.
+  const soll = (v, monat) => {
+    const z = r.prepare(`SELECT b.datum, b.text, b.betrag_ct, k.kategorie FROM buchungen b JOIN konten k ON k.id = b.haben_id
+      WHERE b.soll_id = ? AND b.art = 'soll' AND b.monat = ?`).all(t.kontoVon('miete', v).id, monat);
+    return { ct: Object.fromEntries(z.map((x) => [x.kategorie, x.betrag_ct])), datum: [...new Set(z.map((x) => x.datum))], texte: z.map((x) => x.text) };
+  };
+
+  // Moving in on Sunday 15.03.2026, by days: 17 of 31 days. 900 € × 17/31 = 493.548… → 493.55 €; 150 € → 82.258… →
+  // 82.26 €; 80 € → 43.870… → 43.87 €. April in full, due on Tuesday 7.4. (Good Friday 3.4. and Easter Monday 6.4.
+  // are holidays, Saturday does not count, § 556b BGB).
+  const vA = vertrag(1, { beginn: '2026-03-15', teilmonat_beginn: 'teilbetrag' });
+  const a3 = soll(vA, '2026-03'), a4 = soll(vA, '2026-04');
+  gleich('B-18 Einzug 15.03. anteilig: 17/31 je Betrag, Tage im Text', [a3.ct, a3.texte.every((x) => x.endsWith('(15.03.–31.03.)'))],
+    [{ miete: 49355, bk: 8226, hk: 4387 }, true]);
+  gleich('B-18 Folgemonat voll, fällig am 3. Werktag nach Ostern', [a4.ct, a4.datum], [{ miete: 90000, bk: 15000, hk: 8000 }, ['2026-04-07']]);
+  // Moving out on 20.03.2026 by days: 20/31. 900 € → 580.645… → 580.65 €; 150 € → 96.774… → 96.77 €; 80 € → 51.612… → 51.61 €.
+  const vB = vertrag(2, { beginn: '2025-01-01', ende: '2026-03-20', teilmonat_ende: 'teilbetrag' });
+  gleich('B-18 Auszug 20.03. anteilig: 20/31, danach kein Soll', [soll(vB, '2026-03').ct, soll(vB, '2026-04').texte.length],
+    [{ miete: 58065, bk: 9677, hk: 5161 }, 0]);
+  // In and out in the same month (10.–25.04.2026): 16 of 30 days. 900 € → 480 €; 150 € → 80 €; 80 € → 42.666… → 42.67 €.
+  const vC = vertrag(3, { beginn: '2026-04-10', ende: '2026-04-25', teilmonat_beginn: 'teilbetrag', teilmonat_ende: 'teilbetrag' });
+  const c4 = soll(vC, '2026-04');
+  gleich('B-18 Ein- und Auszug im selben Monat: 16/30, fällig am Einzugstag', [c4.ct, c4.texte[0].endsWith('(10.04.–25.04.)'), c4.datum, soll(vC, '2026-05').texte.length],
+    [{ miete: 48000, bk: 8000, hk: 4267 }, true, ['2026-04-10'], 0]);
+  // Agreed amount 500 € for the month of moving in, split like the monthly amounts (1,130 € in all): rent 500 × 900/1,130
+  // = 398.230… → 398.23 €, operating costs 500 × 150/1,130 = 66.371… → 66.37 €, heating takes the rest 35.40 €.
+  const vD = vertrag(4, { beginn: '2026-05-20', teilmonat_beginn: 'teilbetrag', teilbetrag_beginn_ct: 50000 });
+  const d5 = soll(vD, '2026-05');
+  gleich('B-18 vereinbarter Teilbetrag 500 € wie die Monatsbeträge geteilt, Summe genau', [d5.ct, Object.values(d5.ct).reduce((s, x) => s + x, 0)],
+    [{ miete: 39823, bk: 6637, hk: 3540 }, 50000]);
+  // Default: the month of moving in in full; „folgemonat“: none for March, April first.
+  gleich('B-18 Standard: Einzugsmonat voll', soll(vertrag(5, { beginn: '2026-03-15' }), '2026-03').ct, { miete: 90000, bk: 15000, hk: 8000 });
+  const vF = vertrag(6, { beginn: '2026-03-15', teilmonat_beginn: 'folgemonat' });
+  gleich('B-18 „ab Folgemonat“: kein März, April voll', [soll(vF, '2026-03').texte.length, soll(vF, '2026-04').ct], [0, { miete: 90000, bk: 15000, hk: 8000 }]);
+
+  // Statement 2025 of a second house, three flats of 50 m², land tax 10,950 € by area (each flat 3,650 € a year, area ×
+  // days, every share a whole number of cents):
+  // W1 tenant change in mid-month, both full months (out 15.6., in 16.6.): 1.1.–15.6. = 166 days → 1,660 €, 16.6.–31.12.
+  //    = 199 days → 1,990 €. Advance payments charged: Jan–Jun 6 × 150 € = 900 €, Jun–Dec 7 × 150 € = 1,050 €.
+  // W2 moving in 15.3. with a full month: counts from 1.3. (306 days → 3,060 €), vacancy 1.1.–28.2. (59 days → 590 €);
+  //    advance payments Mar–Dec 10 × 150 € = 1,500 €.
+  // W3 the same, settled by the days lived there: from 15.3. (292 days → 2,920 €), vacancy 1.1.–14.3. (73 days → 730 €).
+  const h2 = mietshaus(t, { bezeichnung: 'Wechselhaus' });
+  const [w1, w2, w3] = [1, 2, 3].map((nr) => einheit(h2.ob, nr));
+  const nkVertrag = (e, n, x) => t.save('mietverhaeltnisse', { einheit_id: e, person_id: pers(n), kaltmiete_ct: 50000, bk_vz_ct: 15000, ...x });
+  const vAlt = nkVertrag(w1, 'Alt', { beginn: '2024-01-01', ende: '2025-06-15' });
+  const vNeu = nkVertrag(w1, 'Neu', { beginn: '2025-06-16' });
+  const vVoll = nkVertrag(w2, 'Voll', { beginn: '2025-03-15' });
+  const vTage = nkVertrag(w3, 'Tage', { beginn: '2025-03-15', bk_abrechnung: 'wohntage' });
+  const flaeche = t.schluessel(h2.ob).find((k) => k.typ === 'flaeche').id;
+  t.save('konten', { id: h2.kat('bk01'), schluessel_id: flaeche, umlagefaehig: 1 });
+  t.buchen({ objekt_id: h2.ob, datum: '2025-05-05', text: 'Grundsteuer 2025', positionen: [{ soll_id: h2.kat('bk01'), haben_id: h2.bank, betrag_ct: 1095000 }] });
+  const nk = t.nkAbrechnung(h2.ob, '2025-01-01', '2025-12-31', { heizung: 'ohne' });
+  const zeile = (pred) => nk.ergebnisse.filter(pred).map((x) => [x.segment.von, x.segment.tage, x.kosten_ct, x.bk_vz_ct, x.ergebnis_ct]);
+  const von = (v) => (x) => x.segment.vertrag?.id === v;
+  gleich('B-18 NK Mieterwechsel 15./16.06., beide voller Juni: geteilt am Einzugstag',
+    [...zeile(von(vAlt)), ...zeile(von(vNeu))], [['2025-01-01', 166, 166000, 90000, 76000], ['2025-06-16', 199, 199000, 105000, 94000]]);
+  gleich('B-18 NK Einzug 15.03. mit vollem März: ab 01.03., Leerstand 01.01.–28.02.',
+    [...zeile(von(vVoll)), ...zeile((x) => x.segment.einheit.id === w2 && !x.segment.vertrag).map((z) => z.slice(0, 3))],
+    [['2025-03-01', 306, 306000, 150000, 156000], ['2025-01-01', 59, 59000]]);
+  gleich('B-18 NK nach Wohntagen: ab 15.03., Leerstand bis 14.03.',
+    [...zeile(von(vTage)), ...zeile((x) => x.segment.einheit.id === w3 && !x.segment.vertrag).map((z) => z.slice(0, 3))],
+    [['2025-03-15', 292, 292000, 150000, 142000], ['2025-01-01', 73, 73000]]);
+  const tageJe = [w1, w2, w3].map((w) => nk.ergebnisse.filter((x) => x.segment.einheit.id === w).reduce((s, x) => s + x.segment.tage, 0));
+  gleich('B-18 NK jede Wohnung lückenlos 365 Tage, Summe der Anteile = 10.950 €', [tageJe, nk.ergebnisse.reduce((s, x) => s + x.kosten_ct, 0)], [[365, 365, 365], 1095000]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

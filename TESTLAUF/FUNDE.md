@@ -361,3 +361,40 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - NK-Brief und Mahnung nutzen dagegen `zahlungsAbsender` für den ganzen Brief.
 - **Rechtsgrundlage:** § 27 WEG, § 9a WEG (Gemeinschaftsvermögen getrennt vom Vermögen des Verwalters). Prüfdatum 2026-12-02.
 - **Status:** offen. Ob die Fußzeile bei Zahlungsbriefen das Hauskonto zeigen soll, ist eine Gestaltungsfrage für den Inhaber, deshalb keine eigenmächtige Änderung.
+
+## F-042 · Erste Miete bei Einzug mitten im Monat ist am Einzugstag fällig – auch an einem Sonntag
+- **Schwere:** niedrig · **Typ:** RECHTSFRAGE
+- **Ort:** electron/buchhaltung.cjs `periode` (`if (datum < v.beginn) datum = v.beginn`)
+- **Beleg (Probe B-18, Testdaten):** Einzug Sonntag, 15.03.2026, März anteilig 17/31 (Beträge richtig: 493,55 € / 82,26 € / 43,87 €).
+  - Die App stellt den März mit Fälligkeit 15.03.2026 in Rechnung, also an einem Sonntag.
+  - Der Rückstand gilt ab 16.03. als überfällig, Verzugszinsen laufen ab dann.
+  - Ab dem zweiten Monat gilt richtig der 3. Werktag (April 2026: 07.04., nach Karfreitag und Ostermontag).
+- **Frage an den Inhaber:** Wann soll die erste Miete fällig sein?
+  - Nach § 556b Abs. 1 BGB ist die Miete „spätestens bis zum dritten Werktag der einzelnen Zeitabschnitte“ zu zahlen. Beginnt der erste Zeitabschnitt mit dem Einzug, wäre das der 18.03.2026 (Mo 16., Di 17., Mi 18.).
+  - Fällt die Fälligkeit auf einen Sonntag oder Feiertag, darf mindestens am nächsten Werktag gezahlt werden (§ 193 BGB). Feste Zahltage verschiebt die App schon so (F-007), den Einzugstag nicht.
+  - Viele Verträge regeln die erste Zahlung eigens, etwa „bei Schlüsselübergabe“.
+- **Vorsicht bei einer Änderung:** Die Vorauszahlungen gehen nach dem Buchungsdatum in die Abrechnung des Jahres.
+  - Rückt ein Einzug am Samstag, 31.12., die Fälligkeit in den Januar, wandert die Dezember-Vorauszahlung in das Folgejahr.
+  - Deshalb ist das Datum nicht eigenmächtig geändert.
+- **Rechtsgrundlage:** § 556b Abs. 1 BGB, § 193 BGB, § 286 Abs. 2 Nr. 1 BGB. Prüfdatum 2026-12-02.
+- **Status:** offen.
+
+## F-043 · Mietmonat ab Einzug: Die Vorauszahlung über den Jahreswechsel zählt ganz zum alten Jahr
+- **Schwere:** niedrig · **Typ:** RISIKO
+- **Ort:** electron/abrechnung.cjs `vorauszahlungen` (Summe der Soll-Buchungen mit Datum im Abschnitt)
+- **Beleg (Probe B-18, Testdaten):**
+  - Ausgangslage: Mietmonat vom 15. bis zum 14., Einzug 15.01.2025, BK-Vorauszahlung 150 €.
+  - In der Abrechnung 2025 stehen 351 Tage Kosten (15.01.–31.12.) gegen 12 Vorauszahlungen = 1.800 €. Darin steckt auch der Zeitraum 15.12.2025–14.01.2026 (fällig 17.12.2025).
+  - Zeitanteilig gehörten zu 2025: 11 × 150 € + 150 € × 17/31 = 1.732,26 €.
+- **Bewertung:**
+  - In jedem vollen Jahr stimmen 12 Vorauszahlungen genau, und über die ganze Mietzeit gleicht es sich aus.
+  - Im ersten Jahr bekommt der Mieter 67,74 € zu viel gutgeschrieben. Im letzten Jahr fehlen sie, zum Beispiel bei Auszug am 14.01.: 14 Tage Kosten ohne Vorauszahlung.
+  - Wird die letzte Abrechnung verspätet erstellt (§ 556 Abs. 3 S. 3 BGB), bleibt der Vermieter auf diesem Betrag sitzen.
+  - Betroffen sind nur Verträge mit „Mietmonat ab Einzug“.
+- **Rechtsgrundlage:** § 556 Abs. 3 BGB (Abrechnung über die Vorauszahlungen für den Abrechnungszeitraum). Prüfdatum 2026-12-02.
+- **Status:** offen. Vorschlag: den Zeitraum über den Jahreswechsel tageweise auf beide Jahre teilen. Das ist eine fachliche Gestaltung und wurde nicht eigenmächtig geändert.
+  - In B-18 geprüft und grün (11 Prüfungen):
+    - anteiliger Einzug und Auszug, Ein- und Auszug im selben Monat, vereinbarter Teilbetrag centgenau, Standard „voller Monat“, „ab Folgemonat“
+    - Fälligkeit nach Ostern
+    - NK bei Mieterwechsel 15./16.06. mit doppeltem Juni, NK mit vollem Einzugsmonat, NK nach Wohntagen
+    - lückenlose 365 Tage je Wohnung

@@ -5,14 +5,14 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 ## Funde nach Schwere
 | kritisch | hoch | mittel | niedrig | gesamt |
 |---|---|---|---|---|
-| 0 | 9 | 18 | 14 | 41 |
+| 0 | 9 | 18 | 16 | 43 |
 
 - **Behoben: 31**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
-- **Offen: 10**
-  - Rechtsfragen: F-008, F-018
-  - Risiken: F-001, F-028, F-030, F-032, F-039, F-041
+- **Offen: 12**
+  - Rechtsfragen: F-008, F-018, F-042
+  - Risiken: F-001, F-028, F-030, F-032, F-039, F-041, F-043
   - Verbesserungen: F-035, F-036
-- **Typen** (ausgezählt aus FUNDE.md): 30 BUG (davon 3 Sicherheit, 1 Datenschutz), 2 RECHTSFRAGE, 7 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
+- **Typen** (ausgezählt aus FUNDE.md): 30 BUG (davon 3 Sicherheit, 1 Datenschutz), 3 RECHTSFRAGE, 8 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
 
 ## Die zehn wichtigsten Funde
 1. **F-026** – hoch, behoben. „Speichern & buchen“ bei Betriebskosten- und WEG-Abrechnung buchte bei jedem Klick erneut. Mieter bzw. Eigentümer wurden doppelt belastet, Mahnung und Zinsen liefen auf den doppelten Betrag.
@@ -58,15 +58,17 @@ Weitere wichtige Funde, alle behoben:
 | CSV/ICS-Ausgaben | testlauf B-12 | grün nach F-009/F-010 |
 | Anonymisierung (Art. 17 DSGVO) | testlauf B-21 | grün nach F-017 (F-018 offen) |
 | GiroCode (EPC069-12), Betrag = Briefbetrag, Empfänger | testlauf B-25 | grün nach F-038/F-040 (F-039, F-041 offen) |
-| Teilmonate, Leistung, Sitzungen | – | noch offen (Backlog B-18, B-22, B-28) |
+| Teilmonate (anteilig, Teilbetrag, Folgemonat), Mieterwechsel, Wohntage | testlauf B-18 | grün (F-042, F-043 offen) |
+| Leistung, Sitzungen | – | noch offen (Backlog B-22, B-28) |
 
-Zahlen: Rechentest 813, Testlauf 177, Server 214, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
+Zahlen: Rechentest 813, Testlauf 188, Server 214, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
 
 ## Offene Fragen an den Eigentümer
 **Rechtsfragen** (Prüfdatum jeweils 2026-12-02):
 1. **F-008:** Sollen Garagen und Stellplätze beim Schlüssel „Einheiten“ als ganze Einheit mitzählen? (§ 556a BGB)
 2. **F-013 (bitte bestätigen):** Eine bauliche Veränderung gilt jetzt mit einfacher Mehrheit als beschlossen (§ 20 Abs. 1, § 25 Abs. 1 WEG). Die doppelt qualifizierte Mehrheit entscheidet nur, ob alle Eigentümer die Kosten tragen (§ 21 Abs. 2, 3 WEG).
 3. **F-018:** Dürfen Buchungstexte mit Namen nach Ablauf der Aufbewahrungsfrist bereinigt werden, obwohl der Zeitraum festgeschrieben ist? (Art. 17 DSGVO, § 147 AO)
+4. **F-042:** Erste Miete bei Einzug mitten im Monat: fällig am Einzugstag (heute, auch sonntags) oder am 3. Werktag ab Einzug (§ 556b Abs. 1 BGB)? Mindestens nächster Werktag (§ 193 BGB).
 
 **Risiken, nicht eigenmächtig geändert:**
 1. **F-028:** Soll das Ergebnis eines angefochtenen Beschlusses im Formular gesperrt sein? Status, Vermerk und Gericht blieben änderbar. (§ 24 Abs. 7 S. 3, § 44 WEG)
@@ -75,6 +77,7 @@ Zahlen: Rechentest 813, Testlauf 177, Server 214, Sicherung 31, Claude/Rückgän
 4. **F-001:** Abhängigkeiten aktualisieren? (E-05)
 5. **F-041:** Sollen Zahlungsbriefe (Dauerrechnung, Serienbrief mit Rückstand) auch in der Fußzeile das Hauskonto zeigen? Heute stehen dort zwei verschiedene IBANs. (§§ 9a, 27 WEG)
 6. **F-039:** Den Verwendungszweck im GiroCode byte-genau kürzen? Die EPC-Grenze von 331 Byte wird nur in Extremfällen überschritten.
+7. **F-043:** Bei „Mietmonat ab Einzug“ den Vorauszahlungs-Zeitraum über den Jahreswechsel tageweise auf beide Abrechnungsjahre teilen?
 
 **Verbesserungen:**
 - **F-035:** Zähler ins Änderungsprotokoll aufnehmen (HeizkostenV).
