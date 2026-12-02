@@ -398,3 +398,41 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
     - Fälligkeit nach Ostern
     - NK bei Mieterwechsel 15./16.06. mit doppeltem Juni, NK mit vollem Einzugsmonat, NK nach Wohntagen
     - lückenlose 365 Tage je Wohnung
+
+## F-044 · Fehlender Index auf buchungen.storno_von: Abfragen wachsen quadratisch mit dem Buchungsbestand
+- **Schwere:** hoch · **Typ:** BUG (Leistung; zentrale Ansichten werden schon bei kleinem Bestand unbenutzbar langsam)
+- **Ort:** electron/db.cjs, Indizes der Tabelle `buchungen`.
+  - Fast jede Saldo-, OP- und Abrechnungsabfrage prüft je Buchung `NOT EXISTS (… storno_von = b.id)` oder `EXISTS (…)`.
+  - Betroffen sind u. a. buchhaltung.cjs `NICHT_STORNIERT` (offene Posten, Salden), `sollAbgleichIntern` und abrechnung.cjs `vorauszahlungen`.
+- **Reproduktion (Probe B-22, erfundene Daten, Datenbank im Speicher):** 2 Häuser × 10 Wohnungen, Verträge seit 01.01.2016, Soll und eine Zahlung je Monat, zusammen 10.540 Buchungen.
+  - Abfrageplan vorher: „SCAN sx“, also für jede Buchung ein Durchlauf über alle Buchungen.
+  - Abfrageplan nachher: „SEARCH sx USING INDEX buchungen_storno (storno_von=?)“.
+
+  | Abfrage | vorher | nachher |
+  |---|---|---|
+  | Objektkacheln (Häuserübersicht, Steckbrief) | 19.729 ms | 33 ms |
+  | OP-Liste eines Hauses | 9.856 ms | 21 ms |
+  | OP eines Mieterkontos | 512 ms | 19 ms |
+  | Vertragsakte | 1.321 ms | 110 ms |
+  | NK-Abrechnung eines Hauses | 343 ms | 4 ms |
+  | Soll-Abgleich eines Vertrags | 293 ms | 107 ms |
+- **Folge:** Die Laufzeit wächst etwa mit dem Quadrat der Buchungszahl. Bei 50 Wohnungen und 10 Jahren (rund 26.000 Buchungen) bräuchte die Häuserübersicht rechnerisch rund das Sechsfache, also etwa 2 Minuten.
+  - node:sqlite arbeitet synchron. Während einer solchen Abfrage stehen App und Server still.
+- **Rechtsgrundlage:** keine Rechtsfrage. Prüfdatum 2026-12-02.
+- **Status:** behoben. Eine neue Migration legt `buchungen_storno` an (`IF NOT EXISTS`, ändert weder Daten noch Verhalten).
+  - Test: Der Index ist vorhanden, und beide Abfrageformen (NOT EXISTS und EXISTS) suchen über ihn, ohne „SCAN“.
+  - Gegenprobe: Vor der Migration war der Test rot.
+
+## F-045 · Stündlicher Automatik-Lauf rechnet jedes Mal alle Monate seit Start der Automatik durch
+- **Schwere:** mittel · **Typ:** RISIKO (Leistung/Betrieb)
+- **Ort:** electron/automatik.cjs `sollstellungAutomatisch`. Für jedes Haus wird `bh.sollstellung(o.id, auto_soll_ab, Monat, true)` als Vorschau über alle Monate und Verträge berechnet, nur um fehlende Monate zu finden.
+- **Beleg (Probe B-22, erfundene Daten, mit Index aus F-044):**
+  - 20 Verträge × 131 Monate: 2,1 s je Lauf
+  - 250 Verträge × 35 Monate (35.750 Buchungen): 5,8 s je Lauf, das sind rund 0,66 ms je Vertragsmonat
+  - Die Ansichten selbst brauchen beim selben Bestand höchstens 116 ms.
+- **Folge:** Die Laufzeit wächst mit der Zahl der Verträge und mit jedem Monat seit Start der Automatik, ohne Obergrenze.
+  - Rechnerisch: 500 Verträge nach 5 Jahren ergeben rund 20 s je Lauf.
+  - In dieser Zeit stehen App und Server still, weil node:sqlite synchron arbeitet.
+- **Rechtsgrundlage:** keine Rechtsfrage. Prüfdatum 2026-12-02.
+- **Status:** offen. Vorschlag: erst per SQL die Verträge und Monate ohne Soll ermitteln und nur diese durchrechnen.
+  - Das Ergebnis muss dasselbe bleiben, das ist vorher zu beweisen. Die Logik zum Nachholen fehlender Monate wird deshalb nicht eigenmächtig umgebaut.

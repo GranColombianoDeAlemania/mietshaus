@@ -5,14 +5,14 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 ## Funde nach Schwere
 | kritisch | hoch | mittel | niedrig | gesamt |
 |---|---|---|---|---|
-| 0 | 9 | 18 | 16 | 43 |
+| 0 | 10 | 19 | 16 | 45 |
 
-- **Behoben: 31**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
-- **Offen: 12**
+- **Behoben: 32**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
+- **Offen: 13**
   - Rechtsfragen: F-008, F-018, F-042
-  - Risiken: F-001, F-028, F-030, F-032, F-039, F-041, F-043
+  - Risiken: F-001, F-028, F-030, F-032, F-039, F-041, F-043, F-045
   - Verbesserungen: F-035, F-036
-- **Typen** (ausgezählt aus FUNDE.md): 30 BUG (davon 3 Sicherheit, 1 Datenschutz), 3 RECHTSFRAGE, 8 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
+- **Typen** (ausgezählt aus FUNDE.md): 31 BUG (davon 3 Sicherheit, 1 Datenschutz, 1 Leistung), 3 RECHTSFRAGE, 9 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
 
 ## Die zehn wichtigsten Funde
 1. **F-026** – hoch, behoben. „Speichern & buchen“ bei Betriebskosten- und WEG-Abrechnung buchte bei jedem Klick erneut. Mieter bzw. Eigentümer wurden doppelt belastet, Mahnung und Zinsen liefen auf den doppelten Betrag.
@@ -24,9 +24,10 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 7. **F-022** – hoch, behoben. „Rückgängig“ einer Neuanlage löschte später erfasste Daten per Kaskade mit, etwa Einheiten und Dokumente eines Hauses.
 8. **F-013** – hoch, behoben, bitte bestätigen (siehe unten). Eine bauliche Veränderung ohne doppelt qualifizierte Mehrheit wurde als „abgelehnt“ eingetragen.
 9. **F-005** – hoch, behoben. Garagen, Stellplätze und Keller zählten beim Personenschlüssel mit.
-10. **F-037** – mittel, behoben. Bei Indexmiete meldete die App „Erhöhung möglich“ gleich nach einer schon eingetragenen Anpassung. Wer dem Hinweis folgt, verschickt eine unwirksame zweite Erhöhung innerhalb eines Jahres (§ 557b Abs. 2 BGB).
+10. **F-044** – hoch, behoben. Ohne Index auf storno_von wuchsen fast alle Abfragen quadratisch. Die Häuserübersicht brauchte schon bei 20 Verträgen und 10 Jahren 19,7 s, nach dem Fix 33 ms.
 
 Weitere wichtige Funde, alle behoben:
+- **F-037** Bei Indexmiete meldete die App „Erhöhung möglich“ gleich nach einer schon eingetragenen Anpassung.
 - **F-038** Die Hausgeld-Mahnung nannte im GiroCode den Verwalter statt der WEG als Empfänger. Die Empfängerüberprüfung der Bank (seit 09.10.2025) meldete deshalb „Name stimmt nicht überein“.
 - **F-031** Kautionszahlungen gingen beim Löschen von Vertrag, Einheit oder Haus verloren.
 - **F-033** Wiederherstellen aus dem Protokoll mischte die Welten Privat/WEG; ein WEG-Projekt kam als privates zurück.
@@ -59,9 +60,10 @@ Weitere wichtige Funde, alle behoben:
 | Anonymisierung (Art. 17 DSGVO) | testlauf B-21 | grün nach F-017 (F-018 offen) |
 | GiroCode (EPC069-12), Betrag = Briefbetrag, Empfänger | testlauf B-25 | grün nach F-038/F-040 (F-039, F-041 offen) |
 | Teilmonate (anteilig, Teilbetrag, Folgemonat), Mieterwechsel, Wohntage | testlauf B-18 | grün (F-042, F-043 offen) |
-| Leistung, Sitzungen | – | noch offen (Backlog B-22, B-28) |
+| Leistung großer Bestände (250 Verträge, 35.750 Buchungen) | testlauf B-22 (Abfrageplan), Probe | grün nach F-044 (F-045 offen) |
+| Sitzungen | – | noch offen (Backlog B-28) |
 
-Zahlen: Rechentest 813, Testlauf 188, Server 214, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
+Zahlen: Rechentest 813, Testlauf 190, Server 214, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
 
 ## Offene Fragen an den Eigentümer
 **Rechtsfragen** (Prüfdatum jeweils 2026-12-02):
@@ -78,6 +80,7 @@ Zahlen: Rechentest 813, Testlauf 188, Server 214, Sicherung 31, Claude/Rückgän
 5. **F-041:** Sollen Zahlungsbriefe (Dauerrechnung, Serienbrief mit Rückstand) auch in der Fußzeile das Hauskonto zeigen? Heute stehen dort zwei verschiedene IBANs. (§§ 9a, 27 WEG)
 6. **F-039:** Den Verwendungszweck im GiroCode byte-genau kürzen? Die EPC-Grenze von 331 Byte wird nur in Extremfällen überschritten.
 7. **F-043:** Bei „Mietmonat ab Einzug“ den Vorauszahlungs-Zeitraum über den Jahreswechsel tageweise auf beide Abrechnungsjahre teilen?
+8. **F-045:** Stündlichen Automatik-Lauf beschleunigen (heute 5,8 s Stillstand je Lauf bei 250 Verträgen, wachsend)?
 
 **Verbesserungen:**
 - **F-035:** Zähler ins Änderungsprotokoll aufnehmen (HeizkostenV).

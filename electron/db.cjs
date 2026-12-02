@@ -1272,6 +1272,9 @@ const MIGRATIONS = [
    ALTER TABLE personen ADD COLUMN zusatz TEXT;
    ALTER TABLE mietverhaeltnisse ADD COLUMN zusatz TEXT;
    ALTER TABLE eigentum ADD COLUMN zusatz TEXT;`,
+  // Nearly every balance, open-item and statement query asks per booking whether it was cancelled (storno_von = id).
+  // Without this index each such check scanned all bookings – quadratic in the size of the books (F-044).
+  `CREATE INDEX IF NOT EXISTS buchungen_storno ON buchungen (storno_von);`,
 ];
 
 // Tables without change time: the log itself, settings of this installation and page state.

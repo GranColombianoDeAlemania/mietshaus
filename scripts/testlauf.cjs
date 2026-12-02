@@ -1038,5 +1038,22 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-18 NK jede Wohnung lückenlos 365 Tage, Summe der Anteile = 10.950 €', [tageJe, nk.ergebnisse.reduce((s, x) => s + x.kosten_ct, 0)], [[365, 365, 365], 1095000]);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// B-22 large holdings: nearly every balance, open-item and statement query asks per booking whether it was cancelled
+// (NOT EXISTS … storno_von = b.id). Without an index that is a scan of all bookings for every booking – quadratic: with
+// 20 tenancies over ten years (10,540 bookings) the house tiles took 19.7 s, the open items of one house 9.9 s (F-044).
+{
+  const r = open(':memory:');
+  const plan = (sql) => r.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((x) => x.detail).join(' | ');
+  gleich('F-044 Index auf buchungen.storno_von angelegt',
+    r.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE type = 'index' AND tbl_name = 'buchungen' AND sql LIKE '%(storno_von)%'`).get().n, 1);
+  // The two forms the code uses: „not cancelled“ (open items, balances, statements) and „was cancelled“ (charges).
+  const nicht = plan(`SELECT b.id FROM buchungen b WHERE b.soll_id = 1 AND NOT EXISTS (SELECT 1 FROM buchungen sx WHERE sx.storno_von = b.id AND sx.datum <= '2026-12-31')`);
+  const doch = plan(`SELECT b.*, EXISTS (SELECT 1 FROM buchungen x WHERE x.storno_von = b.id) AS storniert FROM buchungen b WHERE b.soll_id = 1 AND b.art = 'soll'`);
+  gleich('F-044 Storno-Prüfung sucht über den Index, statt alle Buchungen zu durchlaufen',
+    [/SEARCH sx USING (COVERING )?INDEX \w+ \(storno_von=\?\)/.test(nicht), /SEARCH x USING (COVERING )?INDEX \w+ \(storno_von=\?\)/.test(doch), /SCAN (sx|x)\b/.test(nicht + doch)],
+    [true, true, false]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;
