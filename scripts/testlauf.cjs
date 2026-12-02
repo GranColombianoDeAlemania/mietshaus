@@ -231,5 +231,33 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-05 Wirtschaftsplan W1: Monatsbetrag auf volle Euro aufgerundet (von Hand 89 €)', [z1.ruecklage_ct, z1.monat_hausgeld_ct, z1.monat_ruecklage_ct], [30000, 8900, 2500]);
 }
 
+// ---------- B-07: rent increase to the local comparative rent (§§ 558, 558b BGB) ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob } = mietshaus(t);
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 60 });
+  const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: t.save('personen', { anrede: 'Frau', vorname: 'M', nachname: 'Miete' }), beginn: '2023-01-01', kaltmiete_ct: 60000 });
+  t.save('anpassungen', { vertrag_typ: 'miete', vertrag_id: v, gueltig_ab: '2024-04-01', grund: 'erhoehung', kaltmiete_ct: 66000 });
+  t.save('anpassungen', { vertrag_typ: 'miete', vertrag_id: v, gueltig_ab: '2025-02-01', grund: 'modernisierung', kaltmiete_ct: 71000 });
+  // Increase from 1.1.2026, letter received 15.10.2025. Base 3 years back = 600 € → cap 720 € + modernisation 50 € = 770 €.
+  const m = t.mieterhoehungPruefen(v, 77000, '2026-01-01', 20, '2025-10-15');
+  gleich('B-07 Kappungsgrenze 20 % + Modernisierungszuschlag (770 €)', [m.basis_ct, m.zuschlaege_ct, m.grenze_ct, m.kappung_ok], [60000, 5000, 77000, true]);
+  gleich('B-07 ein Cent über der Grenze', t.mieterhoehungPruefen(v, 77001, '2026-01-01', 20, '2025-10-15').kappung_ok, false);
+  gleich('B-07 Kappung 15 % (angespannter Markt): 690 € + 50 €', t.mieterhoehungPruefen(v, 74001, '2026-01-01', 15, '2025-10-15').grenze_ct, 74000);
+  // Waiting period: the modernisation does not count, so 15 months run from 1.4.2024 → 1.7.2025.
+  gleich('B-07 Wartefrist 15 Monate ohne Modernisierung', [m.letzte_aenderung, m.frist_ok], ['2024-04-01', true]);
+  gleich('B-07 zu früh: Erhöhung zum 1.6.2025 (14 Monate)', t.mieterhoehungPruefen(v, 70000, '2025-06-01', 20, '2025-02-20').frist_ok, false);
+  // § 558b: received 15.10. → consent by 31.12., new rent from 1.1.; received 1.11. → from 1.2.
+  gleich('B-07 Zustimmung bis Ende 2. Monat, Wirkung ab 3. Monat', [m.zustimmung_bis, m.wirkung_frueh, m.wirkung_ok], ['2025-12-31', '2026-01-01', true]);
+  gleich('B-07 Zugang 1.11. → erst ab 1.2.', t.mieterhoehungPruefen(v, 77000, '2026-01-01', 20, '2025-11-01').wirkung_ok, false);
+  // One-year lock for the letter: last increase in force 1.4.2024 → a letter from 1.4.2025 on.
+  gleich('B-07 Sperrfrist ein Jahr für das Verlangen', [m.verlangen_ab, t.mieterhoehungPruefen(v, 77000, '2025-07-01', 20, '2025-03-31').jahresfrist_ok], ['2025-04-01', false]);
+  // A tenancy beginning mid-month: the earliest increase is the 1st after 15 full months.
+  const v2 = t.save('mietverhaeltnisse', { einheit_id: t.save('einheiten', { objekt_id: ob, nr: 2, bezeichnung: 'W2', art: 'Wohnung', wohnflaeche: 40 }),
+    person_id: t.save('personen', { anrede: 'Herr', vorname: 'N', nachname: 'Neu' }), beginn: '2025-03-15', kaltmiete_ct: 40000 });
+  gleich('B-07 Beginn 15.3.2025 → früheste Erhöhung 1.7.2026', t.mieterhoehungPruefen(v2, 44000, '2026-07-01', 20, '2026-01-10').frueheste_wirkung, '2026-07-01');
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;
