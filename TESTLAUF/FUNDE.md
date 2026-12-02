@@ -33,3 +33,12 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Erwartet:** Storno und stornierte Buchung fallen gemeinsam aus der Postenliste (wie schon bei Zahlungsverhalten und Vorauszahlungen der Abrechnung); offen bleiben Januar und März.
 - **Rechtsgrundlage:** § 366 BGB (Anrechnung nur von Leistungen, nicht von Korrekturbuchungen), Prüfdatum 2026-12-02.
 - **Status:** behoben – Storno-Paare werden ab dem Storno-Datum (und nur wenn auch das Original im Zeitraum liegt) ausgeblendet. Zufallstest (120 Folgen × 3 Stichtage): Summe offen − Guthaben = Kontosaldo.
+
+## F-005 · Garagen, Stellplätze und Keller zählten beim Personenschlüssel mit
+- **Schwere:** hoch · **Typ:** BUG
+- **Ort:** electron/abrechnung.cjs `schluesselRechner` (Typ personen), electron/db.cjs `schluessel`, `werteAusStammdaten`
+- **Reproduktion:** Haus mit zwei Wohnungen und einer Garage; Garagenmietvertrag ohne Angabe der Personen (neuer Vertrag: 1 Person, DB-Vorgabe 1). Wasser 777,77 € nach Personen: die Garage trug 169,88 €. Test B-03.
+- **Folgen:** Wer Wohnung und Garage mietet, zählt doppelt; ein reiner Garagenmieter zahlt Wasser, Müll usw. nach Personen.
+- **Erwartet:** In einer Garage, einem Stellplatz oder Keller wohnt niemand – 0 Personen (wie schon beim Leerstand, der nur Wohnungen Personen zurechnet). Handrechnung: 1.095 Personentage → W1 518,51 €, W2 Mieter 117,91 €, Leerstand 141,35 €, Garage 0 €.
+- **Rechtsgrundlage:** § 556a Abs. 1 BGB (Umlage nach einem Maßstab, der dem unterschiedlichen Verbrauch Rechnung trägt), BetrKV; Prüfdatum 2026-12-02.
+- **Status:** behoben – Personenschlüssel, Schlüsselanzeige und gespeicherte Schlüsselwerte rechnen Garagen/Stellplätze/Keller mit 0 Personen. Offen (VERBESSERUNG): Vertragsformular setzt für Garagen weiterhin 1 Person vor.

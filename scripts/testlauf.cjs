@@ -99,5 +99,47 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-02 Zufallsfolgen: Summe = Saldo, jeder Posten 0 < offen ≤ Soll', fehler, 0);
 }
 
+// ---------- B-03: operating costs – the shares of every cost type add up to its total, to the cent ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank, kat } = mietshaus(t);
+  const e1 = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 60 });
+  const e2 = t.save('einheiten', { objekt_id: ob, nr: 2, bezeichnung: 'W2', art: 'Wohnung', wohnflaeche: 45.5 });
+  const e3 = t.save('einheiten', { objekt_id: ob, nr: 3, bezeichnung: 'G1', art: 'Garage', wohnflaeche: 0 });
+  const pers = (n) => t.save('personen', { anrede: 'Frau', vorname: 'B', nachname: n });
+  t.save('mietverhaeltnisse', { einheit_id: e1, person_id: pers('Ganzjahr'), beginn: '2024-01-01', kaltmiete_ct: 60000, bk_vz_ct: 15000, personen_anzahl: 2 });
+  t.save('mietverhaeltnisse', { einheit_id: e2, person_id: pers('Auszug'), beginn: '2024-01-01', ende: '2025-06-15', kaltmiete_ct: 45000, bk_vz_ct: 11000, personen_anzahl: 1, bk_abrechnung: 'wohntage' });
+  t.save('mietverhaeltnisse', { einheit_id: e3, person_id: pers('Garage'), beginn: '2025-03-01', kaltmiete_ct: 5000 });
+  const key = (typ) => t.schluessel(ob).find((k) => k.typ === typ).id;
+  const kosten = [['bk01', 123457, 'flaeche'], ['bk08', 99999, 'einheiten'], ['bk02', 77777, 'personen']];
+  for (const [kt, ct, typ] of kosten) {
+    t.save('konten', { id: kat(kt), schluessel_id: key(typ), umlagefaehig: 1 });
+    t.buchen({ objekt_id: ob, datum: '2025-05-05', text: kt, positionen: [{ soll_id: kat(kt), haben_id: bank, betrag_ct: ct }] });
+  }
+  const a = t.nkAbrechnung(ob, '2025-01-01', '2025-12-31', { heizung: 'ohne', leerstand_personen: 1 });
+  const summen = a.posten.map((p, i) => [p.gesamt_ct, a.ergebnisse.reduce((s, e) => s + e.anteile[i].ct, 0)]);
+  gleich('B-03 je Kostenart: Summe der Anteile = Gesamtkosten', summen.every(([g, s]) => g === s), true);
+  gleich('B-03 Gesamtkosten = Summe der Buchungen', a.summe_ct, 123457 + 99999 + 77777);
+  // Hand calculation for land tax by area (105.5 m² in all): W1 60/105.5 of 1,234.57 € = 702.13 €; W2 is split by days
+  // into the tenant (1.1.–15.6. = 166 days) and the vacancy (199 days): 45.5/105.5 × 1,234.57 € = 532.44 € in all.
+  const grund = a.posten.findIndex((p) => p.gesamt_ct === 123457);
+  const w1 = a.ergebnisse.filter((e) => e.segment.einheit.id === e1).reduce((s, e) => s + e.anteile[grund].ct, 0);
+  const w2 = a.ergebnisse.filter((e) => e.segment.einheit.id === e2).reduce((s, e) => s + e.anteile[grund].ct, 0);
+  gleich('B-03 Grundsteuer nach Fläche (von Hand gerechnet)', [w1, w2], [70213, 53244]);
+  const leer = a.ergebnisse.find((e) => e.segment.einheit.id === e2 && !e.segment.vertrag);
+  gleich('B-03 Leerstand trägt der Vermieter (eigener Abschnitt ab 16.06.)', [leer?.segment.von, leer?.segment.tage], ['2025-06-16', 199]);
+  // Per-person water: person-days W1 2 × 365, W2 1 × 166 + vacancy 1 × 199 (one person counted), garage none.
+  const wasser = a.posten.findIndex((p) => p.gesamt_ct === 77777);
+  const g1 = a.ergebnisse.filter((e) => e.segment.einheit.id === e3).reduce((s, e) => s + e.anteile[wasser].ct, 0);
+  gleich('B-03/F-005 Garage trägt kein Wasser nach Personen', g1, 0);
+  // 1,095 person-days: W1 730 → 518.51 €, W2 tenant 166 → 117.90 €, vacancy 199 → 141.34 €; the two missing cents go to
+  // the largest remainders (.68 and .66): 518.51 / 117.91 / 141.35 €.
+  const anteilW = (pred) => a.ergebnisse.filter(pred).reduce((s, e) => s + e.anteile[wasser].ct, 0);
+  gleich('B-03 Wasser nach Personentagen (von Hand gerechnet)', [anteilW((e) => e.segment.einheit.id === e1), anteilW((e) => e.segment.einheit.id === e2 && e.segment.vertrag), anteilW((e) => e.segment.einheit.id === e2 && !e.segment.vertrag)],
+    [51851, 11791, 14135]);
+  gleich('B-03/F-005 Schlüsselanzeige: Garage ohne Personen', t.schluessel(ob).find((k) => k.typ === 'personen').werte[e3], 0);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

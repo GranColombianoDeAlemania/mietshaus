@@ -10,6 +10,8 @@ const min = (a, b) => (a < b ? a : b);
 
 // CO2KostAufG stage model for residential buildings: kg CO2 per m² and year → landlord share.
 const CO2_STUFEN = [[12, 0], [17, 10], [22, 20], [27, 30], [32, 40], [37, 50], [42, 60], [47, 70], [52, 80], [Infinity, 95]];
+// Units nobody lives in: no persons under a per-person key.
+const OHNE_BEWOHNER = ['Garage', 'Stellplatz', 'Keller'];
 const co2Vermieteranteil = (kgProQm) => CO2_STUFEN.find(([grenze]) => kgProQm < grenze)[1];
 
 // Shares of an amount in whole cents for these segments, by the key r ({ wert, gesamt }; none: all 0). Rounding each
@@ -113,8 +115,11 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh }) {
       if (k.typ === 'personen') {
         // Person-days: each tenancy's people weighted by its days in the period.
         const leer = (e) => (!e.art || e.art === 'Wohnung' ? leerPersonen : 0);
+        // Nobody lives in a garage, parking space or cellar: their contracts carry no persons, whatever the contract says
+        // (a new contract starts with one person) – else a tenant with flat and garage would count twice (F-005).
+        const ohneBewohner = (e) => OHNE_BEWOHNER.includes(e.art);
         // The own household counts with its real size.
-        wert = (s) => (s.vertrag ? s.vertrag.personen_anzahl ?? 0 : s.selbst ? s.selbst.personen ?? 0 : leer(s.einheit)) * s.tage / periodeTage;
+        wert = (s) => (ohneBewohner(s.einheit) ? 0 : s.vertrag ? s.vertrag.personen_anzahl ?? 0 : s.selbst ? s.selbst.personen ?? 0 : leer(s.einheit)) * s.tage / periodeTage;
         gesamt = segmente.reduce((sum, s) => sum + wert(s), 0);
       } else if (k.typ === 'zaehler') {
         const zaehler = all(`SELECT * FROM zaehler WHERE objekt_id = ? AND art = ? AND einheit_id IS NOT NULL`, objektId, k.zaehler_art);

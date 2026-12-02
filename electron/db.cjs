@@ -1905,8 +1905,10 @@ function api(db) {
       const werte = all(`SELECT w.* FROM schluesselwerte w JOIN umlageschluessel s ON s.id = w.schluessel_id
         WHERE s.objekt_id = ?`, objektId);
       const einheiten = all('SELECT id, wohnflaeche, mea FROM einheiten WHERE objekt_id = ?', objektId);
-      const personen = Object.fromEntries(all(`SELECT e.id, coalesce((SELECT sum(m.personen_anzahl) FROM mietverhaeltnisse m
-        WHERE m.einheit_id = e.id AND ${aktuell('m')}), 0) AS n FROM einheiten e WHERE e.objekt_id = ?`, objektId).map((r) => [r.id, r.n]));
+      // Garages, parking spaces and cellars count no persons (F-005).
+      const personen = Object.fromEntries(all(`SELECT e.id, CASE WHEN coalesce(e.art, 'Wohnung') IN ('Garage', 'Stellplatz', 'Keller') THEN 0
+        ELSE coalesce((SELECT sum(m.personen_anzahl) FROM mietverhaeltnisse m WHERE m.einheit_id = e.id AND ${aktuell('m')}), 0) END AS n
+        FROM einheiten e WHERE e.objekt_id = ?`, objektId).map((r) => [r.id, r.n]));
       // Automatic keys show the live values from the units (what the statements use); manual keys their stored values.
       const live = { flaeche: (e) => e.wohnflaeche ?? 0, mea: (e) => e.mea ?? 0, einheiten: () => 1, personen: (e) => personen[e.id] ?? 0 };
       return keys.map((k) => ({
@@ -1930,8 +1932,8 @@ function api(db) {
         flaeche: 'coalesce(e.wohnflaeche, 0)',
         mea: 'coalesce(e.mea, 0)',
         einheiten: '1',
-        personen: `coalesce((SELECT sum(m.personen_anzahl) FROM mietverhaeltnisse m
-          WHERE m.einheit_id = e.id AND ${aktuell('m')}), 0)`,
+        personen: `CASE WHEN coalesce(e.art, 'Wohnung') IN ('Garage', 'Stellplatz', 'Keller') THEN 0 ELSE coalesce((SELECT sum(m.personen_anzahl) FROM mietverhaeltnisse m
+          WHERE m.einheit_id = e.id AND ${aktuell('m')}), 0) END`,
       }[k.typ];
       // Meter-based keys are computed per statement period, not stored.
       if (!expr) return;
