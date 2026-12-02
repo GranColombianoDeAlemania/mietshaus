@@ -7,11 +7,9 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 |---|---|---|---|---|
 | 0 | 10 | 26 | 27 | 63 |
 
-- **Behoben: 49**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
-- **Offen: 14**
-  - Rechtsfragen: F-008, F-018, F-042, F-053, F-058
-  - Risiken: F-028, F-030, F-032, F-039, F-041, F-043, F-056
-  - Verbesserungen: F-035, F-036
+- **Behoben: 61**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot. 12 davon nach den Entscheidungen des Eigentümers (E-13).
+- **Entfällt: 1** – F-053 (CO₂-Kostenaufteilung trifft beim Eigentümer nicht zu).
+- **Offen: 1** – F-056 (Risiko: gelöschte Datensatznummern werden neu vergeben; kein kleiner, eindeutiger Fix).
 - **Typen** (ausgezählt aus FUNDE.md): 45 BUG (davon 5 Sicherheit, 1 Datenschutz, 2 Leistung, 5 Stichtage/Rundung, 2 Testtechnik, 1 Nebenläufigkeit/Protokoll, 2 Trennung der Welten, 1 Robustheit im Hintergrundjob), 5 RECHTSFRAGE, 11 RISIKO (davon F-001, F-002, F-045 und F-062 behoben), 2 VERBESSERUNG.
 
 ## Die zehn wichtigsten Funde
@@ -22,7 +20,7 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 5. **F-011** – hoch, behoben. Jeder Benutzer konnte gespeicherte Mail-Passwörter auf einen eigenen Server umleiten.
 6. **F-004** – hoch, behoben. Eine stornierte Forderung erschien als offen, die echte Schuld als bezahlt.
 7. **F-022** – hoch, behoben. „Rückgängig“ einer Neuanlage löschte später erfasste Daten per Kaskade mit, etwa Einheiten und Dokumente eines Hauses.
-8. **F-013** – hoch, behoben, bitte bestätigen (siehe unten). Eine bauliche Veränderung ohne doppelt qualifizierte Mehrheit wurde als „abgelehnt“ eingetragen.
+8. **F-013** – hoch, behoben, vom Eigentümer bestätigt (E-13). Eine bauliche Veränderung ohne doppelt qualifizierte Mehrheit wurde als „abgelehnt“ eingetragen.
 9. **F-005** – hoch, behoben. Garagen, Stellplätze und Keller zählten beim Personenschlüssel mit.
 10. **F-044** – hoch, behoben. Ohne Index auf storno_von wuchsen fast alle Abfragen quadratisch. Die Häuserübersicht brauchte schon bei 20 Verträgen und 10 Jahren 19,7 s, nach dem Fix 33 ms.
 
@@ -34,7 +32,7 @@ Weitere wichtige Funde, alle behoben:
 - **F-038** Die Hausgeld-Mahnung nannte im GiroCode den Verwalter statt der WEG als Empfänger. Die Empfängerüberprüfung der Bank (seit 09.10.2025) meldete deshalb „Name stimmt nicht überein“.
 - **F-047** Setzte der Verwalter ein neues Passwort, blieb ein alter Einladungs- oder Rücksetz-Link gültig. Damit war eine Kontoübernahme möglich.
 - **F-049** Die CO₂-Einstufung rundete den Wert nicht auf eine Nachkommastelle (§ 5 Abs. 1 S. 3 CO2KostAufG): Bei 11,96 kg/m² druckte der Brief „12,0 kg“ und gab dem Vermieter trotzdem 0 % statt 10 %. Im Schaltjahr kam eine Umrechnung mit 365/366 dazu (F-050).
-- **F-061** Eine Dauerausgabe mit einem Termin im festgeschriebenen Zeitraum hielt still das Selbstbuchen aller übrigen an, bei jedem Automatik-Lauf. Hausmeister, Versicherung oder Wartung fehlten danach in Büchern, Betriebskostenabrechnung und Anlage V. Seit Paket 2 meldet das Cockpit die hängengebliebene Dauerausgabe. Wie der gesperrte Termin selbst behandelt werden soll, ist offen (Risiken, Punkt 7).
+- **F-061** Eine Dauerausgabe mit einem Termin im festgeschriebenen Zeitraum hielt still das Selbstbuchen aller übrigen an, bei jedem Automatik-Lauf. Hausmeister, Versicherung oder Wartung fehlten danach in Büchern, Betriebskostenabrechnung und Anlage V. Seit Paket 2 meldet das Cockpit die hängengebliebene Dauerausgabe. Nach E-13 bucht sie den gesperrten Termin am ersten offenen Tag, der Text nennt den eigentlichen Termin.
 - **F-059** Die Hintergrund-Analyse hängte ein Dokument der Welt Privat an ein WEG-Haus (und umgekehrt): ein Foto nach dem Aufnahmeort, ein Schreiben nach der Adresse im Text. Der Weltfilter griff ohne Welt der Anfrage nie, die Textzuordnung hatte gar keinen. Das Dokument verschwand aus seiner Welt.
 - **F-055** Eine gesendete E-Mail kam mit Benutzer und Welt einer anderen, gleichzeitigen Anfrage ins Archiv – oder mit dem Systemkontext der Hintergrund-Analyse. Das Änderungsprotokoll nannte den falschen Urheber.
 - **F-046** Journal und Kontoauszug durchsuchten je Buchung alle Belege (1,4 s statt 11 ms bei 3.000 Belegen).
@@ -51,13 +49,13 @@ Weitere wichtige Funde, alle behoben:
 |---|---|---|
 | Festschreibung/GoBD | testlauf B-01 | grün nach F-002/F-003 |
 | Offene Posten, § 366 BGB, Storno, Rückzahlung | testlauf B-02 (8 Zufallsfolgen), B-19, B-23 | grün nach F-004/F-015/F-016/F-019 |
-| Betriebskosten-Verteilung centgenau, Schlüssel | testlauf B-03, Rechentest | grün nach F-005 (F-008 offen) |
+| Betriebskosten-Verteilung centgenau, Schlüssel | testlauf B-03, Rechentest | grün nach F-005, F-008 (Garage im Wohnungsvertrag) |
 | Heizkosten 70/30 (HeizkostenV §§ 7, 8) | testlauf B-10 | grün |
 | Fälligkeit § 556b, Kündigung § 573c, § 193 BGB | testlauf B-04/B-06, B-11, Rechentest | grün nach F-006/F-007 |
-| Verzugszinsen § 288, Basiszins § 247 (2026 öffentlich bestätigt) | testlauf B-11, Rechentest | grün (F-036 Verbesserung) |
+| Verzugszinsen § 288, Basiszins § 247 (2026 öffentlich bestätigt) | testlauf B-11, Rechentest | grün nach F-036 (abschnittsweise) |
 | Mieterhöhung § 558, Index/Staffel §§ 557a, 557b | testlauf B-07, B-24, Rechentest | grün nach F-037 |
-| Kaution § 551 (Höhe, Zinsen, Löschschutz) | testlauf B-08, Rechentest | grün nach F-031 |
-| Abrechnungsfrist § 556 Abs. 3, Buchen der Ergebnisse | testlauf B-09, B-29 | grün nach F-026 |
+| Kaution § 551 (Höhe, Zinsen, Löschschutz) | testlauf B-08, Rechentest | grün nach F-031, F-032 (Zinsvorschlag) |
+| Abrechnungsfrist § 556 Abs. 3, Buchen der Ergebnisse | testlauf B-09, B-29 | grün nach F-026, F-028, F-030 |
 | WEG-Jahresabrechnung, Wirtschaftsplan, Sonderumlage | testlauf B-05, B-26 | grün |
 | Erhaltungsrücklage § 28 Abs. 4 WEG | testlauf B-26 | grün nach F-025 |
 | WEG-Fristen § 45, Mehrheiten §§ 20, 21, 25, Beschluss-Sammlung | testlauf B-16, B-17, Server | grün nach F-012/F-013/F-014/F-020 |
@@ -66,42 +64,44 @@ Weitere wichtige Funde, alle behoben:
 | Rückgängig/Protokoll, Löschschutz | testlauf B-23, B-29, B-15, Server | grün nach F-019–F-022, F-027, F-033/F-034 |
 | Trennung der Welten Privat/WEG; Hintergrund-Analyse (Foto-Standort, Adresse im Text); Fachfunktionen mit Dokument-Verweis (Begehung, Pflicht, Bank, Zählerfoto, Kündigung, Übergabe, Projektrechnung) | testlauf B-15, R2-W (Gegenproben rot) | grün nach F-033, F-059, F-060 |
 | CSV/ICS-Ausgaben | testlauf B-12 | grün nach F-009/F-010 |
-| Anonymisierung (Art. 17 DSGVO) | testlauf B-21 | grün nach F-017 (F-018 offen) |
-| GiroCode (EPC069-12), Betrag = Briefbetrag, Empfänger | testlauf B-25 | grün nach F-038/F-040 (F-039, F-041 offen) |
-| Teilmonate (anteilig, Teilbetrag, Folgemonat), Mieterwechsel, Wohntage | testlauf B-18 | grün (F-042, F-043 offen) |
+| Anonymisierung (Art. 17 DSGVO) | testlauf B-21 | grün nach F-017, F-018 |
+| GiroCode (EPC069-12), Betrag = Briefbetrag, Empfänger | testlauf B-25 | grün nach F-038–F-041 |
+| Teilmonate (anteilig, Teilbetrag, Folgemonat), Mieterwechsel, Wohntage | testlauf B-18 | grün nach F-042, F-043 |
 | Leistung großer Bestände (250 Verträge, 35.750 Buchungen) | testlauf B-22 (Abfrageplan), Probe | grün nach F-044/F-045/F-046 |
 | Sitzungen (Ablauf, Abmelden, Sperre, Rollen, Passwort-Links) | testlauf B-28 | grün nach F-047 |
-| Stichtage quer: 4 Zeitzonen, Schaltjahr, Monatsende, Jahresfristen; CO₂-Einstufung (§ 5 CO2KostAufG), Glasfaser-Grenze | testlauf R2-S, Zeitzonen-Probe | grün nach F-048–F-052 (F-053 offen) |
+| Stichtage quer: 4 Zeitzonen, Schaltjahr, Monatsende, Jahresfristen; CO₂-Einstufung (§ 5 CO2KostAufG), Glasfaser-Grenze | testlauf R2-S, Zeitzonen-Probe | grün nach F-048–F-052 (F-053 entfällt) |
 | Rollen quer: private Finanzen zweier Benutzer (20 Zugriffe mit fremden Kennungen), sensible Tabellen über die allgemeinen Aufrufe, Claude-Werkzeuge an den Verwalter-Sperren vorbei | testlauf R2-R (Gegenprobe: ohne Besitzprüfung rot) | grün, kein Fund |
 | Nebenläufigkeit: zwei gleichzeitige Ersteinrichtungen; Anmelden, Einladung und Passkey auf Prüfen-dann-Warten; Doppel-Schutz parallel; Anfragekontext über `await` (Mail-Versand mit verzögertem SMTP); Konfliktprüfung; Nummernvergabe | servertest (Gegenproben rot), Proben | grün nach F-054, F-055 (F-056 Risiko) |
 | Ablauf von Anfang bis Ende über den Server: Kündigung (§ 573c BGB) → Soll bis zum Auszug → Übergabe → NK-Abrechnung → Buchung (einmal) → Zahlungen → Kautionsverrechnung und -auszahlung; Rückfrage und Doppel-Schutz unterwegs | servertest 5c (9 Prüfungen, Handwerte) | grün, kein Fund |
-| Hintergrundjobs ohne Welt und mit fehlerhaften Einträgen: Analyse (Standort, Text), Automatik-Lauf, Dauerausgaben, Pflicht-Vorgänge, Bildsuche, Erinnerungen, Kalender-Abo | testlauf R2-W, R2-W4, R2-H1 (Gegenproben rot) | grün nach F-059, F-061 (Frage zu F-061 offen) |
+| Ablauf WEG über den Server in der Welt WEG: Wirtschaftsplan (MEA 600/400, Rundung) → Beschluss → Hausgeld-Soll 12 Monate → Kostenbuchung → Jahresabrechnung → Buchen (einmal) → Sonderumlage (größter Rest) mit Rückfrage bei Wiederholung → Beschluss-Sammlung fortlaufend; Sperre aus der Welt Privat | servertest Runde 2 (9 Prüfungen, Handwerte) | grün, kein Fund |
+| Hintergrundjobs ohne Welt und mit fehlerhaften Einträgen: Analyse (Standort, Text), Automatik-Lauf, Dauerausgaben, Pflicht-Vorgänge, Bildsuche, Erinnerungen, Kalender-Abo | testlauf R2-W, R2-W4, R2-H1 (Gegenproben rot) | grün nach F-059, F-061 |
 | Robustheit der Analyse: Riesenseiten, viele Scan-Seiten, Riesenbilder, Absturz mitten im Lesen | testlauf R2-R (6 Gegenproben rot), archivtest | grün nach F-062 |
 | Mutationsprüfung (E-09): 37 gezielte Fehler an Grenzwerten und Rundungen – §§ 555c, 556d, 557b, 558, 559, 559b, 286, 288 BGB, § 7 HeizkostenV, §§ 21, 23, 25 WEG, Zinstage, Kostensprung, Abrechnungsfrist | eigenes Skript, je Lauf ein Fehler gegen Rechentest und Testlauf; neue Tests R2-M mit Handwerten | vorher 22 von 36 gültigen Mutationen erkannt (61 %), jetzt alle 37 (M9 an den Setzer verlegt: der Rückfall `?? 12` ist hinter `NOT NULL DEFAULT 12` unerreichbar) – dabei F-057 behoben, F-058 Rechtsfrage |
 
-Zahlen: Rechentest 813, Testlauf 259, Server 225, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
+Zahlen: Rechentest 815, Testlauf 297, Server 234, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
 
-## Offene Fragen an den Eigentümer
-**Release-Blocker F-001 behoben:** Der Audit-Schritt der CI ist wieder grün (lokal geprüft). Ob die CI auf GitHub durchläuft, zeigt erst der nächste Lauf auf master.
+## Umgesetzte Entscheidungen des Eigentümers (E-13)
+| Fund | Umsetzung | Beleg |
+|---|---|---|
+| F-008 | Garage/Stellplatz als eigene Einheit im Wohnungsvertrag verbunden (Akte → „Garage / Stellplatz“): eigener Posten im Soll, gilt als vermietet, Anteil beim Schlüssel „Einheiten“ geht an den Wohnungsvertrag, NK-Brief nennt „W1 und G1“. Garage ohne Vertrag = Leerstand + Cockpit-Hinweis | testlauf F-008 (10, davon 7 ohne Fix rot) |
+| F-013 | bestätigt, keine Änderung | – |
+| F-018 | Namen in Buchungstexten werden nach Ablauf der Aufbewahrungsfrist anonymisiert, Beträge und Konten bleiben | testlauf |
+| F-028 | Ergebnis eines angefochtenen Beschlusses gesperrt | testlauf |
+| F-030 | gleiche Sonderumlage am selben Tag → Rückfrage (über den Server 409) | testlauf, servertest WEG |
+| F-032 | Kautionsabrechnung schlägt die aufgelaufenen Zinsen vor | testlauf |
+| F-035 | Zähler im Änderungsprotokoll | testlauf F-035 |
+| F-036 | Verzugszinsen abschnittsweise auf den jeweils offenen Betrag | testlauf B-11, Rechentest |
+| F-039 | GiroCode-Zweck byte-genau gekürzt | testlauf |
+| F-041 | Fußzeile der Zahlungsbriefe zeigt das Hauskonto | testlauf |
+| F-042 | erste Miete am 3. Werktag ab Einzug, Teilbetrag des Einzugsmonats wird gebucht | Rechentest, testlauf |
+| F-043 | Option „Mietmonat ab Einzug“ für neue Verträge entfernt, Standard Teilbetrag bei Ein- und Auszug | testlauf F-043 (3) |
+| F-058 | Hinweis nach § 286 Abs. 3 S. 1 Hs. 2 BGB im Abrechnungsbrief | testlauf |
+| F-061 | gesperrter Termin wird am ersten offenen Tag gebucht, Text nennt den eigentlichen Termin | testlauf |
+| Archiv | Häuser archivieren und zurückholen statt löschen; archivierte Häuser fehlen in Automatik, Cockpit, Prüfbericht | testlauf Archiv (6) |
+| Weltprüfung | Speichern und Löschen prüfen zentral auch die bestehenden Verweise eines Datensatzes auf die Welt | testlauf Welt (4, ohne Fix rot) |
 
-**Rechtsfragen** (Prüfdatum jeweils 2026-12-02):
-1. **F-008:** Sollen Garagen und Stellplätze beim Schlüssel „Einheiten“ als ganze Einheit mitzählen? (§ 556a BGB)
-2. **F-013 (bitte bestätigen):** Eine bauliche Veränderung gilt jetzt mit einfacher Mehrheit als beschlossen (§ 20 Abs. 1, § 25 Abs. 1 WEG). Die doppelt qualifizierte Mehrheit entscheidet nur, ob alle Eigentümer die Kosten tragen (§ 21 Abs. 2, 3 WEG).
-3. **F-018:** Dürfen Buchungstexte mit Namen nach Ablauf der Aufbewahrungsfrist bereinigt werden, obwohl der Zeitraum festgeschrieben ist? (Art. 17 DSGVO, § 147 AO)
-4. **F-042:** Erste Miete bei Einzug mitten im Monat: fällig am Einzugstag (heute, auch sonntags) oder am 3. Werktag ab Einzug (§ 556b Abs. 1 BGB)? Mindestens nächster Werktag (§ 193 BGB).
-5. **F-053:** CO₂-Einstufung bei einem Abrechnungszeitraum unter einem Jahr: dem Wortlaut folgen (Wert auf eine Nachkommastelle runden, Tabelle anteilig kürzen – nach Tagen oder nach Monaten)? Heute rechnet das Programm den Wert mit 365/Tage hoch; bei 595 kg im Halbjahr (100 m²) ergibt das 0 % statt 10 %. (§ 5 Abs. 1 S. 3, 4 CO2KostAufG)
-6. **F-058:** Nachzahlungen aus der Betriebskostenabrechnung verzinst das Programm ab dem 31. Tag nach Zugang (§ 286 Abs. 3 S. 1 BGB). Gegenüber Mietern als Verbrauchern gilt das nur, wenn die Rechnung darauf besonders hinweist (Hs. 2) – der Abrechnungsbrief tut das nicht. Hinweis in den Brief aufnehmen oder Zinsen erst nach Mahnung rechnen?
-
-**Risiken, nicht eigenmächtig geändert:**
-1. **F-028:** Soll das Ergebnis eines angefochtenen Beschlusses im Formular gesperrt sein? Status, Vermerk und Gericht blieben änderbar. (§ 24 Abs. 7 S. 3, § 44 WEG)
-2. **F-030:** Rückfrage, wenn eine gleich lautende Sonderumlage am selben Tag schon gebucht ist?
-3. **F-032:** Soll die Kautionsabrechnung aufgelaufene Zinsen selbst vorschlagen? (§ 551 Abs. 3 BGB)
-4. **F-041:** Sollen Zahlungsbriefe (Dauerrechnung, Serienbrief mit Rückstand) auch in der Fußzeile das Hauskonto zeigen? Heute stehen dort zwei verschiedene IBANs. (§§ 9a, 27 WEG)
-5. **F-039:** Den Verwendungszweck im GiroCode byte-genau kürzen? Die EPC-Grenze von 331 Byte wird nur in Extremfällen überschritten.
-6. **F-043:** Bei „Mietmonat ab Einzug“ den Vorauszahlungs-Zeitraum über den Jahreswechsel tageweise auf beide Abrechnungsjahre teilen?
-7. **F-061:** Eine Dauerausgabe mit „selbst buchen“ hat einen Termin im festgeschriebenen Zeitraum. Soll sie ihn überspringen (wie die Sollstellung gesperrte Monate) oder am ersten offenen Tag buchen? Heute bleibt sie stehen, mit allen späteren Terminen, und wird seit Paket 2 im Cockpit gemeldet; die übrigen laufen weiter. (§ 146 Abs. 4 AO)
-
-**Verbesserungen:**
-- **F-035:** Zähler ins Änderungsprotokoll aufnehmen (HeizkostenV).
-- **F-036:** Verzugszinsen bei Teilzahlungen abschnittsweise rechnen.
-- **Aus F-027:** Häuser archivieren statt löschen.
+**Was bewusst nicht oder nur teilweise umgesetzt ist:**
+- **F-043, bestehende Verträge:** Laufende Verträge mit „Mietmonat ab Einzug“ werden nicht von selbst umgestellt. Der Prüfbericht listet sie (`mietmonat-einzug`); die Umstellung mit Vorschau ist noch nicht gebaut.
+- **Archiv:** Endgültiges Löschen eines Hauses nach Ablauf der Aufbewahrungsfrist ist nicht gebaut; die Sperr-Trigger der Festschreibung verhindern das Löschen der Buchungen.
+- **F-008:** Wird eine Garage aus dem Vertrag gelöst, bucht die App vergangene Monate nicht von selbst um; sie fragt danach (Soll-Abgleich).
+- **F-056** bleibt offen (siehe FUNDE.md).

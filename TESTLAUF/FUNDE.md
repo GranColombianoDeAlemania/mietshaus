@@ -576,7 +576,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - Eine erste Fassung des Fixes zu F-049 rundete erst nach dem Hochrechnen. Damit änderte sich der Fall 594 kg von 0 % auf 10 %. Das wurde zurückgenommen (E-07).
 - **Frage an den Eigentümer:** Soll die Einstufung bei kurzen Zeiträumen dem Wortlaut folgen, also den Wert runden und die Tabelle kürzen? Wenn ja: nach Tagen oder nach Monaten?
 - **Rechtsgrundlage:** § 5 Abs. 1 S. 3 und 4 CO2KostAufG, gelesen am 2026-12-02.
-- **Status:** offen. Bis zur Entscheidung bleibt das bisherige Verhalten. Der Test R2-S hält es fest.
+- **Status:** entfällt (E-13). Beim Eigentümer gibt es keinen Fall der CO₂-Kostenaufteilung; das Verhalten bleibt unverändert, der Test R2-S hält es fest.
 
 ## F-054 · Zwei gleichzeitige Ersteinrichtungen legten zwei Konten an
 - **Schwere:** niedrig · **Typ:** BUG (Sicherheit, Nebenläufigkeit). Das widerspricht der eigenen Regel „Es gibt schon einen Benutzer“ (409).

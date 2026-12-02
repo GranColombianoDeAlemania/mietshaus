@@ -808,6 +808,57 @@ function client(adresse) {
   // ---------- 6. logout, password change ----------
   await ben.anfrage('/api/abmelden', { methode: 'POST' });
   pruefe('Nach Abmelden 401', await ben.call('objekte', 'miete').then(() => false, (e) => e.status === 401));
+  // ---------- Runde 2 · WEG-Ablauf komplett über den Server (E-13), in der Welt WEG, mit Handwerten ----------
+  // Two units, MEA 600/400. Plan 2026: insurance 1,200 €, reserve 600 € → W1 720 + 360 €, W2 480 + 240 € a year;
+  // monthly W1 60 + 30 = 90 €, W2 40 + 20 = 60 €. Actual insurance 1,300 €: W1 780 €, W2 520 €; house money without
+  // reserve charged 12 × 60 = 720 € and 12 × 40 = 480 € → back payment W1 60 €, W2 40 €. Special levy 1,000.01 € by MEA:
+  // 600.006 → 600.01 €, 400.004 → 400.00 € (largest remainder).
+  {
+    const weg = async (fn, ...args) => {
+      const r = await anna.anfrage('/api/call', { methode: 'POST', kopf: { 'X-Welt': 'weg' }, json: { fn, args } });
+      const j = await r.json();
+      if (!r.ok) throw Object.assign(new Error(j.fehler), { status: r.status, bestaetigen: j.bestaetigen });
+      return j.wert;
+    };
+    const ob = await weg('neuesObjekt', { bezeichnung: 'WEG Ablaufweg 3', art: 'weg', strasse: 'Ablaufweg 3', plz: '10115', ort: 'Berlin' });
+    const kt = await weg('konten', ob);
+    const vers = kt.find((k) => k.klasse === 'kosten' && k.kategorie === 'bk13' && !k.aus_ruecklage).id;
+    const bank = kt.find((k) => k.klasse === 'geld' && k.kategorie !== 'ruecklage').id;
+    const mea = (await weg('schluessel', ob)).find((k) => k.typ === 'mea').id;
+    const ein = [];
+    for (const [nr, m] of [[1, 600], [2, 400]]) ein.push(await weg('save', 'einheiten', { objekt_id: ob, nr, bezeichnung: `W${nr}`, art: 'Wohnung', wohnflaeche: m / 10, mea: m }));
+    const eig = [];
+    for (const [i, n] of [[0, 'Erstweg'], [1, 'Zweitweg']].values())
+      eig.push(await weg('save', 'eigentum', { einheit_id: ein[i], person_id: await weg('save', 'personen', { anrede: 'Frau', vorname: 'W', nachname: n }), beginn: '2025-01-01', hausgeld_ct: 0, ruecklage_ct: 0, faelligkeitstag: 1 }));
+    const plan = await weg('wirtschaftsplanBerechnen', ob, 2026, [{ konto_id: vers, betrag_ct: 120000 }], 60000, null, { rundung: 100 });
+    pruefe('WEG: Wirtschaftsplan 90 € / 60 € im Monat (davon Rücklage 30 € / 20 €)', JSON.stringify(plan.zeilen.map((z) => [z.monat_hausgeld_ct, z.monat_ruecklage_ct])) === JSON.stringify([[9000, 3000], [6000, 2000]]),
+      JSON.stringify(plan.zeilen.map((z) => [z.monat_hausgeld_ct, z.monat_ruecklage_ct])));
+    const nr = await weg('naechsteBeschlussNr', ob);
+    await weg('save', 'beschluesse', { objekt_id: ob, nr, datum: '2025-12-10', titel: 'Wirtschaftsplan 2026', ergebnis: 'angenommen' });
+    await weg('anpassungenAnwenden', 'weg', '2026-01-01', 'wirtschaftsplan', plan.zeilen.map((z) => ({ vertrag_id: z.eigentum.id, hausgeld_ct: z.monat_hausgeld_ct, ruecklage_ct: z.monat_ruecklage_ct })));
+    await weg('sollstellung', ob, '2026-01', '2026-12');
+    const k1 = (await weg('kontoVon', 'weg', eig[0])).id, k2 = (await weg('kontoVon', 'weg', eig[1])).id;
+    const sollJahr = async (k) => (await weg('kontoauszug', k, '2026-01-01', '2026-12-31')).zeilen.filter((z) => z.art === 'soll').reduce((s, z) => s + (z.soll_ct ?? z.betrag_ct ?? 0), 0);
+    pruefe('WEG: Hausgeld-Soll 2026 je Konto 12 × 90 € = 1.080 € und 12 × 60 € = 720 €', (await sollJahr(k1)) === 108000 && (await sollJahr(k2)) === 72000, `${await sollJahr(k1)} ${await sollJahr(k2)}`);
+    await weg('buchen', { objekt_id: ob, datum: '2026-03-02', text: 'Gebäudeversicherung 2026', positionen: [{ soll_id: vers, haben_id: bank, betrag_ct: 130000 }] });
+    const a = await weg('wegAbrechnung', ob, '2026-01-01', '2026-12-31');
+    const erg = a.ergebnisse.map((e) => [e.kosten_ct, e.hausgeld_soll_ct, e.ergebnis_ct]);
+    pruefe('WEG: Jahresabrechnung 780/720 → 60 €, 520/480 → 40 € Nachzahlung', JSON.stringify(erg) === JSON.stringify([[78000, 72000, 6000], [52000, 48000, 4000]]), JSON.stringify(erg));
+    const liste = a.ergebnisse.map((e) => ({ konto_id: e.segment.konto_id, ergebnis_ct: e.ergebnis_ct }));
+    pruefe('WEG: Abrechnung gebucht (2 Konten)', (await weg('abrechnungBuchen', ob, 'weg_ergebnis', '2027-01-20', 'Jahresabrechnung 2026', liste)) === 2);
+    pruefe('WEG: zweites Buchen abgelehnt (F-026)', await weg('abrechnungBuchen', ob, 'weg_ergebnis', '2027-01-21', 'Jahresabrechnung 2026', liste).then(() => false, (e) => /schon gebucht/.test(e.message)));
+    await weg('save', 'beschluesse', { objekt_id: ob, nr: await weg('naechsteBeschlussNr', ob), datum: '2027-01-25', titel: 'Sonderumlage Dach 1.000,01 €', ergebnis: 'angenommen' });
+    const su = await weg('sonderumlage', ob, { betrag_ct: 100001, schluessel_id: mea, datum: '2027-02-01', text: 'Sonderumlage Dach' });
+    pruefe('WEG: Sonderumlage nach MEA 600,01 € / 400,00 €', JSON.stringify(su.map((x) => x.betrag_ct)) === JSON.stringify([60001, 40000]), JSON.stringify(su));
+    const nochmal = await weg('sonderumlage', ob, { betrag_ct: 100001, schluessel_id: mea, datum: '2027-02-01', text: 'Sonderumlage Dach' }).then(() => 'gebucht', (e) => e.status);
+    pruefe('WEG: zweite gleiche Sonderumlage fragt nach (409, F-030)', nochmal === 409, nochmal);
+    const regs = await weg('liste', 'beschluesse', { objekt_id: ob }, 'nr');
+    pruefe('WEG: Beschlusssammlung fortlaufend 1, 2', JSON.stringify(regs.map((b) => b.nr)) === JSON.stringify([1, 2]), JSON.stringify(regs.map((b) => b.nr)));
+    // The WEG house is not reached from the private world.
+    const privat = await anna.anfrage('/api/call', { methode: 'POST', kopf: { 'X-Welt': 'privat' }, json: { fn: 'save', args: ['einheiten', { id: ein[0], bezeichnung: 'x' }] } });
+    pruefe('WEG: aus der Welt Privat nicht zu ändern', privat.status >= 400, privat.status);
+  }
+
   await anna.call('benutzerAendern', benId, { aktiv: false });
   pruefe('Deaktivierter Benutzer kann sich nicht anmelden', (await ben.anfrage('/api/anmelden', { methode: 'POST', json: { login: 'ben', passwort: 'auch-geheim-22' } })).status === 401);
   pruefe('Letzter aktiver Benutzer bleibt', await anna.call('benutzerAendern', 1, { aktiv: false }).then(() => false, (e) => /Mindestens ein Benutzer/.test(e.message)));
