@@ -492,13 +492,14 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     return monate;
   }
   // Due date of a rent month starting on `von`: day 0 is the statutory rule (3rd working day of the rent month,
-  // § 556b BGB, Saturdays not counted), otherwise the first such day of a month on or after the start.
+  // § 556b BGB, Saturdays not counted), otherwise the first such day of a month on or after the start. An agreed day
+  // on a Saturday, Sunday or public holiday moves to the next working day (§ 193 BGB, F-007).
   function faelligAb(tag, von) {
     if (tag === 0) return kalender.mieteFaelligAb(von, land());
     const n = Number(tag) || 1;
     const amTag = (monat) => `${monat}-${pad(Math.min(n, tageImMonat(monat)))}`;
     const d = amTag(von.slice(0, 7));
-    return d >= von ? d : amTag(monatPlus(von.slice(0, 7), 1));
+    return kalender.naechsterWerktag(d >= von ? d : amTag(monatPlus(von.slice(0, 7), 1)), land());
   }
 
   function sollZeile({ monat, datum, konto, ertrag, v, typ, posten, betrag_ct, t }) {

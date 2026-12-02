@@ -42,3 +42,19 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Erwartet:** In einer Garage, einem Stellplatz oder Keller wohnt niemand – 0 Personen (wie schon beim Leerstand, der nur Wohnungen Personen zurechnet). Handrechnung: 1.095 Personentage → W1 518,51 €, W2 Mieter 117,91 €, Leerstand 141,35 €, Garage 0 €.
 - **Rechtsgrundlage:** § 556a Abs. 1 BGB (Umlage nach einem Maßstab, der dem unterschiedlichen Verbrauch Rechnung trägt), BetrKV; Prüfdatum 2026-12-02.
 - **Status:** behoben – Personenschlüssel, Schlüsselanzeige und gespeicherte Schlüsselwerte rechnen Garagen/Stellplätze/Keller mit 0 Personen. Offen (VERBESSERUNG): Vertragsformular setzt für Garagen weiterhin 1 Person vor.
+
+## F-006 · Mietvertrag ohne Fälligkeitsangabe wurde am Kalendertag 3 fällig statt am 3. Werktag
+- **Schwere:** mittel · **Typ:** BUG
+- **Ort:** electron/db.cjs (Spaltenvorgabe `faelligkeitstag DEFAULT 3`), electron/claudeAktionen.cjs (`?? 3`)
+- **Reproduktion:** Mietvertrag über die Schnittstelle oder durch Claude anlegen, ohne Fälligkeitstag → August 2026 fällig am 3.8. (Montag). Gesetzlich (keine Vereinbarung): spätestens am 3. Werktag ohne Samstag = Mittwoch 5.8. Test B-04.
+- **Folgen:** Zahlung am 4. oder 5. gilt als verspätet; Verzugszinsen und Mahnfristen beginnen zwei Tage zu früh. Das Vertragsformular setzt dagegen richtig „bis zum 3. Werktag“ vor.
+- **Rechtsgrundlage:** § 556b Abs. 1 BGB; BGH VIII ZR 129/09 (Samstag kein Werktag für die Zahlungsfrist); Prüfdatum 2026-12-02.
+- **Status:** behoben – neue Mietverträge ohne Angabe bekommen 0 (= 3. Werktag); Claude-Aktion ebenso. Bestehende Verträge unverändert. Eine eigene Testerwartung (Verzugszinsen, 0.32.0) beruhte auf dem alten Vorgabewert und wurde korrigiert (28 statt 30 Tage).
+
+## F-007 · Vereinbarter Zahltag am Wochenende/Feiertag wurde nicht auf den nächsten Werktag verschoben
+- **Schwere:** niedrig · **Typ:** BUG
+- **Ort:** electron/buchhaltung.cjs `faelligAb`
+- **Reproduktion:** Vertrag mit Fälligkeit „am 1.“ – November 2026: fällig am Sonntag 1.11. statt Montag 2.11. Test B-04.
+- **Folgen:** Wer am Montag zahlt, gilt als einen Tag verspätet; Verzug und Zinsen beginnen einen Tag zu früh; die Liquiditätsvorschau erwartet Geld am Sonntag.
+- **Rechtsgrundlage:** § 193 BGB (Leistung an einem bestimmten Tag, der auf Samstag, Sonntag oder Feiertag fällt), Prüfdatum 2026-12-02.
+- **Status:** behoben. Der Rechentest rechnete die Fälligkeit unabhängig, aber ohne § 193; seine Handrechnung wurde um eine eigene Werktagsverschiebung ergänzt (gleiche Feiertagsliste wie bisher).

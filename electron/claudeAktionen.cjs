@@ -67,7 +67,7 @@ const AKTIONEN = {
     ausfuehren: (db, a) => `Mietverhältnis angelegt, id ${db.save('mietverhaeltnisse', {
       einheit_id: a.einheit_id, person_id: a.person_id, person2_id: a.person2_id, beginn: a.beginn, ende: a.ende,
       kaltmiete_ct: cent(a.kaltmiete_eur), bk_vz_ct: cent(a.bk_vz_eur ?? 0), hk_vz_ct: cent(a.hk_vz_eur ?? 0), sonstiges_ct: cent(a.sonstiges_eur ?? 0),
-      kaution_ct: cent(a.kaution_eur ?? 0), personen_anzahl: a.personen_anzahl ?? 1, faelligkeitstag: a.faelligkeitstag ?? 3,
+      kaution_ct: cent(a.kaution_eur ?? 0), personen_anzahl: a.personen_anzahl ?? 1, faelligkeitstag: a.faelligkeitstag ?? 0,
       bk_art: a.betriebskosten ?? 'vorauszahlung', mietmonat_ab: a.mietmonat_ab ?? 'erster', teilmonat_beginn: a.einzugsmonat ?? 'voll', teilmonat_ende: a.auszugsmonat ?? 'voll',
       teilbetrag_beginn_ct: a.teilbetrag_eur ? cent(a.teilbetrag_eur) : null, bk_abrechnung: a.abrechnung_nach ?? 'mietmonate' })}.`,
   },

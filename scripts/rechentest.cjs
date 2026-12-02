@@ -42,6 +42,12 @@ function dritterWerktagMiete(monat) {
   }
 }
 
+// An agreed calendar day on a Saturday, Sunday or holiday: the next working day (§ 193 BGB).
+function werktagAbHand(s) {
+  while (wochentag(s) === 0 || wochentag(s) === 6 || FEIERTAGE_BE.has(s)) s = plusTage(s, 1);
+  return s;
+}
+
 // ---------- 1. Calendar ----------
 const HAND = { '2025-01': '2025-01-06', '2025-05': '2025-05-06', '2025-10': '2025-10-06', '2026-04': '2026-04-07', '2026-10': '2026-10-05', '2026-01': '2026-01-06' };
 for (const [m, d] of Object.entries(HAND)) gleich(`Handwert 3. Werktag ${m}`, dritterWerktagMiete(m), d);
@@ -130,7 +136,7 @@ function erwartetesSoll(k, monat) {
     if (ct > 0) { posten[label] = ct; netto += ct; }
   }
   if (v.ust_satz && netto) posten[`USt ${v.ust_satz} %`] = Math.round(netto * v.ust_satz / 100);
-  let datum = v.faelligkeitstag === 0 ? dritterWerktagMiete(monat) : `${monat}-${pad(Math.min(v.faelligkeitstag, T))}`;
+  let datum = v.faelligkeitstag === 0 ? dritterWerktagMiete(monat) : werktagAbHand(`${monat}-${pad(Math.min(v.faelligkeitstag, T))}`);
   if (beginntHier && datum < v.beginn) datum = v.beginn;
   return { datum, posten, summe: Object.values(posten).reduce((s, x) => s + x, 0) };
 }
@@ -645,7 +651,7 @@ const wa = db.wegAbrechnung(w, '2025-01-01', '2025-12-31');
     (KZAHL[x] ??= []).push({ datum, ct });
     return k.buchen({ objekt_id: ko, datum, text, art: 'bank', positionen: [{ soll_id: kbank, haben_id: kKonto(x), betrag_ct: ct }] });
   };
-  const faellig = (x, m) => (KV[x].faelligkeitstag === 0 ? dritterWerktagMiete(m) : `${m}-${pad(KV[x].faelligkeitstag)}`);
+  const faellig = (x, m) => (KV[x].faelligkeitstag === 0 ? dritterWerktagMiete(m) : werktagAbHand(`${m}-${pad(KV[x].faelligkeitstag)}`));
   const summeMonat = (x) => KV[x].kaltmiete_ct + KV[x].bk_vz_ct + KV[x].hk_vz_ct;
   for (const m of monate('2025-01', '2026-10')) {
     // Anna: March 2026 five days late, September 2026 missed. Carla: September and October 2026 missed.
@@ -959,7 +965,8 @@ const wa = db.wegAbrechnung(w, '2025-01-01', '2025-12-31');
     Object.fromEntries(['2026-10', '2026-11', '2026-12', '2027-01', '2027-02'].map((m) => [m, [80000, werktagAb(`${m}-15`)]])));
   gleich('... Text nennt den Mietmonat', [...new Set(J.lasten(vj).filter((b) => b.monat === '2026-10').map((b) => b.text))].sort(),
     ['BK-Vorauszahlung 10/2026 (15.10.–14.11.)', 'HK-Vorauszahlung 10/2026 (15.10.–14.11.)', 'Miete 10/2026 (15.10.–14.11.)']);
-  gleich('... fällig am 15.', Object.values(J.monate17(vj15, '2026-12')).map(([, d]) => d), ['2026-10-15', '2026-11-15', '2026-12-15']);
+  // 15 November 2026 is a Sunday: due on Monday the 16th (§ 193 BGB).
+  gleich('... fällig am 15.', Object.values(J.monate17(vj15, '2026-12')).map(([, d]) => d), ['2026-10-15', '2026-11-16', '2026-12-15']);
   J.zahle(vj, S, 50000);
   gleich('... vor dem 3. Werktag kein Rückstand, danach 300 €', [J.t.kontoStatus(J.konto(vj), S).ueberfaellig_ct, J.t.kontoStatus(J.konto(vj), '2026-10-20').ueberfaellig_ct], [0, 30000]);
   gleich('... offener Posten mit Mietmonat', J.t.offenePostenKonto(J.konto(vj), '2026-10-20').offen.map((o) => o.text), ['Monatssoll 10/2026 (15.10.–14.11.)']);
@@ -2425,11 +2432,12 @@ Stadtsparkasse München | IBAN DE02 7015 0000 0000 1234 56 | BIC SSKMDEMMXXX`;
   gleich('Ohne Bestimmung wieder gesetzliche Reihenfolge (Miete zuerst)', offen('2026-09-05').filter(([m]) => m === 'NK' || m === '2026-08'), [['2026-08', 50000], ['NK', 30000]]);
   gleich('Mehr zuordnen als gezahlt geht nicht', /mehr, als gezahlt/.test(fehlerVon(() => t11.zahlungZuordnen(zahlung, [{ posten_id: r11.prepare(`SELECT id FROM buchungen WHERE text LIKE 'BK-Abrechnung%'`).get().id, betrag_ct: 99999 }]))), true);
 
-  // Default interest: of August's rent (due 3 Aug 2026) 500 € are still open (the 300 € went to it); rate 1.52 % + 5 = 6.52 %,
-  // on 2 Sep 30 days: 500 × 6.52 % × 30/365 = 2.68 €.
+  // Default interest: of August's rent (due by the 3rd working day, Wed 5 Aug 2026 – Saturday the 1st does not count)
+  // 500 € are still open (the 300 € went to it); rate 1.52 % + 5 = 6.52 %, from 6 Aug to 2 Sep 28 days:
+  // 500 × 6.52 % × 28/365 = 2.50 €.
   const zins = t11.verzugszinsen(k1, '2026-09-02');
   const aug = zins.posten.find((p) => p.text.includes('08/2026'));
-  gleich('Verzugszinsen: Basiszins + 5 Punkte, tagesgenau', [zins.satz, aug.tage, aug.ct], [6.52, 30, Math.round(50000 * 0.0652 * 30 / 365)]);
+  gleich('Verzugszinsen: Basiszins + 5 Punkte, tagesgenau', [zins.satz, aug.tage, aug.ct], [6.52, 28, Math.round(50000 * 0.0652 * 28 / 365)]);
   // Across the change on 1 July: 1.27 % until 30 June, 1.52 % after.
   const bz = require('../electron/basiszins.cjs');
   gleich('Zins über den Wechsel des Basiszinssatzes', bz.verzugszins(100000, '2026-06-21', '2026-07-10', 5).ct, Math.round(100000 * 0.0627 * 10 / 365 + 100000 * 0.0652 * 10 / 365));

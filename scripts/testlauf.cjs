@@ -141,5 +141,52 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-03/F-005 Schlüsselanzeige: Garage ohne Personen', t.schluessel(ob).find((k) => k.typ === 'personen').werte[e3], 0);
 }
 
+// ---------- B-04 / B-06: due date „by the 3rd working day“ and notice periods (dates checked by hand on a calendar) ----------
+{
+  const kal = require('../electron/kalender.cjs');
+  // § 556b BGB, Saturday no working day (BGH VIII ZR 129/09): August 2026 starts on a Saturday → Mon 3, Tue 4, Wed 5.
+  gleich('B-04 Miete August 2026 fällig am 5.8. (Samstag zählt nicht)', kal.mieteFaellig('2026-08', 'BE'), '2026-08-05');
+  // January 2027 in Bavaria: 1.1. holiday (Fri), 6.1. Epiphany (Wed) → Mon 4, Tue 5, Thu 7.
+  gleich('B-04 Miete Januar 2027 in Bayern: Neujahr und Hl. Drei Könige', kal.mieteFaellig('2027-01', 'BY'), '2027-01-07');
+  // Same month in Berlin (no Epiphany): Mon 4, Tue 5, Wed 6.
+  gleich('B-04 Miete Januar 2027 in Berlin', kal.mieteFaellig('2027-01', 'BE'), '2027-01-06');
+  // § 573c: Saturday counts in the grace period unless the 3rd working day is a Saturday (BGH VIII ZR 206/04).
+  // April 2027 starts on a Thursday (Easter is 28 March): Thu 1, Fri 2, Sat 3 → the next working day, Mon 5.
+  const k1 = kal.ordentlicheKuendigung({ zugang: '2027-04-05', durch: 'mieter', land: 'BE' });
+  gleich('B-06 Karenz endet Montag, wenn der 3. Werktag ein Samstag ist; Ende 30.6.', [k1.karenz_bis, k1.rechtzeitig, k1.zum], ['2027-04-05', true, '2027-06-30']);
+  // August 2026: Sat 1 counts, Mon 3, Tue 4 → arriving on Wed 5 is too late: end of November instead of October.
+  const k2 = kal.ordentlicheKuendigung({ zugang: '2026-08-05', durch: 'mieter', land: 'BE' });
+  gleich('B-06 Zugang nach dem 3. Werktag: ein Monat später', [k2.karenz_bis, k2.rechtzeitig, k2.zum], ['2026-08-04', false, '2026-11-30']);
+  // Landlord after 5 and 8 years since hand-over (counted to the receipt): 6 and 9 months.
+  const v5 = kal.ordentlicheKuendigung({ zugang: '2026-03-02', durch: 'vermieter', ueberlassung: '2021-03-02', land: 'BE' });
+  const v4 = kal.ordentlicheKuendigung({ zugang: '2026-03-02', durch: 'vermieter', ueberlassung: '2021-03-03', land: 'BE' });
+  const v8 = kal.ordentlicheKuendigung({ zugang: '2026-03-02', durch: 'vermieter', ueberlassung: '2018-03-01', land: 'BE' });
+  gleich('B-06 Vermieter: 5 Jahre am Zugangstag → 6 Monate, einen Tag weniger → 3, 8 Jahre → 9', [v5.zum, v4.zum, v8.zum], ['2026-08-31', '2026-05-31', '2026-11-30']);
+  // § 580a Abs. 2 business premises: by the 3rd working day of a quarter to the end of the next quarter.
+  const g = kal.kuendigung580a({ zugang: '2026-07-03', gewerbe: true, land: 'BE' });
+  gleich('B-06 Gewerbe: Zugang 3.7. (3. Werktag inkl. Samstag ist der 3.7.) → 31.12.', [g.karenz_bis, g.zum], ['2026-07-03', '2026-12-31']);
+  // Holidays: Saxony's Day of Repentance 2026 is Wed 18 November; Reformation Day only in some states.
+  gleich('B-04 Feiertage: Buß- und Bettag Sachsen, Reformationstag nicht in Bayern', [kal.istFeiertag('2026-11-18', 'SN'), kal.istFeiertag('2026-10-31', 'BY'), kal.istFeiertag('2026-10-31', 'NI')], [true, false, true]);
+}
+
+// ---------- B-04: the due date of a new tenancy is the statutory one when nothing else is agreed ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob } = mietshaus(t);
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: t.save('personen', { anrede: 'Frau', vorname: 'F', nachname: 'Frist' }), beginn: '2026-01-01', kaltmiete_ct: 50000 });
+  t.sollstellung(ob, '2026-08', '2026-08');
+  const d = r.prepare(`SELECT datum FROM buchungen WHERE monat = '2026-08' LIMIT 1`).get().datum;
+  // F-006: without a due day the contract gets the statutory 3rd working day (§ 556b Abs. 1 BGB), not calendar day 3.
+  gleich('B-04/F-006 ohne Angabe: Fälligkeit nach § 556b (5.8.2026), nicht der Kalendertag 3', d, '2026-08-05');
+  // F-007: an agreed calendar day falling on a weekend or holiday moves to the next working day (§ 193 BGB).
+  const v2 = t.save('mietverhaeltnisse', { einheit_id: t.save('einheiten', { objekt_id: ob, nr: 2, bezeichnung: 'W2', art: 'Wohnung', wohnflaeche: 50 }),
+    person_id: t.save('personen', { anrede: 'Herr', vorname: 'E', nachname: 'Erster' }), beginn: '2026-01-01', kaltmiete_ct: 50000, faelligkeitstag: 1 });
+  t.sollstellung(ob, '2026-11', '2026-11');
+  const d2 = r.prepare(`SELECT b.datum FROM buchungen b JOIN konten k ON k.id = b.soll_id WHERE k.vertrag_id = ? AND b.monat = '2026-11' LIMIT 1`).get(v2).datum;
+  gleich('B-04/F-007 vereinbart „am 1.“, 1.11.2026 ist ein Sonntag → Montag 2.11. (§ 193 BGB)', d2, '2026-11-02');
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

@@ -1725,6 +1725,9 @@ function api(db) {
       konfliktPruefen(table, row);
       if (table === 'personen') ibanPruefen(row);
       if (table === 'mietverhaeltnisse') kautionPruefen(row);
+      // Nothing agreed: rent is due by the 3rd working day (§ 556b Abs. 1 BGB) – as the contract form suggests – not on
+      // calendar day 3 (the column's old default, F-006).
+      if (table === 'mietverhaeltnisse' && !row.id && (row.faelligkeitstag == null || row.faelligkeitstag === '')) row = { ...row, faelligkeitstag: 0 };
       // Calibration period (MessEV Anhang B): cold water 6, hot water and heat meters 5, gas 8, electricity 8 years – to the
       // end of the year. Suggested when a meter gets its installation date and no calibration date is entered.
       if (table === 'zaehler' && row.einbau && !row.eichung_bis && !(row.id && get("SELECT eichung_bis FROM zaehler WHERE id = ? AND coalesce(eichung_bis, '') <> ''", row.id))) {
