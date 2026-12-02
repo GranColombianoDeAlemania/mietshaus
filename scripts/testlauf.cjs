@@ -1505,5 +1505,24 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
     r.prepare('SELECT buchung_id FROM projektposten WHERE id = ?').get(ppW).buchung_id], [true, null]);
 }
 
+{
+  // R2-W/F-059, same cause: the house found by its street or name in the text (zuordnungVorschlagen), also in the
+  // background analysis without a world.
+  const r = open(':memory:');
+  const t = api(r);
+  const welt = (w) => kontextSetzen(r, { welt: w });
+  welt('weg');
+  const W = t.neuesObjekt({ bezeichnung: 'WEG Lindenhof', art: 'weg', strasse: 'Lindenallee 7', plz: '10115', ort: 'Berlin' });
+  welt('privat');
+  const P = t.neuesObjekt({ bezeichnung: 'Privathaus Birke', art: 'miete', strasse: 'Birkenweg 2', plz: '10115', ort: 'Berlin' });
+  const neu = (w, n) => { welt(w); return t.dokumentNeu({ titel: `Brief ${n}`, name: `brief${n}.pdf`, datei: `grenze4-${n}.pdf`, groesse: 1000 }).id; };
+  const D1 = neu('privat', 1), D2 = neu('weg', 2), D3 = neu('privat', 3), D4 = neu(null, 4);
+  kontextSetzen(r, { welt: null });
+  for (const d of [D1, D2, D4]) t.analyseSpeichern(d, 'Rechnung für Arbeiten in der Lindenallee 7, 10115 Berlin', 1, 0);
+  t.analyseSpeichern(D3, 'Rechnung für Arbeiten im Birkenweg 2, 10115 Berlin', 1, 0);
+  gleich('R2-W/F-059 Haus aus dem Text: privates Schreiben mit der Adresse des WEG-Hauses bleibt ohne Haus; aus der Welt WEG und ohne Welt kommt es dorthin; das Privathaus weiter',
+    [D1, D2, D3, D4].map((id) => r.prepare('SELECT objekt_id FROM dokumente WHERE id = ?').get(id).objekt_id), [null, W, P, W]);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

@@ -671,15 +671,17 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Rechtsgrundlage:** § 286 Abs. 1, Abs. 2 Nr. 2, Abs. 3 S. 1 BGB, gelesen am 2026-12-02 auf gesetze-im-internet.de.
 - **Status:** offen. Rechtlicher Zweifelsfall, deshalb keine Codeänderung. Der Test R2-M hält den heutigen Zinsbeginn fest.
 
-## F-059 · Foto-Standort: Die Hintergrund-Analyse hängt ein Foto der Welt Privat an ein WEG-Haus (und umgekehrt)
+## F-059 · Hintergrund-Analyse: Ein Dokument der Welt Privat landet nach Foto-Standort oder Adresse im Text bei einem WEG-Haus (und umgekehrt)
 - **Schwere:** mittel · **Typ:** BUG (Trennung der Welten, Widerspruch zur Doku). Gefunden bei der Wiedervorlage von F-056.
 - **Ort:**
   - electron/archiv.cjs `analyseSpeichern` → `objektBeiStandort`: Der Filter `objektSql('id')` richtet sich nach der Welt der Anfrage.
   - server/server.cjs `SYSTEM` (`welt: null`), electron/analyse.cjs `warteschlange`: Die Analyse läuft im Hintergrund ohne Welt.
+  - Nachtrag (gleiche Ursache, gefunden bei der Suche nach weiteren Hintergrundjobs ohne Welt): electron/archiv.cjs `analyseSpeichern` → `zuordnungVorschlagen`. Die Hauszuordnung nach Straße oder Bezeichnung im erkannten Text hatte gar keinen Weltfilter.
 - **Reproduktion (Test R2-W, erfundene Daten):**
   1. Für ein WEG-Haus ist der Standort 52,5200 / 13,4050 gespeichert, ein Privathaus liegt 2 km nördlich.
   2. Ein Foto wird in der Welt Privat hochgeladen (`dokumentNeu`, `welt = 'privat'`). Sein Aufnahmeort liegt 1,3 m neben dem WEG-Haus.
   3. Die Analyse läuft ohne Welt, wie im Server.
+  4. Zweiter Weg (Test R2-W4): Ein Schreiben der Welt Privat nennt im Text „Lindenallee 7“, die Straße eines erfundenen WEG-Hauses. Die Analyse setzt `objekt_id = coalesce(objekt_id, …)` auf das WEG-Haus.
 - **Erwartet:** Das Foto bleibt im Postfach. So steht es im Kommentar zu `objektBeiStandort` („a photo near a house of the other world goes to the inbox“) und in PLAN.md 0.28.0 („Linking records of both worlds is refused always (… documents … uploads)“).
 - **Tatsächlich:** `objekt_id` ist das WEG-Haus.
   - Das Foto verschwindet aus der Welt Privat; Öffnen dort ergibt „gehört zur Welt WEG“. Es liegt jetzt im Archiv des WEG-Hauses.
@@ -690,6 +692,8 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - `objektBeiStandort(lat, lon, maxM, welt)` nimmt die Welt des Dokuments entgegen, ersatzweise die seines Vorgangs, und die Analyse übergibt sie.
   - Ein Dokument ohne Welt (Postfach ohne Zuordnung) darf wie bisher an jedes Haus.
   - Test R2-W prüft drei Fotos: privat neben dem WEG-Haus, WEG neben dem WEG-Haus, privat neben dem Privathaus. Die Gegenprobe ohne Fix ist rot (`[2,2,1]` statt `[null,2,1]`).
+  - Nachtrag: `zuordnungVorschlagen(text, welt)` sucht nur unter den Häusern der Welt des Dokuments; Standort und Text nutzen dieselbe ermittelte Welt. Test R2-W4 prüft vier Schreiben: privat mit WEG-Adresse, WEG mit WEG-Adresse, privat mit Privatadresse, Postfach ohne Welt mit WEG-Adresse. Die Gegenprobe ohne Fix ist rot (`[1,1,2,1]` statt `[null,1,2,1]`).
+  - Personen bleiben unberührt: Das Adressbuch ist bewusst für beide Welten gemeinsam (keine Weltspalte, `wl.von` kennt keine Person).
 
 ## F-060 · Acht Fachfunktionen verknüpfen Dokumente, Zähler oder Projektrechnungen ohne Weltprüfung (Begehung, Pflicht, Bank, Zählerfoto, Kündigung, Übergabe)
 - **Schwere:** niedrig · **Typ:** BUG (Trennung der Welten, Widerspruch zur Doku). Gefunden bei der Wiedervorlage von F-056.

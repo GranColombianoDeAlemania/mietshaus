@@ -195,10 +195,12 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
   }
 
   // Guesses object, unit and person by looking for their names and addresses in the recognised text.
-  function zuordnungVorschlagen(text) {
+  // welt: only houses of that world – the document's own, as the analysis runs in the background without one (F-059).
+  function zuordnungVorschlagen(text, welt = null) {
     const n = norm(text);
     const v = {};
-    const objekt = all('SELECT id, bezeichnung, strasse FROM objekte').find((o) =>
+    const nurWelt = welt === 'weg' ? `WHERE art IN ('weg', 'gemischt')` : welt === 'privat' ? `WHERE art IN ('miete', 'gemischt')` : '';
+    const objekt = all(`SELECT id, bezeichnung, strasse FROM objekte ${nurWelt}`).find((o) =>
       [o.strasse, o.bezeichnung].some((s) => s && norm(s).length > 4 && n.includes(norm(s).replace(/str\.?\b/, 'str'))));
     if (objekt) v.objekt_id = objekt.id;
     const personen = all('SELECT id, vorname, nachname, firma, iban FROM personen');
@@ -355,6 +357,9 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     analyseSpeichern: (id, text, seiten, ocr, er = null, layout = null, foto = null) => tx(() => {
       const d = get('SELECT * FROM dokumente WHERE id = ?', id);
       const f = felderErkennen(text ?? '');
+      // The document's own world (else its case's): a house is only suggested from it, by position or by text (F-059).
+      const dwRoh = d ? wl.von('dokument', id) ?? wl.von('vorgang', d.vorgang_id) : null;
+      const dw = dwRoh === 'privat' || dwRoh === 'weg' ? dwRoh : null;
       // Photos: the day it was taken (not a date read in the picture), a title from it, the house from its position.
       if (foto && (d?.typ === 'Foto' || !d?.typ)) {
         if (foto.aufnahme) {
@@ -363,12 +368,11 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
             db.prepare('UPDATE dokumente SET titel = ? WHERE id = ?').run(`Foto vom ${new Date(foto.aufnahme).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' })}`, id);
         }
         if (foto.standort && !d?.objekt_id) {
-          const w = wl.von('dokument', id) ?? wl.von('vorgang', d?.vorgang_id);
-          const o = objektBeiStandort(foto.standort.lat, foto.standort.lon, 150, w === 'privat' || w === 'weg' ? w : null);
+          const o = objektBeiStandort(foto.standort.lat, foto.standort.lon, 150, dw);
           if (o) db.prepare('UPDATE dokumente SET objekt_id = ? WHERE id = ?').run(o.id, id);
         }
       }
-      const z = zuordnungVorschlagen(text ?? '');
+      const z = zuordnungVorschlagen(text ?? '', dw);
       const alsJson = (x) => (x == null ? null : JSON.stringify(x));
       // E-invoice data is exact: it replaces what was guessed from the text.
       let r = null;
