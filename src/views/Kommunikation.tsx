@@ -6,7 +6,7 @@ import { useAktion } from '../aktion';
 import { Liste } from '../Liste';
 import { Tabs } from '../ui';
 import { FormDialog, type Field } from '../Form';
-import { absaetze, absenderAus, alsPdf, brief, esc, empfaengerVon, zahlungsAbsender } from '../dokument';
+import { absaetze, absenderAus, alsPdf, brief, briefAbsender, esc, empfaengerVon, zahlungsAbsender } from '../dokument';
 import { girocode } from '../girocode';
 import { L } from '../navi';
 import { bestaetigen, hinweis } from '../frage';
@@ -97,7 +97,7 @@ function briefSeite(o: { text: string; betreff: string; kategorie?: string | nul
   const rueckstand = o.akte?.vertrag?.ueberfaellig_ct ?? 0;
   const qr = !formular && /\{rueckstand\}/.test(o.text) && rueckstand > 0
     ? girocode(zahlungsAbsender(o.einst, o.objekt), rueckstand, `${o.v?.einheit ?? ''} Rückstand ${o.objekt.bezeichnung}`) : '';
-  return brief({ absender: absenderAus(o.einst), empfaenger: o.p, betreff: ersetze(o.betreff, w), info: [['Objekt', o.objekt.bezeichnung], ...(o.v ? [['Einheit', o.v.einheit] as [string, string]] : [])],
+  return brief({ absender: briefAbsender(o.einst, o.objekt, !!qr), empfaenger: o.p, betreff: ersetze(o.betreff, w), info: [['Objekt', o.objekt.bezeichnung], ...(o.v ? [['Einheit', o.v.einheit] as [string, string]] : [])],
     inhalt: `${absaetze(mitAnrede)}${qr}${schluss}` });
 }
 

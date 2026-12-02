@@ -36,7 +36,7 @@ function anteileCt(r, betrag, liste) {
   return { ct: betrag < 0 ? ct.map((c) => -c) : ct, w };
 }
 
-module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh }) {
+module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckfrage = () => {} }) {
   const vertragTabelle = (typ) => (typ === 'weg' ? 'eigentum' : 'mietverhaeltnisse');
 
   // Days a contract counts for in a statement. Rent and house money are monthly amounts, so by default these are the
@@ -814,6 +814,10 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh }) {
     // due date would leave its share unpaid, so the levy is refused until the owner is entered.
     sonderumlage: (objektId, { betrag_ct, schluessel_id, datum, text, zweck = 'massnahme' }) => tx(() => {
       const alle = abschnitte(objektId, 'weg', datum, datum, null, { tagesgenau: true });
+      // The same levy (text, day, house) booked again – a second click or a second try – is asked about first (F-030).
+      if (get(`SELECT 1 FROM buchungen WHERE objekt_id = ? AND art = 'soll' AND datum = ? AND text = ? AND storno_von IS NULL
+          AND NOT EXISTS (SELECT 1 FROM buchungen x WHERE x.storno_von = buchungen.id) LIMIT 1`, objektId, datum, text))
+        rueckfrage(`Eine Sonderumlage „${text}“ vom ${datum.split('-').reverse().join('.')} ist schon gebucht. Trotzdem noch einmal auf alle Eigentümer buchen?`);
       const ohneEigentuemer = alle.filter((s) => !s.vertrag).map((s) => s.einheit.bezeichnung);
       if (ohneEigentuemer.length) throw new Error(`Am ${datum.split('-').reverse().join('.')} ohne Eigentümer: ${ohneEigentuemer.join(', ')}. Bitte zuerst unter „Eigentümer“ ergänzen – sonst bliebe ihr Anteil unbezahlt.`);
       const segmente = alle;

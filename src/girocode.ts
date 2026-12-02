@@ -9,10 +9,26 @@ qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
 const euro = (ct: number) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(ct / 100);
 const nurZeichen = (s: string, max: number) => s.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
+// The standard allows at most 331 bytes of payload (UTF-8): umlauts take two bytes, so 70 + 140 characters can be too
+// many. The reference is shortened first, then the name, by whole characters (F-039).
+const MAX_BYTE = 331;
+const bytes = (t: string) => new TextEncoder().encode(t).length;
+const kuerzen = (t: string, n: number) => {
+  const z = Array.from(t);
+  while (z.length && bytes(z.join('')) > n) z.pop();
+  return z.join('');
+};
+
 // The payload: one field per line, empty lines for unused fields (purpose code, structured reference).
 export function epcDaten(o: { name: string; iban: string; bic?: string | null; betrag_ct: number; zweck: string }) {
-  return ['BCD', '002', '1', 'SCT', (o.bic ?? '').replace(/\s/g, '').toUpperCase(), nurZeichen(o.name, 70), o.iban.replace(/\s/g, '').toUpperCase(),
-    `EUR${(o.betrag_ct / 100).toFixed(2)}`, '', '', nurZeichen(o.zweck, 140)].join('\n');
+  const felder = (name: string, zweck: string) => ['BCD', '002', '1', 'SCT', (o.bic ?? '').replace(/\s/g, '').toUpperCase(), name, o.iban.replace(/\s/g, '').toUpperCase(),
+    `EUR${(o.betrag_ct / 100).toFixed(2)}`, '', '', zweck].join('\n');
+  let name = nurZeichen(o.name, 70);
+  let zweck = nurZeichen(o.zweck, 140);
+  const ohneZweck = bytes(felder(name, ''));
+  if (ohneZweck > MAX_BYTE) { name = kuerzen(name, bytes(name) - (ohneZweck - MAX_BYTE)); zweck = ''; }
+  else zweck = kuerzen(zweck, MAX_BYTE - ohneZweck);
+  return felder(name, zweck);
 }
 
 export function girocodeSvg(daten: string) {

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { alleNamen, anrede, briefName, call, datum, euro, fehlerText, heute, parseCent, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { Chip, Dialog } from '../ui';
-import { absaetze, absenderAus, alsPdfAblegen, brief, esc, tabelle, empfaengerVon, zahlungsAbsender } from '../dokument';
+import { absaetze, absenderAus, alsPdfAblegen, brief, briefAbsender, esc, tabelle, empfaengerVon, zahlungsAbsender } from '../dokument';
 import { girocode } from '../girocode';
 import { L } from '../navi';
 import { sollNachfrage } from './Sollstellung';
@@ -323,9 +323,9 @@ function RatenplanZeile(props: { plan: Row; onAenderung: () => void }) {
 export async function dauerrechnung(v: Row, e: Row) {
   const einst = await call('einstellungen');
   if (!einst.verwalter_steuernr && !einst.verwalter_ustid) throw new Error('Für eine Rechnung braucht es deine Steuernummer oder USt-IdNr. – bitte unter Einstellungen eintragen.');
-  const absender = absenderAus(einst);
   const p = await empfaengerVon(v);
   const objekt = await call('get', 'objekte', e.objekt_id);
+  const absender = briefAbsender(einst, objekt, true);
   const b = await call('betraege', 'miete', v.id, heute() < v.beginn ? v.beginn : heute());
   const nr = einst.rechnungsnr_naechste || `${new Date().getFullYear()}-001`;
   const ab = heute() < v.beginn ? v.beginn : `${heute().slice(0, 7)}-01`;

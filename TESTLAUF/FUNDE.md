@@ -221,8 +221,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Reproduktion (Probe):** Ein Beschluss mit Status „angefochten“ wird mit `ergebnis: 'abgelehnt'` und geändertem Text gespeichert. Das Speichern gelingt. Beim erneuten Abstimmen über den Tagesordnungspunkt sperrt die App dagegen ausdrücklich: „ist angefochten – das Ergebnis lässt sich nicht mehr ändern“.
 - **Erwartet (fachlich):** Ein angefochtener Beschluss behält Wortlaut und verkündetes Ergebnis. Eintragen lassen sich nur die Anfechtung, das Urteil oder die Aufhebung als Vermerk bzw. Status. Eine gerichtliche Beschlussersetzung wird ein eigener Eintrag.
 - **Rechtsgrundlage:** § 24 Abs. 7 S. 3 WEG (Anfechtung und Aufhebung sind anzumerken), § 44 Abs. 1 WEG (Anfechtungs- und Beschlussersetzungsklage). Prüfdatum 2026-12-02.
-- **Status:** offen, Entscheidung beim Eigentümer. Nicht geändert, weil das Formular bewusst auch Korrekturen von Hand zulässt, etwa Tippfehler oder nachgetragene Umlaufbeschlüsse. Vorschlag: Bei Status „angefochten“ oder „aufgehoben“ sind Ergebnis und Text gesperrt; Status, Vermerk und Gericht bleiben änderbar.
-
+- **Status:** behoben nach Entscheidung des Eigentümers (E-13): Bei Status „angefochten“ oder „aufgehoben“ lehnt das Speichern Änderungen an Titel, Text und Ergebnis ab; Status, Vermerk und Gericht bleiben änderbar. Test B-26/F-028 (ohne Fix rot).
 ## F-029 · „Auszahlung buchen“ beim Darlehen buchte den vollen Betrag bei jedem Klick erneut
 - **Schwere:** mittel · **Typ:** BUG (Rechenfehler, Restschuld verdoppelt)
 - **Ort:** electron/darlehen.cjs `darlehenAuszahlungBuchen`; Knopf in src/views/Steckbrief.tsx (bleibt nach dem Buchen sichtbar)
@@ -237,8 +236,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Reproduktion (Code-Stelle):** Nach dem Buchen stehen Betrag, Datum und Text unverändert in der Maske; ein zweiter Klick belastet alle Eigentümer noch einmal.
 - **Erwartet (Vorschlag):** Rückfrage, wenn eine Sonderumlage mit gleichem Text, Datum und Betrag schon gebucht ist, oder die Maske nach dem Buchen leeren.
 - **Rechtsgrundlage:** Sonderumlage als Beschluss über Nachschüsse (§ 28 Abs. 1 WEG) – je Beschluss eine Belastung. Prüfdatum 2026-12-02.
-- **Status:** offen – nicht geändert, weil zwei gleich lautende Umlagen am selben Tag (etwa zwei Raten) denkbar sind; Entscheidung beim Eigentümer.
-
+- **Status:** behoben nach Entscheidung des Eigentümers (E-13): Eine Sonderumlage mit gleichem Text am selben Tag im selben Haus löst die Rückfrage der App aus; nach „trotzdem“ wird gebucht. Test B-26/F-030 (ohne Fix rot).
 ## F-031 · Vertrag, Einheit oder Haus löschen nahm erfasste Kautionszahlungen spurlos mit
 - **Schwere:** mittel · **Typ:** BUG (Datenverlust, Widerspruch zur eigenen Regel „Zahlungen halten den Vertrag“)
 - **Ort:** electron/db.cjs `remove` (Tabellen `mietverhaeltnisse`, `einheiten`, `objekte`); Fremdschlüssel `kautionen.vertrag_id` → ON DELETE CASCADE → `kautionsbewegungen`
@@ -337,8 +335,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - Übliche lange Angaben bleiben mit 205 Byte weit darunter (Test B-25). Überschritten wird die Grenze erst ab rund 40 Mehrbyte-Zeichen in Name und Zweck.
 - **Folge im Extremfall:** Der QR-Code wird größer als vom Standard vorgesehen, und manche Banking-Apps könnten ihn ablehnen.
 - **Rechtsgrundlage:** keine Rechtsfrage; maßgeblich ist der technische Standard EPC069-12 (Nutzdaten höchstens 331 Byte). Prüfdatum 2026-12-02.
-- **Status:** offen. Im Alltag nicht erreichbar, daher kein eindeutiger Fehler. Vorschlag: den Verwendungszweck byte-genau kürzen.
-
+- **Status:** behoben nach Entscheidung des Eigentümers (E-13): Der Verwendungszweck wird byte-genau auf die EPC-Grenze von 331 Byte gekürzt, nur ganze Zeichen; reicht das nicht, wird auch der Name gekürzt. Test B-25/F-039: 70 × Ä + 140 × Ü → 71 × Ü, genau 331 Byte (ohne Fix rot).
 ## F-040 · NK-Brief: Ergebnis-Satz widerspricht dem Gesamtbetrag, wenn Vorauszahlungen offen sind
 - **Schwere:** niedrig · **Typ:** BUG (Widerspruch im eigenen Brieftext; die Beträge und der GiroCode waren richtig)
 - **Ort:** src/abrechnungDocs.ts `nkBrief`
@@ -365,8 +362,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - Bei einer WEG kann so Hausgeld auf dem eigenen Konto des Verwalters landen.
   - NK-Brief und Mahnung nutzen dagegen `zahlungsAbsender` für den ganzen Brief.
 - **Rechtsgrundlage:** § 27 WEG, § 9a WEG (Gemeinschaftsvermögen getrennt vom Vermögen des Verwalters). Prüfdatum 2026-12-02.
-- **Status:** offen. Ob die Fußzeile bei Zahlungsbriefen das Hauskonto zeigen soll, ist eine Gestaltungsfrage für den Inhaber, deshalb keine eigenmächtige Änderung.
-
+- **Status:** behoben nach Entscheidung des Eigentümers (E-13): Dauerrechnung und Serienbrief mit GiroCode nutzen für den ganzen Brief das Hauskonto (briefAbsender in dokument.ts), andere Briefe weiter das Verwalterkonto. Test B-25/F-041.
 ## F-042 · Erste Miete bei Einzug mitten im Monat ist am Einzugstag fällig – auch an einem Sonntag
 - **Schwere:** niedrig · **Typ:** RECHTSFRAGE
 - **Ort:** electron/buchhaltung.cjs `periode` (`if (datum < v.beginn) datum = v.beginn`)

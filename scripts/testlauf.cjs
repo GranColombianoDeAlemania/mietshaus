@@ -550,6 +550,26 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   const b = weg('Hauptanteilhaus', [500, 300, 200]);
   gleich('B-26 Sonderumlage nach MEA mit Restcent', t.sonderumlage(b.ob, { betrag_ct: 100001, schluessel_id: b.mea, datum: '2026-05-01', text: 'Umlage Fenster' }).map((x) => [x.einheit, x.betrag_ct]),
     [['W1', 50001], ['W2', 30000], ['W3', 20000]]);
+  // F-030 (owner's decision: ask). The same levy (text, day, house) once more: the app's request is asked first; after
+  // „trotzdem“ (no question) it is booked; a different text on the same day is no repeat.
+  kontextSetzen(r, { rueckfrage: '1' });
+  const nochmal = (() => { try { t.sonderumlage(a.ob, { betrag_ct: 1000000, schluessel_id: a.mea, datum: '2026-05-01', text: 'Sonderumlage Dach' }); return 'gebucht'; } catch (e) { return e.code ?? e.message; } })();
+  const andere = (() => { try { t.sonderumlage(a.ob, { betrag_ct: 30000, schluessel_id: a.mea, datum: '2026-05-01', text: 'Sonderumlage Fenster' }); return 'gebucht'; } catch (e) { return e.code ?? e.message; } })();
+  kontextSetzen(r, { rueckfrage: null });
+  const summeDach = () => r.prepare(`SELECT sum(betrag_ct) AS s FROM buchungen WHERE art = 'soll' AND text = 'Sonderumlage Dach'`).get().s;
+  gleich('B-26/F-030 gleiche Sonderumlage am selben Tag: Rückfrage, nichts gebucht; andere Umlage geht', [nochmal, summeDach(), andere], ['RUECKFRAGE', 1000000, 'gebucht']);
+  t.sonderumlage(a.ob, { betrag_ct: 1000000, schluessel_id: a.mea, datum: '2026-05-01', text: 'Sonderumlage Dach' });
+  gleich('B-26/F-030 nach Bestätigung (ohne Rückfrage) wird sie gebucht', summeDach(), 2000000);
+
+  // F-028 (owner's decision): a contested resolution keeps wording and result; status, note and court can change.
+  const bs = t.save('beschluesse', { objekt_id: a.ob, nr: 1, datum: '2026-04-20', titel: 'Dachsanierung', text: 'Die Gemeinschaft beschließt …', ergebnis: 'angenommen', status: 'gueltig' });
+  t.save('beschluesse', { id: bs, status: 'angefochten', gericht: 'AG Test, Az. 1 C 1/26' });
+  gleich('B-26/F-028 angefochten: Ergebnis und Text gesperrt, Vermerk und Status änderbar', [
+    /angefochten – Wortlaut und Ergebnis/.test(fehlerVon(() => t.save('beschluesse', { id: bs, ergebnis: 'abgelehnt' }))),
+    /angefochten – Wortlaut und Ergebnis/.test(fehlerVon(() => t.save('beschluesse', { id: bs, text: 'anders' }))),
+    fehlerVon(() => t.save('beschluesse', { id: bs, vermerk: 'Klage eingereicht', ergebnis: 'angenommen' })),
+    fehlerVon(() => t.save('beschluesse', { id: bs, status: 'aufgehoben' })),
+    /aufgehoben – Wortlaut und Ergebnis/.test(fehlerVon(() => t.save('beschluesse', { id: bs, titel: 'Neu' })))], [true, true, 'kein Fehler', 'kein Fehler', true]);
 
   // Reserve development (§ 28 Abs. 4 WEG). Hausgeld includes the reserve („davon Erhaltungsrücklage“): W1 200 € (50 €),
   // W2 150 € (30 €). W2 leaves December unpaid. 200 € taken from the reserve; interest 1.50 € on the reserve account and
@@ -861,11 +881,20 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
 {
   const fs = require('fs'), path = require('path');
   const api = oberflaechenModul('src/api.ts', ['euro', 'datum', 'anrede', 'zahl', 'briefName', 'heute']);
-  const dok = oberflaechenModul('src/dokument.ts', ['esc', 'absenderAus', 'zahlungsAbsender', 'absaetze', 'tabelle', 'brief', 'bericht'],
+  const dok = oberflaechenModul('src/dokument.ts', ['esc', 'absenderAus', 'zahlungsAbsender', 'briefAbsender', 'absaetze', 'tabelle', 'brief', 'bericht'],
     { briefName: api.briefName, call: async () => null, datum: api.datum, heute: () => '2026-12-02' });
   const gc = oberflaechenModul('src/girocode.ts', ['epcDaten', 'girocode'], { qrcode: require('qrcode-generator'), esc: dok.esc });
   const text = (html) => html.replace(/ /g, ' ').replace(/\s+/g, ' ');
   const IBAN_HAUS = 'DE12 3456 7890 1234 5678 90', IBAN_VERWALTER = 'DE99 9999 9999 9999 9999 99'; // invented, not valid
+  // F-041 (owner's decision): a letter asking for money shows the house's account in the footer as well; other letters
+  // the manager's; a house without its own account falls back to the manager's.
+  {
+    const e = { verwalter_name: 'Hausverwaltung Test', verwalter_iban: IBAN_VERWALTER };
+    const weg = { art: 'weg', bezeichnung: 'WEG Teststraße 1', iban: IBAN_HAUS };
+    gleich('B-25/F-041 Fußzeile: Zahlungsbrief Hauskonto (Inhaber WEG), sonst Verwalterkonto, Haus ohne Konto Verwalterkonto',
+      [dok.briefAbsender?.(e, weg, true), dok.briefAbsender?.(e, weg, false), dok.briefAbsender?.(e, { art: 'miete' }, true)].map((a) => [a?.iban, a?.kontoinhaber ?? null]),
+      [[IBAN_HAUS, 'WEG Teststraße 1'], [IBAN_VERWALTER, null], [IBAN_VERWALTER, null]]);
+  }
 
   // Payload: eleven lines (BCD, version, UTF-8, SCT, BIC, name, IBAN, amount, purpose code, reference, text), IBAN and BIC
   // without spaces in capitals, amount with a point and two decimals, line breaks in the text become spaces.
@@ -881,6 +910,12 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   const lang = epc({ name: 'Wohnungseigentümergemeinschaft Müllerstraße 12', betrag_ct: 99999999999,
     zweck: 'Betriebskostenabrechnung 2025 Wohnung 3. OG links Mehrfamilienhaus Müllerstraße 12–14 Grünwald' });
   gleich('B-25 lange, aber übliche Angaben bleiben unter 331 Byte (EPC-Grenze)', Buffer.byteLength(lang, 'utf8') <= 331, true);
+  // F-039 (owner's decision: shorten byte-exact). Hand values: name 70 × „Ä“ = 140 byte; the other fields BCD, 002, 1,
+  // SCT, (no BIC), IBAN 22, EUR1.00 7, two empty fields and 10 line breaks = 49 byte → 189 byte without the reference;
+  // 331 − 189 = 142 byte = 71 × „Ü“ (2 byte each) instead of 140.
+  const extrem = epc({ name: 'Ä'.repeat(70), zweck: 'Ü'.repeat(140) });
+  gleich('B-25/F-039 Extremfall: Zweck byte-genau auf 71 × „Ü“ gekürzt, genau 331 Byte', [extrem.split('\n')[10], Buffer.byteLength(extrem, 'utf8')], ['Ü'.repeat(71), 331]);
+  gleich('B-25/F-039 Kürzen trennt kein Zeichen (4-Byte-Emoji bleibt ganz oder fällt weg)', /\uFFFD/.test(epc({ name: 'Ä'.repeat(70), zweck: '😀'.repeat(60) })), false);
 
   // No code when there is nothing to pay, no account, or more than the standard allows.
   const a = { name: 'Hausverwaltung Test', iban: IBAN_HAUS };

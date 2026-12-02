@@ -1713,7 +1713,7 @@ function api(db) {
   const bh = buchhaltung({ db, all, get, tx, save, aktuell, PERSON_NAME });
   bh.syncKonten();
   bh.umstellungMonatlich();
-  const ab = abrechnung({ db, all, get, tx, PERSON_NAME, bh });
+  const ab = abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckfrage });
   const vw = verwaltung({ db, all, get, tx, PERSON_NAME, bh });
   const ar = archiv({ db, all, get, tx, PERSON_NAME, wl });
   const mt = mitteilungenModul({ db, all, get, tx });
@@ -1765,6 +1765,15 @@ function api(db) {
         if (jahre) row = { ...row, eichung_bis: `${Number(String(row.einbau).slice(0, 4)) + jahre}-12-31` };
       }
       if (table === 'zaehlerstaende' && row?.zaehler_id) zaehlerPruefen(row.zaehler_id, row.datum, row.stand);
+      // A contested or annulled resolution keeps its wording and announced result; only status, note and court change
+      // (§ 24 Abs. 7 S. 3, § 44 WEG – owner's decision on F-028).
+      if (table === 'beschluesse' && row.id) {
+        const alt = get('SELECT nr, status, titel, text, ergebnis FROM beschluesse WHERE id = ?', row.id);
+        if (alt && ['angefochten', 'aufgehoben'].includes(alt.status))
+          for (const f of ['titel', 'text', 'ergebnis'])
+            if (f in row && (row[f] ?? '') !== (alt[f] ?? ''))
+              throw new Error(`Beschluss Nr. ${alt.nr} ist ${alt.status} – Wortlaut und Ergebnis bleiben unverändert. Ändern lassen sich Status, Vermerk und Gericht.`);
+      }
       // A recurring expense keeps the day of its first date (the 31st stays the last day of shorter months).
       if (table === 'dauerausgaben' && row.naechste && (!row.id || 'naechste' in row)) row = { ...row, tag: Number(String(row.naechste).slice(8, 10)) };
       const id = save(table, row);

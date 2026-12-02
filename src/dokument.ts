@@ -64,6 +64,11 @@ export const zahlungsAbsender = (e: Row, objekt: Row): Absender => ({
   kontoinhaber: objekt.zahlung_empfaenger || (objekt.iban && objekt.art === 'weg' ? objekt.bezeichnung : undefined),
 });
 
+// The sender of a whole letter: a letter that asks for money to the house's account shows that account in the footer
+// too, so text, GiroCode and footer name one IBAN (F-041, §§ 9a, 27 WEG); every other letter the manager's.
+export const briefAbsender = (e: Row, objekt: Row | null | undefined, fordertGeld: boolean): Absender =>
+  (fordertGeld && objekt?.iban ? zahlungsAbsender(e, objekt) : absenderAus(e));
+
 const fuss = (a: Absender) => `<div class="fuss">
   <div>${esc(a.name)}<br>${esc(a.strasse)}<br>${esc(a.ort)}</div>
   <div>${a.telefon ? 'Tel. ' + esc(a.telefon) + '<br>' : ''}${esc(a.email)}</div>
