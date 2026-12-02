@@ -392,6 +392,13 @@ How the depth was found: the installer of a personal finance program the user ow
 - Private finances: „Differenz ausbuchen“ (reconciliation), payment history of a contract, price history of a security.
 - Inbox on the phone: 44 px tap areas for boxes and bin, own hint text. Tasks: delete in the embedded task sheet.
 
+### 0.33.0 – the owner's decisions on the test run (E-13)
+- Garage or parking space linked to the flat's contract (file → „Garage / Stellplatz“): own item in the rent, counts as let, its share of the key „Einheiten“ goes to the flat's contract, the statement names both; a garage without a contract is vacancy with a cockpit hint.
+- First rent on a mid-month move-in due on the 3rd working day from move-in, the partial month is charged; the option „Mietmonat ab Einzug“ is gone for new contracts (running ones are listed in the check report).
+- Default interest per period on the amount open at the time (§ 288 BGB); meters in the change log; houses archived instead of deleted; saving and deleting check a record's existing links against the world.
+- Earlier in the branch: contested resolutions lock their result, the same special levy twice asks first, the deposit statement proposes its interest, payment letters show the house account in the footer, GiroCode purpose cut to 331 bytes, interest notice in the statement letter (§ 286 Abs. 3 BGB), a locked recurring expense books on the first open day, names in booking texts anonymised after the retention period.
+- Test run: 61 of 63 findings fixed; the WEG flow (plan → charges → annual statement → special levy) checked end to end over the server.
+
 ### 0.32.0 – practice of German property management (from the ERPNext/Odoo comparison)
 
 - Purpose of a payment (§ 366 BGB): when a tenant or owner says what they pay for (e.g. „Nachzahlung NK 2025“ in the transfer), the payment settles that charge first; the rest follows the statutory order (rent and advances first, then the oldest debt). The bank import recognises a statement year or a named month in the purpose; „Zweck…“ in the account statement sets or removes it by hand.
