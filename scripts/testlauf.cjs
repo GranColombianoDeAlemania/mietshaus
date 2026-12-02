@@ -1524,5 +1524,22 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
     [D1, D2, D3, D4].map((id) => r.prepare('SELECT objekt_id FROM dokumente WHERE id = ?').get(id).objekt_id), [null, W, P, W]);
 }
 
+{
+  // R2-H/F-061: background jobs – a recurring expense that cannot be booked (its day lies in a locked period) must not
+  // hold up the others. Hand values: caretaker 50 € monthly from 01.11.2026, booked by itself up to 02.12.2026 → on
+  // 01.11. and 01.12., next 01.01.2027. Property tax 100 € quarterly from 15.01.2026, the year locked up to 31.01.2026.
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, kat } = mietshaus(t, { bezeichnung: 'Haus Dauerlauf' });
+  const gs = t.save('dauerausgaben', { objekt_id: ob, bezeichnung: 'Grundsteuer', kosten_konto_id: kat('bk01'), betrag_ct: 10000, intervall_monate: 3, naechste: '2026-01-15', aktiv: 1, buchen: 1 });
+  const hm = t.save('dauerausgaben', { objekt_id: ob, bezeichnung: 'Hausmeister', kosten_konto_id: kat('bk14'), betrag_ct: 5000, intervall_monate: 1, naechste: '2026-11-01', aktiv: 1, buchen: 1 });
+  t.setzeEinstellungen({ festgeschrieben_bis: '2026-01-31' });
+  const daten = (d) => r.prepare('SELECT datum FROM buchungen WHERE dauerausgabe_id = ? ORDER BY datum').all(d).map((x) => x.datum);
+  gleich('R2-H/F-061 Dauerausgaben: ein Termin im festgeschriebenen Zeitraum bricht den Lauf nicht ab', fehlerVon(() => t.dauerausgabenBuchen('2026-12-02')), 'kein Fehler');
+  gleich('R2-H/F-061 Die übrigen werden gebucht: Hausmeister am 01.11. und 01.12., nächster Termin 01.01.2027',
+    [daten(hm), t.get('dauerausgaben', hm).naechste], [['2026-11-01', '2026-12-01'], '2027-01-01']);
+  gleich('R2-H/F-061 Im festgeschriebenen Zeitraum wird nichts gebucht', daten(gs).filter((d) => d <= '2026-01-31'), []);
+}
+
 console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
 process.exitCode = falsch ? 1 : 0;

@@ -18,3 +18,6 @@
   - Die Originaldatei wird immer zurückgeschrieben, auch bei einem Fehler. Mutationen werden nie committet.
   - Begründung: Stryker bräuchte eine Entwicklungsabhängigkeit und Konfiguration für Electron und `node:sqlite`. Gezielte Mutationen an den Normstellen sagen für die Fachlogik mehr als zufällige Operator-Mutationen.
   - Überlebende: Ist die Mutation nach Handrechnung und Norm falsch, bekommt sie einen Test mit Handwert, und die Gegenprobe muss rot werden. Ändert sie das Ergebnis nie (gleichwertig), wird sie nur notiert. Trifft sie nachweislich unerreichbaren Code, wird sie an die wirksame Stelle verlegt – so M9: der Rückfall `?? 12` in der Indexberechnung steht hinter `NOT NULL DEFAULT 12`, geprüft wird deshalb der Setzer `mietmodellSetzen`.
+- **E-10 (2026-12-02):** F-061: Ein Termin einer Dauerausgabe im festgeschriebenen Zeitraum bleibt stehen. Er wird weder übersprungen noch umdatiert. Behoben ist nur, dass er die übrigen Dauerausgaben anhielt.
+  - Begründung: Überspringen ließe eine echte Lastschrift aus den Büchern fallen. Umdatieren auf den ersten offenen Tag wäre eine Buchungsentscheidung mit Folgen für die Abrechnungen. Beides entscheidet der Eigentümer (BERICHT, Risiken Punkt 9).
+  - Ein Hinweis im Cockpit wäre eine neue Funktion und kommt deshalb nur auf Wunsch.

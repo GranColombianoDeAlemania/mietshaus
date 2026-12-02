@@ -21,22 +21,28 @@ function modul({ db, all, get, tx, bh }) {
     WHERE (?1 IS NULL OR d.objekt_id = ?1) ORDER BY d.aktiv DESC, d.naechste`, objektId ?? null);
 
   // Books the due ones marked „buchen“, every missed date up to today (not past the end). Returns the number booked.
+  // One that cannot be booked (e.g. its day lies in a locked period) stays as it is and does not hold up the others,
+  // like the batch booking of invoices (F-061).
   function buchenFaellige(stichtag = ortszeit.heute()) {
     let n = 0;
     for (const d of all(`SELECT * FROM dauerausgaben WHERE aktiv = 1 AND buchen = 1 AND naechste <= ?`, stichtag)) {
       const geld = d.geld_konto_id ?? get(`SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'geld' ORDER BY nr LIMIT 1`, d.objekt_id)?.id;
       if (!geld) continue;
-      tx(() => {
-        let datum = d.naechste;
-        while (datum <= stichtag && (!d.ende || datum <= d.ende)) {
-          const id = bh.buchenIntern({ objekt_id: d.objekt_id, datum, text: d.bezeichnung, art: 'dauer', einheit_id: d.einheit_id,
-            positionen: [{ soll_id: d.kosten_konto_id, haben_id: geld, betrag_ct: d.betrag_ct }] });
-          db.prepare('UPDATE buchungen SET dauerausgabe_id = ? WHERE id = ? OR gruppe = ?').run(d.id, id, id);
-          datum = weiter(datum, d.intervall_monate, d.tag);
-          n++;
-        }
-        db.prepare('UPDATE dauerausgaben SET naechste = ?, aktiv = CASE WHEN ende IS NOT NULL AND ? > ende THEN 0 ELSE aktiv END WHERE id = ?').run(datum, datum, d.id);
-      });
+      try {
+        n += tx(() => {
+          let datum = d.naechste;
+          let k = 0;
+          while (datum <= stichtag && (!d.ende || datum <= d.ende)) {
+            const id = bh.buchenIntern({ objekt_id: d.objekt_id, datum, text: d.bezeichnung, art: 'dauer', einheit_id: d.einheit_id,
+              positionen: [{ soll_id: d.kosten_konto_id, haben_id: geld, betrag_ct: d.betrag_ct }] });
+            db.prepare('UPDATE buchungen SET dauerausgabe_id = ? WHERE id = ? OR gruppe = ?').run(d.id, id, id);
+            datum = weiter(datum, d.intervall_monate, d.tag);
+            k++;
+          }
+          db.prepare('UPDATE dauerausgaben SET naechste = ?, aktiv = CASE WHEN ende IS NOT NULL AND ? > ende THEN 0 ELSE aktiv END WHERE id = ?').run(datum, datum, d.id);
+          return k;
+        });
+      } catch (e) { console.error(`Dauerausgabe ${d.id}:`, e?.message ?? e); }
     }
     return n;
   }

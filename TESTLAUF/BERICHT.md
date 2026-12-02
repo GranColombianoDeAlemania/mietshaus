@@ -5,14 +5,14 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 ## Funde nach Schwere
 | kritisch | hoch | mittel | niedrig | gesamt |
 |---|---|---|---|---|
-| 0 | 10 | 24 | 26 | 60 |
+| 0 | 10 | 25 | 26 | 61 |
 
-- **Behoben: 44**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
+- **Behoben: 45**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot.
 - **Offen: 16**
   - Rechtsfragen: F-008, F-018, F-042, F-053, F-058
   - Risiken: F-001, F-028, F-030, F-032, F-039, F-041, F-043, F-045, F-056
   - Verbesserungen: F-035, F-036
-- **Typen** (ausgezählt aus FUNDE.md): 43 BUG (davon 5 Sicherheit, 1 Datenschutz, 2 Leistung, 5 Stichtage/Rundung, 1 Testtechnik, 1 Nebenläufigkeit/Protokoll, 2 Trennung der Welten), 5 RECHTSFRAGE, 10 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
+- **Typen** (ausgezählt aus FUNDE.md): 44 BUG (davon 5 Sicherheit, 1 Datenschutz, 2 Leistung, 5 Stichtage/Rundung, 1 Testtechnik, 1 Nebenläufigkeit/Protokoll, 2 Trennung der Welten, 1 Robustheit im Hintergrundjob), 5 RECHTSFRAGE, 10 RISIKO (davon F-002 behoben), 2 VERBESSERUNG.
 
 ## Die zehn wichtigsten Funde
 1. **F-026** – hoch, behoben. „Speichern & buchen“ bei Betriebskosten- und WEG-Abrechnung buchte bei jedem Klick erneut. Mieter bzw. Eigentümer wurden doppelt belastet, Mahnung und Zinsen liefen auf den doppelten Betrag.
@@ -31,6 +31,7 @@ Weitere wichtige Funde, alle behoben:
 - **F-038** Die Hausgeld-Mahnung nannte im GiroCode den Verwalter statt der WEG als Empfänger. Die Empfängerüberprüfung der Bank (seit 09.10.2025) meldete deshalb „Name stimmt nicht überein“.
 - **F-047** Setzte der Verwalter ein neues Passwort, blieb ein alter Einladungs- oder Rücksetz-Link gültig. Damit war eine Kontoübernahme möglich.
 - **F-049** Die CO₂-Einstufung rundete den Wert nicht auf eine Nachkommastelle (§ 5 Abs. 1 S. 3 CO2KostAufG): Bei 11,96 kg/m² druckte der Brief „12,0 kg“ und gab dem Vermieter trotzdem 0 % statt 10 %. Im Schaltjahr kam eine Umrechnung mit 365/366 dazu (F-050).
+- **F-061** Eine Dauerausgabe mit einem Termin im festgeschriebenen Zeitraum hielt still das Selbstbuchen aller übrigen an, bei jedem Automatik-Lauf. Hausmeister, Versicherung oder Wartung fehlten danach in Büchern, Betriebskostenabrechnung und Anlage V. Wie der gesperrte Termin selbst behandelt werden soll, ist offen (Risiken, Punkt 9).
 - **F-059** Die Hintergrund-Analyse hängte ein Dokument der Welt Privat an ein WEG-Haus (und umgekehrt): ein Foto nach dem Aufnahmeort, ein Schreiben nach der Adresse im Text. Der Weltfilter griff ohne Welt der Anfrage nie, die Textzuordnung hatte gar keinen. Das Dokument verschwand aus seiner Welt.
 - **F-055** Eine gesendete E-Mail kam mit Benutzer und Welt einer anderen, gleichzeitigen Anfrage ins Archiv – oder mit dem Systemkontext der Hintergrund-Analyse. Das Änderungsprotokoll nannte den falschen Urheber.
 - **F-046** Journal und Kontoauszug durchsuchten je Buchung alle Belege (1,4 s statt 11 ms bei 3.000 Belegen).
@@ -71,9 +72,10 @@ Weitere wichtige Funde, alle behoben:
 | Rollen quer: private Finanzen zweier Benutzer (20 Zugriffe mit fremden Kennungen), sensible Tabellen über die allgemeinen Aufrufe, Claude-Werkzeuge an den Verwalter-Sperren vorbei | testlauf R2-R (Gegenprobe: ohne Besitzprüfung rot) | grün, kein Fund |
 | Nebenläufigkeit: zwei gleichzeitige Ersteinrichtungen; Anmelden, Einladung und Passkey auf Prüfen-dann-Warten; Doppel-Schutz parallel; Anfragekontext über `await` (Mail-Versand mit verzögertem SMTP); Konfliktprüfung; Nummernvergabe | servertest (Gegenproben rot), Proben | grün nach F-054, F-055 (F-056 Risiko) |
 | Ablauf von Anfang bis Ende über den Server: Kündigung (§ 573c BGB) → Soll bis zum Auszug → Übergabe → NK-Abrechnung → Buchung (einmal) → Zahlungen → Kautionsverrechnung und -auszahlung; Rückfrage und Doppel-Schutz unterwegs | servertest 5c (9 Prüfungen, Handwerte) | grün, kein Fund |
+| Hintergrundjobs ohne Welt und mit fehlerhaften Einträgen: Analyse (Standort, Text), Automatik-Lauf, Dauerausgaben, Pflicht-Vorgänge, Bildsuche, Erinnerungen, Kalender-Abo | testlauf R2-W, R2-W4, R2-H1 (Gegenproben rot) | grün nach F-059, F-061 (Frage zu F-061 offen) |
 | Mutationsprüfung (E-09): 37 gezielte Fehler an Grenzwerten und Rundungen – §§ 555c, 556d, 557b, 558, 559, 559b, 286, 288 BGB, § 7 HeizkostenV, §§ 21, 23, 25 WEG, Zinstage, Kostensprung, Abrechnungsfrist | eigenes Skript, je Lauf ein Fehler gegen Rechentest und Testlauf; neue Tests R2-M mit Handwerten | vorher 22 von 36 gültigen Mutationen erkannt (61 %), jetzt alle 37 (M9 an den Setzer verlegt: der Rückfall `?? 12` ist hinter `NOT NULL DEFAULT 12` unerreichbar) – dabei F-057 behoben, F-058 Rechtsfrage |
 
-Zahlen: Rechentest 813, Testlauf 244, Server 225, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
+Zahlen: Rechentest 813, Testlauf 247, Server 225, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
 
 ## Offene Fragen an den Eigentümer
 **Dringend vor dem nächsten Release:** F-001. Die CI bricht seit dem 01.12.2026 am Audit-Schritt ab (siehe Risiken, Punkt 4).
@@ -95,6 +97,7 @@ Zahlen: Rechentest 813, Testlauf 244, Server 225, Sicherung 31, Claude/Rückgän
 6. **F-039:** Den Verwendungszweck im GiroCode byte-genau kürzen? Die EPC-Grenze von 331 Byte wird nur in Extremfällen überschritten.
 7. **F-043:** Bei „Mietmonat ab Einzug“ den Vorauszahlungs-Zeitraum über den Jahreswechsel tageweise auf beide Abrechnungsjahre teilen?
 8. **F-045:** Stündlichen Automatik-Lauf beschleunigen (heute 5,8 s Stillstand je Lauf bei 250 Verträgen, wachsend)?
+9. **F-061:** Eine Dauerausgabe mit „selbst buchen“ hat einen Termin im festgeschriebenen Zeitraum. Soll sie ihn überspringen (wie die Sollstellung gesperrte Monate), am ersten offenen Tag buchen oder stehen bleiben und im Cockpit gemeldet werden? Heute bleibt sie stehen, mit allen späteren Terminen, und nur das Serverprotokoll nennt sie. Die übrigen Dauerausgaben laufen seit dem Fix weiter. (§ 146 Abs. 4 AO)
 
 **Verbesserungen:**
 - **F-035:** Zähler ins Änderungsprotokoll aufnehmen (HeizkostenV).

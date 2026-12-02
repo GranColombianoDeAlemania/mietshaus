@@ -719,3 +719,33 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - Test R2-W mit neun Fällen; Gegenprobe ohne Fix jeweils rot.
   - Gesucht wurde nach `UPDATE … SET dokument_id/vorgang_id/buchung_id/objekt_id = ?` und `dokument_id) VALUES` in allen Modulen. Die übrigen Treffer prüfen schon: allgemeines Speichern, Archiv mit `weltPruefen`, `belegBuchen` und `projektRechnungBuchen` mit `wl.gleich`.
   - Korrektur: Die erste Fassung dieses Eintrags nannte die Suche schon vollständig. Sie hatte aber `mieterwechsel.cjs` und die Projektrechnung im Bankimport nicht erfasst.
+
+## F-061 · Dauerausgaben: Ein Termin im festgeschriebenen Zeitraum hält das Selbstbuchen aller anderen an – still
+- **Schwere:** mittel · **Typ:** BUG (Robustheit, Hintergrundjob). Gefunden bei der Prüfung der Hintergrundjobs (Runde 2).
+- **Ort:** electron/dauerausgaben.cjs `buchenFaellige`, aufgerufen vom Automatik-Lauf (electron/automatik.cjs `lauf`, server/server.cjs `automatik`, stündlich und beim Start).
+- **Reproduktion (Test R2-H1, erfundene Daten):**
+  1. Dauerausgabe „Grundsteuer“, 100 € vierteljährlich ab 15.01.2026, „selbst buchen“.
+  2. Dauerausgabe „Hausmeister“, 50 € monatlich ab 01.11.2026, „selbst buchen“.
+  3. Festschreibung bis 31.01.2026.
+  4. `dauerausgabenBuchen('2026-12-02')`, wie im Automatik-Lauf.
+- **Erwartet:** Der Hausmeister wird am 01.11. und 01.12.2026 gebucht, nächster Termin ist der 01.01.2027. So verspricht es der Kommentar: Ausgaben mit „buchen“ werden an ihrem Tag gebucht.
+- **Tatsächlich:**
+  - Die Grundsteuer vom 15.01.2026 scheitert am Festschreibungs-Trigger („Das Buchungsdatum liegt in einem festgeschriebenen Zeitraum“).
+  - Der Fehler bricht die ganze Schleife ab, deshalb wird der Hausmeister nicht gebucht.
+  - Das wiederholt sich bei jedem Lauf, sodass keine spätere Dauerausgabe mehr gebucht wird. Zu sehen ist das nur im Serverprotokoll („Dauerausgaben Error …“).
+  - Die Kosten fehlen in den Büchern, in der Betriebskostenabrechnung (z. B. Hauswart, § 2 Nr. 14 BetrKV) und in der Anlage V.
+- **Ursache:** Fehler werden nicht je Dauerausgabe abgefangen. Die Stapelbuchung von Rechnungen (`bekannteBuchen`) fängt dagegen je Beleg ab und meldet die Fehlschläge.
+- **Rechtsgrundlage:** keine unmittelbare Norm (Robustheit). Die Festschreibung selbst beruht auf § 146 Abs. 4 AO und GoBD Rz. 58 ff. Prüfdatum 2026-12-02.
+- **Status:** Die Blockade ist behoben.
+  - Jede Dauerausgabe wird in ihrer eigenen Transaktion gebucht. Ein Fehler rollt nur diese zurück und wird mit ihrer Nummer protokolliert; die übrigen laufen weiter.
+  - Die Rückgabe zählt nur gelungene Buchungen.
+  - Test R2-H1 mit drei Prüfungen. Die Gegenprobe ohne Fix ist rot: Fehler statt „kein Fehler“, Hausmeister `[]` statt zwei Termine.
+- **Offen (Frage an den Eigentümer, nicht eigenmächtig geändert, siehe E-10):**
+  - Was soll mit einem Termin im festgeschriebenen Zeitraum geschehen?
+    - Überspringen, wie es die automatische Sollstellung für gesperrte Monate tut (`sollVorschau`: „Months in a closed (locked) period are not charged automatically any more“).
+    - Am ersten offenen Tag buchen.
+    - Stehen lassen und im Cockpit melden.
+  - Heute bleibt er stehen, und auch die späteren, offenen Termine dieser Dauerausgabe werden nicht gebucht. Sichtbar ist er nur im Serverprotokoll.
+- **Gleiche Ursache gesucht:**
+  - Geprüft wurden die Schleifen der Hintergrundjobs. Bildsuche und Erinnerungen fangen schon je Eintrag ab. Die Pflicht-Vorgänge legen nur Vorgänge an und buchen nicht. Die Sollstellung überspringt gesperrte Monate und Verträge ohne Konto. Kein weiterer Fund.
+  - Der Automatik-Lauf ruft die Sollstellung ohne eigenes Abfangen auf. Würfe sie, fielen auch Pflichten, Dauerausgaben und die DSGVO-Löschungen dieses Laufs aus. Ein Weg dorthin wurde nicht gefunden, deshalb kein Fund.
