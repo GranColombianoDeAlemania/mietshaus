@@ -416,6 +416,11 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     analyseFehler: (id, meldung) => db.prepare(`UPDATE dokumente SET analyse = ? WHERE id = ?`).run(`fehler: ${meldung}`.slice(0, 300), id),
     analyseZuruecksetzen: (id) => db.prepare(`UPDATE dokumente SET analyse = 'offen' WHERE id = ?`).run(id),
     zuAnalysieren: () => all(`SELECT id, datei, name FROM dokumente WHERE analyse = 'offen' ORDER BY id`),
+    // While a document is being read it is 'läuft' (F-062). One still 'läuft' when the server starts was being read when
+    // the process ended (e.g. out of memory): it becomes a failure instead of being read again and again.
+    analyseBeginnen: (id) => db.prepare(`UPDATE dokumente SET analyse = 'läuft' WHERE id = ?`).run(id),
+    analyseAbgebrochen: () => db.prepare(`UPDATE dokumente SET analyse = 'fehler: Analyse abgebrochen – der Server wurde beim Lesen beendet (z. B. Speicher voll). „Neu lesen“ versucht es erneut.' WHERE analyse = 'läuft'`).run().changes,
+    analyseAusstehend: () => get(`SELECT count(*) AS n FROM dokumente WHERE analyse IN ('offen', 'läuft')`).n,
 
     dokumentNeu: (row) => {
       const vorhanden = row.sha256 ? get('SELECT id, titel, status FROM dokumente WHERE sha256 = ?', row.sha256) : null;

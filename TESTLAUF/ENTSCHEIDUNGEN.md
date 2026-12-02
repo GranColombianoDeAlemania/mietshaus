@@ -27,3 +27,11 @@
 - **Entscheidung:** Der Eigentümer hat das Paket-Update ausdrücklich beauftragt („Mach beide Pakete fertig“). Nur `cross-spawn` wird angehoben, innerhalb der vom MCP-SDK erlaubten Spanne `^7.0.5`; keine neue Abhängigkeit, package.json unverändert.
 - **Nicht gemacht:** die übrigen mittleren Funde (hono, fast-xml-parser). Kleinster Eingriff; sie blockieren nichts und sind hier nicht von außen erreichbar.
 
+## E-12 · Grenzen der Analyse (2026-12-02)
+- **Auftrag:** Der Eigentümer hat Paket 2 (Robustheit) ausdrücklich beauftragt.
+- **Grenzwerte:**
+  - Höchstens 25 Megapixel je gerenderter PDF-Seite. A4 bei 200 dpi hat 3,9 MP, A3 7,8 MP; beide bleiben unverändert scharf.
+  - Höchstens 50 Seiten mit OCR. Rechnungen und Bescheide haben selten mehr; der Rest wird vermerkt, nicht verschwiegen.
+  - Höchstens 100 Megapixel je Bild. Aktuelle Handys liefern bis 48 MP.
+- **Abgebrochene Analyse:** Sie wird als Fehler markiert, nicht still erneut versucht, denn ein erneuter Versuch würde wieder abstürzen. Die vorhandene Prüfung „Lesen fehlgeschlagen“ in Cockpit und Prüfbericht macht das sichtbar.
+

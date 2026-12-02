@@ -8,6 +8,11 @@ const { open, api } = require('../electron/db.cjs');
 const analyse = require('../electron/analyse.cjs');
 
 const out = path.resolve(process.argv[process.argv.length - 1]);
+// Without <outdir> the last argument is this script: it would delete itself. Only an explicit folder is emptied.
+if (out === __filename || /\.(c?js|mjs)$/.test(out)) {
+  console.error('Aufruf: electron scripts/archivtest.cjs <Ausgabeordner>');
+  process.exit(2);
+}
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 app.commandLine.appendSwitch('lang', 'de-DE');

@@ -77,7 +77,7 @@ export function Vorschau(props: { datei: string; id?: number }) {
   return <div className="vorschau leerseite"><p>Keine Vorschau für diesen Dateityp.</p><button onClick={() => window.hv.dokumentOeffnen(props.datei)}>Mit Standardprogramm öffnen</button></div>;
 }
 
-const analyseText = (a: string) => (a === 'offen' ? 'wird gelesen…' : a === 'fertig' ? '' : 'Lesen fehlgeschlagen');
+const analyseText = (a: string) => (a === 'offen' || a === 'läuft' ? 'wird gelesen…' : a === 'fertig' ? '' : 'Lesen fehlgeschlagen');
 
 // Edit form for one document, used in the inbox and the archive.
 function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: boolean }) {

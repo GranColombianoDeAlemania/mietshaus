@@ -96,7 +96,7 @@ async function starten(o) {
   // newest change and who made it.
   const puls = () => {
     const letzte = raw.prepare(`SELECT p.zeit, p.quelle, b.name FROM protokoll p LEFT JOIN benutzer b ON b.id = p.benutzer ORDER BY p.id DESC LIMIT 1`).get();
-    return { zeit: new Date().toISOString(), version: VERSION, analyse: roh.zuAnalysieren().length,
+    return { zeit: new Date().toISOString(), version: VERSION, analyse: roh.analyseAusstehend(),
       letzte: letzte ? { zeit: letzte.zeit, wer: letzte.quelle === 'claude' ? `Claude${letzte.name ? ` für ${letzte.name}` : ''}` : letzte.name } : null };
   };
   const pulsSenden = () => { if (hoerer.size) senden('puls', puls()); };
@@ -634,7 +634,7 @@ async function starten(o) {
       return json(res, 200, {
         modus: o.modus, version: VERSION, update: neueste && { version: neueste.version, url: neueste.url },
         datenbank: { bytes: groesse(dbFile) + groesse(`${dbFile}-wal`), stand: datenStand(raw) },
-        dokumente: ordnerGroesse(dokumentOrdner()), analyse: roh.zuAnalysieren().length, platz,
+        dokumente: ordnerGroesse(dokumentOrdner()), analyse: roh.analyseAusstehend(), platz,
         sicherung: { automatisch: e.auto_sicherung !== '0', letzte_auto: e.letzte_auto_sicherung ?? null, letzte_manuell: e.letzte_sicherung ?? null,
           anzahl: sich.length, bytes: sich.reduce((s2, x) => s2 + groesse(x.datei), 0), neueste: sich[0] ? { name: path.basename(sich[0].datei), zeit: sich[0].zeit } : null,
           test: JSON.parse(e.sicherungstest ?? 'null'), fehler: JSON.parse(e.letzter_sicherungsfehler ?? 'null') },

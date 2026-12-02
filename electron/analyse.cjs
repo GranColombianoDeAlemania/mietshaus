@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 
 const erechnung = require('./erechnung.cjs');
 const { pdfLesen } = require('./pdf.cjs');
+const bildmasse = require('./bildmasse.cjs');
 
 const BILDER = new Set(['.png', '.jpg', '.jpeg', '.tif', '.tiff', '.bmp', '.webp', '.gif']);
 const TEXT = new Set(['.txt', '.csv', '.md', '.xml', '.json', '.eml', '.html', '.htm']);
@@ -26,6 +27,8 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
   cacheOrdner = path.join(os.tmpdir(), 'mietshaus-ocr') }) {
   let ocrWorker = null;
   let laeuft = false;
+  // Documents left 'läuft' by a process that ended mid-read are not read again on their own (F-062).
+  try { db.analyseAbgebrochen?.(); } catch (e) { console.error('Analyse', e); }
 
   // Files inside the packaged app archive cannot be loaded by worker threads, so they are read from the unpacked copy.
   const ausserhalbAsar = (p) => p.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
@@ -77,10 +80,13 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
       }
       // An embedded e-invoice gives the exact invoice data.
       const e = r.xml ? erechnung.lesen(r.xml) : null;
-      return { text: seiten.join('\n\f\n') + (e ? `\n\f\n${erechnung.alsText(e)}` : ''), seiten: r.seiten.length, ocr: ocrNoetig, erechnung: e, layout };
+      // Scanned pages past the OCR limit are named in the text, so a search does not silently miss them.
+      const rest = r.ohneOcr ? `\n\f\n[${r.ohneOcr} weitere gescannte Seite(n) ohne Texterkennung – nur die ersten Seiten werden gelesen.]` : '';
+      return { text: seiten.join('\n\f\n') + rest + (e ? `\n\f\n${erechnung.alsText(e)}` : ''), seiten: r.seiten.length, ocr: ocrNoetig, erechnung: e, layout };
     }
     if (BILDER.has(ext)) {
       const bild = fs.readFileSync(voll);
+      bildmasse.pruefen(bild);
       const o = await ocr(bild);
       return { text: o.text, seiten: 1, ocr: true, layout: o.zeilen, foto: await fotoDaten(bild) };
     }
@@ -103,6 +109,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
         if (!offen.length) break;
         for (const d of offen) {
           try {
+            db.analyseBeginnen?.(d.id);
             const r = await lesen(d.datei);
             db.analyseSpeichern(d.id, r.text, r.seiten, r.ocr, r.erechnung ?? null, r.layout ?? null, r.foto ?? null);
           } catch (e) {
@@ -168,6 +175,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
         workerPath: ausserhalbAsar(require.resolve('tesseract.js/src/worker-script/node/index.js')) });
     }
     const { createCanvas, loadImage } = require('@napi-rs/canvas');
+    bildmasse.pruefen(Buffer.isBuffer(bild) ? bild : Buffer.from(bild));
     const img = await loadImage(bild);
     // Large phone photos are scaled down to 1600 px: faster and no worse for digits.
     const f = Math.min(1, 1600 / Math.max(img.width, img.height));

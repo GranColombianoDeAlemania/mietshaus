@@ -1541,5 +1541,74 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('R2-H/F-061 Im festgeschriebenen Zeitraum wird nichts gebucht', daten(gs).filter((d) => d <= '2026-01-31'), []);
 }
 
-console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
-process.exitCode = falsch ? 1 : 0;
+// R2-R/F-062: robustness of the analysis against tiny files that claim huge sizes (asynchronous: pdf.js).
+async function robustheit() {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const bm = require('../electron/bildmasse.cjs');
+  // Headers built by hand (no real image needed: the size must be known before decoding).
+  const png = (b, h) => { const x = Buffer.alloc(33); x.writeUInt32BE(0x89504e47, 0); x.writeUInt32BE(0x0d0a1a0a, 4); x.writeUInt32BE(13, 8); x.write('IHDR', 12, 'latin1'); x.writeUInt32BE(b, 16); x.writeUInt32BE(h, 20); return x; };
+  const jpeg = (b, h) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, h >> 8, h & 255, b >> 8, b & 255, 0x03, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const gif = Buffer.concat([Buffer.from('GIF89a', 'latin1'), Buffer.from([0x40, 0x01, 0xf0, 0x00]), Buffer.alloc(8)]); // 320 × 240
+  const bmp = Buffer.alloc(30); bmp.write('BM', 0, 'latin1'); bmp.writeInt32LE(800, 18); bmp.writeInt32LE(-600, 22);
+  const webp = Buffer.alloc(30); webp.write('RIFF', 0, 'latin1'); webp.write('WEBPVP8X', 8, 'latin1'); webp.writeUIntLE(1919, 24, 3); webp.writeUIntLE(1079, 27, 3);
+  const tif = Buffer.alloc(40); tif.write('II', 0, 'latin1'); tif.writeUInt16LE(42, 2); tif.writeUInt32LE(8, 4); tif.writeUInt16LE(2, 8);
+  tif.writeUInt16LE(256, 10); tif.writeUInt16LE(3, 12); tif.writeUInt32LE(1, 14); tif.writeUInt16LE(1024, 18);
+  tif.writeUInt16LE(257, 22); tif.writeUInt16LE(4, 24); tif.writeUInt32LE(1, 26); tif.writeUInt32LE(768, 30);
+  gleich('R2-R/F-062 Bildgröße aus dem Kopf: PNG, JPEG, GIF, BMP, WebP, TIFF',
+    [png(4032, 3024), jpeg(4032, 3024), gif, bmp, webp, tif].map(bm.masse),
+    [{ breite: 4032, hoehe: 3024 }, { breite: 4032, hoehe: 3024 }, { breite: 320, hoehe: 240 }, { breite: 800, hoehe: 600 }, { breite: 1920, hoehe: 1080 }, { breite: 1024, hoehe: 768 }]);
+  gleich('R2-R/F-062 Handyfoto mit 48 MP (8064 × 6048) wird gelesen', fehlerVon(() => bm.pruefen(jpeg(8064, 6048))), 'kein Fehler');
+  gleich('R2-R/F-062 PNG mit 40 000 × 40 000 Pixeln (33 Byte) wird nicht dekodiert', /zu groß/.test(fehlerVon(() => bm.pruefen(png(40000, 40000)))), true);
+
+  // A minimal PDF with n empty pages of b × h points (no text layer, so every page counts as a scan).
+  const pdf = (n, b, h) => {
+    const obj = ['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Count ${n} /Kids [${Array.from({ length: n }, (_, i) => `${3 + i} 0 R`).join(' ')}] >>`];
+    for (let i = 0; i < n; i++) obj.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${b} ${h}] >>`);
+    let s = '%PDF-1.4\n';
+    const off = obj.map((o, i) => { const at = s.length; s += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; });
+    const x = s.length;
+    s += `xref\n0 ${obj.length + 1}\n0000000000 65535 f \n${off.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${obj.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+    return Buffer.from(s, 'latin1');
+  };
+  const { pdfLesen, renderFaktor = () => 'fehlt' } = require('../electron/pdf.cjs');
+  // Hand values: A4 (595 × 842 pt) keeps 2.8 (1666 × 2358 px = 3.9 MP). 4000 × 4000 pt at 2.8 would be 11 200² px = 125 MP;
+  // limited to 25 MP the factor is √(25 000 000 / 16 000 000) = 1.25 → 5000 × 5000 px.
+  gleich('R2-R/F-062 Renderfaktor: A4 bleibt bei 2,8', renderFaktor(595, 842), 2.8);
+  const gross = await pdfLesen(pdf(1, 4000, 4000));
+  gleich('R2-R/F-062 Riesenseite (4000 × 4000 pt, wenige Hundert Byte) wird auf 5000 × 5000 Pixel begrenzt statt 11 200 × 11 200', bm.masse(gross.seiten[0].bild), { breite: 5000, hoehe: 5000 });
+  // 55 scanned pages: the first 50 are rendered for OCR, 5 are left and counted.
+  const viele = await pdfLesen(pdf(55, 20, 20));
+  gleich('R2-R/F-062 Viele Scan-Seiten: 55 Seiten gezählt, 50 gerendert, 5 ohne Texterkennung',
+    [viele.seiten.length, viele.seiten.filter((x) => x.bild).length, viele.ohneOcr], [55, 50, 5]);
+
+  // Crash loop: a document still 'läuft' when the analysis starts was being read when the process ended.
+  const r = open(':memory:');
+  const t = api(r);
+  const D1 = t.dokumentNeu({ titel: 'Riesen-PDF', name: 'gross.pdf', datei: 'gross.pdf', groesse: 433 }).id;
+  const D2 = t.dokumentNeu({ titel: 'Brief', name: 'brief.pdf', datei: 'brief.pdf', groesse: 1000 }).id;
+  r.prepare(`UPDATE dokumente SET analyse = 'läuft' WHERE id = ?`).run(D1);
+  r.prepare(`UPDATE dokumente SET analyse = 'offen' WHERE id = ?`).run(D2);
+  gleich('R2-R/F-062 Lesend und wartend zählen beide als ausstehend', t.analyseAusstehend?.(), 2);
+  const analyse = require('../electron/analyse.cjs');
+  analyse({ db: t, dokumentOrdner: () => os.tmpdir(), vorschauOrdner: () => os.tmpdir() });
+  const st = (id) => r.prepare('SELECT analyse FROM dokumente WHERE id = ?').get(id).analyse;
+  gleich('R2-R/F-062 Beim Start abgebrochenes Dokument wird Fehler statt erneut gelesen; das wartende bleibt offen',
+    [/^fehler: Analyse abgebrochen/.test(st(D1)), st(D2), t.zuAnalysieren().map((d) => d.id)], [true, 'offen', [D2]]);
+  // During reading the document is 'läuft' (checked from inside the read, through a recording database).
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'testlauf-analyse-'));
+  fs.writeFileSync(path.join(ordner, 'notiz.txt'), 'Testnotiz');
+  fs.writeFileSync(path.join(ordner, 'riesig.png'), png(40000, 40000));
+  const ablauf = [];
+  let runde = 0;
+  const fake = { analyseAbgebrochen: () => ablauf.push('abgebrochen'), analyseBeginnen: (id) => ablauf.push(`beginnt ${id}`),
+    zuAnalysieren: () => (runde++ ? [] : [{ id: 7, datei: 'notiz.txt' }, { id: 8, datei: 'riesig.png' }]), analyseSpeichern: (id, text) => ablauf.push(`fertig ${id} ${text}`), analyseFehler: (id, m) => ablauf.push(`fehler ${id} ${m}`) };
+  await analyse({ db: fake, dokumentOrdner: () => ordner, vorschauOrdner: () => ordner }).warteschlange();
+  fs.rmSync(ordner, { recursive: true, force: true });
+  gleich('R2-R/F-062 Reihenfolge: Abgebrochene markieren, „läuft“ setzen, dann speichern; das Riesen-PNG wird abgelehnt, ohne es zu dekodieren',
+    ablauf.map((x) => x.replace(/ \(40000.*$/, '')), ['abgebrochen', 'beginnt 7', 'fertig 7 Testnotiz', 'beginnt 8', 'fehler 8 Bild zu groß zum Lesen']);
+}
+
+robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); }).finally(() => {
+  console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
+  process.exitCode = falsch ? 1 : 0;
+});

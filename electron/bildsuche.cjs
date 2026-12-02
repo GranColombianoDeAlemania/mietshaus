@@ -79,7 +79,9 @@ function bildsuche({ ordner }) {
   async function vektor(datei) {
     const { createCanvas, loadImage } = require('@napi-rs/canvas');
     const ort = require('onnxruntime-node');
-    const img = await loadImage(fs.readFileSync(datei));
+    const roh = fs.readFileSync(datei);
+    require('./bildmasse.cjs').pruefen(roh);
+    const img = await loadImage(roh);
     const k = GROESSE / Math.min(img.width, img.height);
     const w = Math.round(img.width * k), h = Math.round(img.height * k);
     const c = createCanvas(GROESSE, GROESSE);

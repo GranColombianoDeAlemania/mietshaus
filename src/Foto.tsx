@@ -60,7 +60,7 @@ export function BelegFoto(props: { onFertig?: () => void }) {
           if (!x) return;
           setStand('lesen');
           let d: Row = await call('dokument', x.id);
-          for (let i = 0; i < 120 && d.analyse === 'offen'; i++) { await warte(1000); d = await call('dokument', x.id); }
+          for (let i = 0; i < 120 && (d.analyse === 'offen' || d.analyse === 'läuft'); i++) { await warte(1000); d = await call('dokument', x.id); }
           setOffen(d);
         } catch (e) { fehler(e); } finally { setStand(''); }
       }}><I.Receipt size={15} /> {stand ? 'Beleg wird gelesen …' : 'Beleg fotografieren'}</button>

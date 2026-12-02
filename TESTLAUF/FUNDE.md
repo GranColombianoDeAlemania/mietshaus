@@ -779,4 +779,17 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   2. Die OCR auf die ersten z. B. 50 Seiten begrenzen und den Rest im Dokument vermerken.
   3. Bilder vor dem Dekodieren an den Kopfdaten messen (z. B. `exifr` oder PNG/JPEG-Header) und oberhalb einer Grenze nicht dekodieren.
   4. Den Status vor der Analyse auf „läuft“ setzen. Ein beim Start noch laufendes Dokument wird als Fehler markiert („Analyse abgebrochen“) statt wiederholt.
-- **Status:** offen (Risiko an den Eigentümer).
+- **Status:** behoben (2026-12-02, auf ausdrücklichen Auftrag des Eigentümers „Paket 2: Robustheit“, E-12).
+  1. `pdf.cjs`: Renderfaktor höchstens √(25 MP / Seitenfläche), A4 bleibt bei 2,8. Gemessen: Eine Seite mit 4000 × 4000 pt wird 5000 × 5000 px statt 11 200 × 11 200 px.
+  2. Nur die ersten 50 Scan-Seiten werden gerendert und erkannt. Der Rest wird gezählt und im Dokumenttext vermerkt.
+  3. Neues Modul `bildmasse.cjs`: liest die Größe aus dem Kopf von PNG, JPEG, GIF, BMP, WebP und TIFF. Über 100 MP wird nicht dekodiert, das betrifft Foto-OCR, Zählerfoto und Bildsuche. Ein 48-MP-Handyfoto geht weiter.
+  4. Der Status `läuft` wird während des Lesens gesetzt. Steht beim Start noch ein Dokument auf `läuft`, wird es zum Fehler „Analyse abgebrochen“ statt erneut gelesen. „Neu lesen“ bleibt möglich. Die Ampel zählt `offen` und `läuft`.
+  - Tests: testlauf R2-R, 10 Prüfungen. 6 davon sind ohne Fix nachweislich rot. Die Prüfung mit dem Riesen-PNG wurde absichtlich nicht ohne Fix ausgeführt, sie würde 6,4 GB anfordern. archivtest (Ende-zu-Ende mit Scan und OCR) ist grün.
+
+## F-063 · Testwerkzeug löscht sich selbst, wenn der Ausgabeordner fehlt
+- **Schwere:** niedrig · **Typ:** BUG (Testwerkzeug, kein Produktcode). Gefunden 2026-12-02 bei Paket 2.
+- **Ort:** scripts/archivtest.cjs, Zeilen 10–12.
+- **Reproduktion:** `ELECTRON_RUN_AS_NODE=1 npx electron scripts/archivtest.cjs` ohne `<outdir>`. Das letzte Argument ist dann das Skript selbst. `fs.rmSync(out, { recursive: true })` löscht es, und `mkdirSync` legt an seiner Stelle einen leeren Ordner an. Das ist hier so passiert. Die Datei wurde unverändert aus git zurückgeholt (`git checkout -- scripts/archivtest.cjs`).
+- **Fix:** Ist das Ziel das Skript selbst oder eine .js/.cjs/.mjs-Datei, bricht es mit einem Hinweis zum Aufruf ab (Code 2). Geprüft durch Aufruf ohne Argument.
+- **Status:** behoben.
+
