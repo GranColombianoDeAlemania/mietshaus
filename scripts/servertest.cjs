@@ -744,6 +744,67 @@ function client(adresse) {
   pruefe('Gerät abgemeldet', await ben.call('objekte', 'miete').then(() => false, (e) => e.status === 401));
   await ben.anfrage('/api/anmelden', { methode: 'POST', json: { login: 'ben', passwort: 'auch-geheim-22' } });
 
+  // ---------- 5c. The whole way of a tenancy over the server (Testlauf R2-E, made-up data) ----------
+  // Notice → hand-over → statement 2025 → booking → payments → deposit, called as the views do. Expected values by hand.
+  {
+    const c = (fn, ...a) => anna.call(fn, ...a);
+    await c('setzeEinstellungen', { bundesland: 'BE', auto_soll_ab: '2024-01' });
+    const ob = await c('neuesObjekt', { bezeichnung: 'Ablaufhaus', art: 'miete', strasse: 'Ablaufweg 1', plz: '10115', ort: 'Berlin' });
+    const ko = await c('konten', ob);
+    const bank = ko.find((k) => k.klasse === 'geld').id, kat = (k) => ko.find((x) => x.kategorie === k)?.id;
+    const e = await c('save', 'einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 60 });
+    const p = await c('save', 'personen', { anrede: 'Frau', vorname: 'Erika', nachname: 'Ablauf' });
+    const v = await c('save', 'mietverhaeltnisse', { einheit_id: e, person_id: p, beginn: '2024-01-01', kaltmiete_ct: 60000, bk_vz_ct: 15000 });
+    const flaeche = (await c('schluessel', ob)).find((k) => k.typ === 'flaeche').id;
+    await c('save', 'konten', { id: kat('bk01'), schluessel_id: flaeche, umlagefaehig: 1 });
+    // A posting more than a year back asks first (409); confirmed (X-Bestaetigt), as in the app, it is booked.
+    const grundsteuer = (kopf) => anna.anfrage('/api/call', { methode: 'POST', kopf, json: { fn: 'buchen', args: [{ objekt_id: ob, datum: '2025-05-05', text: 'Grundsteuer 2025',
+      positionen: [{ soll_id: kat('bk01'), haben_id: bank, betrag_ct: 210000 }] }] } });
+    const g1 = await grundsteuer({}), g2 = await grundsteuer({ 'X-Bestaetigt': '1' });
+    pruefe('Ablauf: Buchung über ein Jahr zurück erst nach Rückfrage', g1.status === 409 && /mehr als ein Jahr/.test((await g1.json()).fehler) && g2.ok, `${g1.status} ${g2.status}`);
+    const k = await c('kautionAnlegen', v);
+    await c('save', 'kautionsbewegungen', { kaution_id: k, datum: '2024-01-05', art: 'einzahlung', betrag_ct: 180000, text: 'Kaution' });
+    // § 573c Abs. 1 S. 1 BGB: received Monday 02.03.2026, within the first three working days (Mon 2, Tue 3, Wed 4) → end of May.
+    const kb = await c('kuendigungBerechnen', { vertrag_id: v, durch: 'mieter', art: 'ordentlich', zugang: '2026-03-02' });
+    pruefe('Ablauf: Kündigung des Mieters vom 02.03.2026 wirkt zum 31.05.2026 (§ 573c Abs. 1 BGB)', kb.zum === '2026-05-31' && kb.rechtzeitig === true && kb.karenz_bis === '2026-03-04',
+      JSON.stringify([kb.zum, kb.rechtzeitig, kb.karenz_bis]));
+    const erfassen = () => anna.anfrage('/api/call', { methode: 'POST', kopf: { 'X-Vorgang': 'ablauf-kuendigung-1' },
+      json: { fn: 'kuendigungErfassen', args: [{ vertrag_id: v, durch: 'mieter', art: 'ordentlich', zugang: '2026-03-02', zum: kb.zum }] } });
+    const k1 = await (await erfassen()).json(), zweit = await erfassen();
+    const mw = (await c('liste', 'vorgaenge')).filter((x) => x.kategorie === 'Mieterwechsel' && x.objekt_id === ob);
+    pruefe('Ablauf: Kündigung erfasst – Vertragsende, ein Vorgang 30 Tage vorher fällig, der doppelte Klick legt nichts doppelt an',
+      (await c('get', 'mietverhaeltnisse', v)).ende === '2026-05-31' && mw.length === 1 && mw[0].faellig === '2026-05-01' && mw[0].id === k1.wert?.vorgang_id
+      && zweit.headers.get('x-wiederholt') === '1', JSON.stringify(mw.map((x) => [x.id, x.faellig])));
+    const mk = (await c('mieterwechsel', v)).konto_id;
+    const monate = (await c('offenePostenKonto', mk)).offen.filter((x) => x.monat);
+    pruefe('Ablauf: Monatssoll genau 01/2024 bis 05/2026 (29 × 750 €), nach dem Auszug keins',
+      monate.length === 29 && monate.reduce((s, x) => s + x.soll_ct, 0) === 2175000 && monate.every((x) => x.monat <= '2026-05'), JSON.stringify([monate.length, monate.at(-1)?.monat]));
+    const u = await c('uebergabeNeu', { einheit_id: e, vertrag_id: v, art: 'auszug', datum: '2026-05-31' });
+    await c('uebergabeAbschliessen', u, null);
+    pruefe('Ablauf: Auszugsübergabe abgeschlossen', (await c('uebergabe', u)).abgeschlossen === 1);
+    // Statement 2025: land tax 2,100 € by area, W1 is the only flat (60 of 60 m²) → 2,100 €; advance payments charged
+    // 12 × 150 € = 1,800 € → back payment 300 €.
+    const nk = await c('nkAbrechnung', ob, '2025-01-01', '2025-12-31', { heizung: 'ohne' });
+    const erg = nk.ergebnisse.filter((x) => x.segment.vertrag?.id === v).map((x) => [x.kosten_ct, x.bk_vz_ct, x.ergebnis_ct]);
+    pruefe('Ablauf: NK 2025 = 2.100 € Kosten − 1.800 € Vorauszahlungen = 300 € Nachzahlung', JSON.stringify(erg) === '[[210000,180000,30000]]', JSON.stringify(erg));
+    const liste = [{ konto_id: mk, ergebnis_ct: 30000 }];
+    await c('abrechnungBuchen', ob, 'nk_ergebnis', '2026-04-15', 'BK-Abrechnung 2025', liste);
+    pruefe('Ablauf: Abrechnung nur einmal buchbar (F-026)', await c('abrechnungBuchen', ob, 'nk_ergebnis', '2026-04-20', 'BK-Abrechnung 2025', liste).then(() => false, (x) => /schon gebucht/.test(x.message)));
+    // All 29 monthly charges paid at once: what stays open is exactly the back payment.
+    await c('buchen', { objekt_id: ob, datum: '2026-06-10', text: 'Zahlung Mieten', positionen: [{ soll_id: bank, haben_id: mk, betrag_ct: 2175000 }] });
+    const offen = async () => (await c('offenePostenKonto', mk)).offen.reduce((s, x) => s + x.offen_ct, 0);
+    const o1 = await offen();
+    pruefe('Ablauf: nach Zahlung aller Mieten offen genau die Nachzahlung von 300 €', o1 === 30000, o1);
+    // Deposit 1,800 €: 300 € kept for the back payment, 1,500 € paid out; the 300 € reach the house account from the
+    // deposit account and settle the claim.
+    const b0 = (await c('mieterwechsel', v)).kaution?.bestand;
+    await c('save', 'kautionsbewegungen', { kaution_id: k, datum: '2026-06-15', art: 'verrechnung', betrag_ct: 30000, text: 'BK-Nachzahlung 2025' });
+    await c('save', 'kautionsbewegungen', { kaution_id: k, datum: '2026-06-15', art: 'auszahlung', betrag_ct: 150000, text: 'Rest an die Mieterin' });
+    await c('buchen', { objekt_id: ob, datum: '2026-06-16', text: 'Einbehalt aus der Kaution', positionen: [{ soll_id: bank, haben_id: mk, betrag_ct: 30000 }] });
+    const b1 = (await c('mieterwechsel', v)).kaution?.bestand, o2 = await offen();
+    pruefe('Ablauf: Kaution 1.800 € aufgelöst (Bestand 0), Mieterkonto ausgeglichen', b0 === 180000 && b1 === 0 && o2 === 0, JSON.stringify([b0, b1, o2]));
+  }
+
   // ---------- 6. logout, password change ----------
   await ben.anfrage('/api/abmelden', { methode: 'POST' });
   pruefe('Nach Abmelden 401', await ben.call('objekte', 'miete').then(() => false, (e) => e.status === 401));

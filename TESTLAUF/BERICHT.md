@@ -60,7 +60,7 @@ Weitere wichtige Funde, alle behoben:
 | Darlehen (Annuität, Sondertilgung, Auszahlung) | testlauf B-27, B-29 | grün nach F-024/F-029 |
 | Betragseingabe und Bank-CSV | testlauf B-20 | grün nach F-023 |
 | Rückgängig/Protokoll, Löschschutz | testlauf B-23, B-29, B-15, Server | grün nach F-019–F-022, F-027, F-033/F-034 |
-| Trennung der Welten Privat/WEG; Hintergrund-Analyse (Foto-Standort); Fachfunktionen mit Dokument-Verweis (Begehung, Pflicht, Bank, Zählerfoto) | testlauf B-15, R2-W (Gegenproben rot) | grün nach F-033, F-059, F-060 |
+| Trennung der Welten Privat/WEG; Hintergrund-Analyse (Foto-Standort); Fachfunktionen mit Dokument-Verweis (Begehung, Pflicht, Bank, Zählerfoto, Kündigung, Übergabe, Projektrechnung) | testlauf B-15, R2-W (Gegenproben rot) | grün nach F-033, F-059, F-060 |
 | CSV/ICS-Ausgaben | testlauf B-12 | grün nach F-009/F-010 |
 | Anonymisierung (Art. 17 DSGVO) | testlauf B-21 | grün nach F-017 (F-018 offen) |
 | GiroCode (EPC069-12), Betrag = Briefbetrag, Empfänger | testlauf B-25 | grün nach F-038/F-040 (F-039, F-041 offen) |
@@ -70,9 +70,10 @@ Weitere wichtige Funde, alle behoben:
 | Stichtage quer: 4 Zeitzonen, Schaltjahr, Monatsende, Jahresfristen; CO₂-Einstufung (§ 5 CO2KostAufG), Glasfaser-Grenze | testlauf R2-S, Zeitzonen-Probe | grün nach F-048–F-052 (F-053 offen) |
 | Rollen quer: private Finanzen zweier Benutzer (20 Zugriffe mit fremden Kennungen), sensible Tabellen über die allgemeinen Aufrufe, Claude-Werkzeuge an den Verwalter-Sperren vorbei | testlauf R2-R (Gegenprobe: ohne Besitzprüfung rot) | grün, kein Fund |
 | Nebenläufigkeit: zwei gleichzeitige Ersteinrichtungen; Anmelden, Einladung und Passkey auf Prüfen-dann-Warten; Doppel-Schutz parallel; Anfragekontext über `await` (Mail-Versand mit verzögertem SMTP); Konfliktprüfung; Nummernvergabe | servertest (Gegenproben rot), Proben | grün nach F-054, F-055 (F-056 Risiko) |
+| Ablauf von Anfang bis Ende über den Server: Kündigung (§ 573c BGB) → Soll bis zum Auszug → Übergabe → NK-Abrechnung → Buchung (einmal) → Zahlungen → Kautionsverrechnung und -auszahlung; Rückfrage und Doppel-Schutz unterwegs | servertest 5c (9 Prüfungen, Handwerte) | grün, kein Fund |
 | Mutationsprüfung (E-09): 37 gezielte Fehler an Grenzwerten und Rundungen – §§ 555c, 556d, 557b, 558, 559, 559b, 286, 288 BGB, § 7 HeizkostenV, §§ 21, 23, 25 WEG, Zinstage, Kostensprung, Abrechnungsfrist | eigenes Skript, je Lauf ein Fehler gegen Rechentest und Testlauf; neue Tests R2-M mit Handwerten | vorher 22 von 36 gültigen Mutationen erkannt (61 %), jetzt alle 37 (M9 an den Setzer verlegt: der Rückfall `?? 12` ist hinter `NOT NULL DEFAULT 12` unerreichbar) – dabei F-057 behoben, F-058 Rechtsfrage |
 
-Zahlen: Rechentest 813, Testlauf 239, Server 216, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
+Zahlen: Rechentest 813, Testlauf 243, Server 225, Sicherung 31, Claude/Rückgängig 33, FinTS 23 Prüfungen – alle grün.
 
 ## Offene Fragen an den Eigentümer
 **Dringend vor dem nächsten Release:** F-001. Die CI bricht seit dem 01.12.2026 am Audit-Schritt ab (siehe Risiken, Punkt 4).
