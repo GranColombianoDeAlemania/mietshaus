@@ -1539,6 +1539,10 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('R2-H/F-061 Die übrigen werden gebucht: Hausmeister am 01.11. und 01.12., nächster Termin 01.01.2027',
     [daten(hm), t.get('dauerausgaben', hm).naechste], [['2026-11-01', '2026-12-01'], '2027-01-01']);
   gleich('R2-H/F-061 Im festgeschriebenen Zeitraum wird nichts gebucht', daten(gs).filter((d) => d <= '2026-01-31'), []);
+  // The failure must not stay in the server log only: the cockpit names the one left behind (and only that one).
+  gleich('R2-H/F-061 Nicht gebuchte Dauerausgabe erscheint im Cockpit, die gebuchte nicht',
+    [(t.dauerausgabenHaengend?.('2026-12-02') ?? []).map((d) => d.id), t.hinweise().filter((h) => h.schluessel.startsWith('dauer-fehler:')).map((h) => h.schluessel)],
+    [[gs], [`dauer-fehler:${gs}:2026-01-15`]]);
 }
 
 // R2-R/F-062: robustness of the analysis against tiny files that claim huge sizes (asynchronous: pdf.js).

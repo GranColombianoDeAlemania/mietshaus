@@ -94,6 +94,11 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
           text: 'Neuer Basiszinssatz der Bundesbank für dieses Halbjahr noch nicht eingetragen (Einstellungen → Basiszinssatz) – nötig für Verzugszinsen in Mahnungen.' });
     } catch { /* a damaged setting only hides the hint */ }
 
+    // A recurring expense to be booked by itself whose day has passed unbooked (F-061).
+    if (da) for (const d of da.dauerausgabenHaengend(t))
+      add({ schluessel: `dauer-fehler:${d.id}:${d.naechste}`, stufe: 'orange', kategorie: 'Finanzen', objekt_id: d.objekt_id, objekt: d.objekt, ziel: 'dauerausgaben', dauerhaft: true,
+        text: `Dauerausgabe „${d.bezeichnung}“ (${euro(d.betrag_ct)}) vom ${datumDe(d.naechste)} konnte nicht automatisch gebucht werden – liegt der Tag in einem festgeschriebenen Zeitraum oder fehlt ein Geldkonto?` });
+
     // An expected recurring expense not found in the bank two weeks after its day.
     if (da) for (const d of da.dauerausgabenAusstehend(t))
       add({ schluessel: `dauer:${d.id}:${d.naechste}`, stufe: 'gelb', kategorie: 'Finanzen', objekt_id: d.objekt_id, objekt: d.objekt, ziel: 'dauerausgaben',

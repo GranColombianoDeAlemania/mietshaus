@@ -51,6 +51,11 @@ function modul({ db, all, get, tx, bh }) {
   const ausstehend = (stichtag = ortszeit.heute()) => all(`SELECT d.*, o.bezeichnung AS objekt FROM dauerausgaben d JOIN objekte o ON o.id = d.objekt_id
     WHERE d.aktiv = 1 AND d.buchen = 0 AND d.naechste <= ?`, plusTage(stichtag, -14));
 
+  // Ones marked „buchen“ whose day has passed without being booked: the automatic booking failed (a locked period, no
+  // money account) – shown in the cockpit, since the failure itself only reaches the server log (F-061).
+  const haengend = (stichtag = ortszeit.heute()) => all(`SELECT d.*, o.bezeichnung AS objekt FROM dauerausgaben d JOIN objekte o ON o.id = d.objekt_id
+    WHERE d.aktiv = 1 AND d.buchen = 1 AND d.naechste < ? AND (d.ende IS NULL OR d.naechste <= d.ende) ORDER BY d.naechste`, stichtag);
+
   // Expected payments in a period (cash forecast): [{ datum, ct, text, objekt_id, kosten_konto_id }].
   function erwartet(objektIds, von, bis) {
     const out = [];
@@ -64,7 +69,7 @@ function modul({ db, all, get, tx, bh }) {
     return out;
   }
 
-  return { dauerausgaben: liste, dauerausgabenBuchen: buchenFaellige, dauerausgabenAusstehend: ausstehend, dauerausgabenErwartet: erwartet };
+  return { dauerausgaben: liste, dauerausgabenBuchen: buchenFaellige, dauerausgabenAusstehend: ausstehend, dauerausgabenHaengend: haengend, dauerausgabenErwartet: erwartet };
 }
 
 module.exports = Object.assign(modul, { weiter });

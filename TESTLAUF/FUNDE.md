@@ -736,6 +736,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - Die Kosten fehlen in den Büchern, in der Betriebskostenabrechnung (z. B. Hauswart, § 2 Nr. 14 BetrKV) und in der Anlage V.
 - **Ursache:** Fehler werden nicht je Dauerausgabe abgefangen. Die Stapelbuchung von Rechnungen (`bekannteBuchen`) fängt dagegen je Beleg ab und meldet die Fehlschläge.
 - **Rechtsgrundlage:** keine unmittelbare Norm (Robustheit). Die Festschreibung selbst beruht auf § 146 Abs. 4 AO und GoBD Rz. 58 ff. Prüfdatum 2026-12-02.
+- **Nachtrag (2026-12-02, Paket 2):** Der Fehlschlag stand bisher nur im Serverprotokoll. Jetzt zeigt das Cockpit jede Dauerausgabe, die „buchen“ hat und deren Tag ungebucht vorbei ist, als orangen Hinweis mit Haus und Betrag (`dauerausgabenHaengend`, Schlüssel `dauer-fehler:<id>:<tag>`). Das erfasst auch den bisher stillen Fall „kein Geldkonto“. Test R2-H: ohne Fix rot, mit Fix grün.
 - **Status:** Die Blockade ist behoben.
   - Jede Dauerausgabe wird in ihrer eigenen Transaktion gebucht. Ein Fehler rollt nur diese zurück und wird mit ihrer Nummer protokolliert; die übrigen laufen weiter.
   - Die Rückgabe zählt nur gelungene Buchungen.
