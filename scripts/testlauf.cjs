@@ -2039,6 +2039,54 @@ async function robustheit() {
   gleich('F-077 Bank führt nach dem Buchen weiter', /gebucht && <L zu=\{\{ seite: 'op' \}\}>/.test(fs.readFileSync('src/views/Bank.tsx', 'utf8')), true);
 }
 
+// E-18 (ALTLASTEN rank 28 and 24): a tenant change end to end – notice, steps, end of contract, deposit in and out,
+// successor. Invented people; every expected value worked out by hand below.
+{
+  const r = open(':memory:'); const t = api(r);
+  const { ob } = mietshaus(t, { bezeichnung: 'Wechselhaus' });
+  const e = t.save('einheiten', { objekt_id: ob, bezeichnung: 'W1', nr: 1, wohnflaeche: 60 });
+  const alt = t.save('personen', { vorname: 'Paula', nachname: 'Probe' }), neu = t.save('personen', { vorname: 'Nils', nachname: 'Neumann' });
+  const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: alt, beginn: '2024-01-01', kaltmiete_ct: 80000, kaution_ct: 240000 });
+
+  // Deposit: three equal instalments of one cold rent each (§ 551 Abs. 2 BGB): 3 × 800,00 € = 2.400,00 €.
+  const k = t.kautionAnlegen(v);
+  gleich('E-18 Kaution: zweites Anlegen liefert dieselbe', t.kautionAnlegen(v), k);
+  for (const d of ['2024-01-01', '2024-02-01', '2024-03-01']) t.save('kautionsbewegungen', { kaution_id: k, datum: d, art: 'einzahlung', betrag_ct: 80000 });
+  const zeile = () => t.kautionen(ob).find((x) => x.vertrag_id === v);
+  gleich('E-18 Kaution: Soll und Ist nach drei Raten', [zeile().soll_ct, zeile().ist_ct], [240000, 240000]);
+
+  // Notice by the tenant (§ 573c BGB, Berlin). March 2026: Sun 1, Mon 2 (1st), Tue 3 (2nd), Wed 4 (3rd working day).
+  // Received Tue 3 March → end of May; Thu 5 March → too late, end of June.
+  // August 2026 starts on a Saturday, which counts: Sat 1 (1st), Mon 3 (2nd), Tue 4 (3rd) → received 4 Aug: end of October.
+  gleich('E-18 Kündigungsende (Mieter)', ['2026-03-03', '2026-03-05', '2026-08-04', '2026-08-05'].map((d) => t.mieterKuendigungsende(d)),
+    ['2026-05-31', '2026-06-30', '2026-10-31', '2026-11-30']);
+
+  // The change assistant keeps notice and steps; saving again updates the same entry (one per contract).
+  t.save('mietverhaeltnisse', { id: v, ende: '2026-05-31' });
+  t.mieterwechselSpeichern(v, { kuendigung_eingang: '2026-03-03', kuendigung_durch: 'mieter', schritte: { bestaetigung: true } });
+  t.mieterwechselSpeichern(v, { kuendigung_eingang: '2026-03-03', kuendigung_durch: 'mieter', schritte: { bestaetigung: true, uebergabe: true } });
+  const w = t.laufendeWechsel(ob);
+  gleich('E-18 laufender Wechsel: ein Eintrag mit Ende und Schritten', w.map((x) => [x.vertrag_id, x.ende, x.kuendigung_durch, x.schritte]),
+    [[v, '2026-05-31', 'mieter', { bestaetigung: true, uebergabe: true }]]);
+
+  // Payout: 150,00 € kept for the open operating-cost settlement, the rest paid back. 2.400 − 150 = 2.250,00 €; then 0.
+  t.save('kautionsbewegungen', { kaution_id: k, datum: '2026-07-15', art: 'einbehalt', betrag_ct: 15000, text: 'Nebenkosten 2026' });
+  gleich('E-18 Kaution nach Einbehalt', zeile().ist_ct, 225000);
+  t.save('kautionsbewegungen', { kaution_id: k, datum: '2026-07-15', art: 'auszahlung', betrag_ct: 225000 });
+  gleich('E-18 Kaution nach Auszahlung', zeile().ist_ct, 0);
+  gleich('E-18 Kautionsbewegungen in Datumsfolge', t.kautionsbewegungen(k).map((b) => [b.datum, b.art]),
+    [['2024-01-01', 'einzahlung'], ['2024-02-01', 'einzahlung'], ['2024-03-01', 'einzahlung'], ['2026-07-15', 'einbehalt'], ['2026-07-15', 'auszahlung']]);
+
+  // Successor from 1 June: no overlap. A start on 15 May would overlap the old contract – saving is allowed (e.g. a
+  // correction), the check report names it and the doubly charged month.
+  const v2 = t.save('mietverhaeltnisse', { einheit_id: e, person_id: neu, beginn: '2026-06-01', kaltmiete_ct: 85000, kaution_ct: 255000 });
+  const ueberschneidung = () => t.pruefbericht(ob).punkte.filter((x) => /^(ueberlappung|doppelmonat):/.test(x.schluessel)).length;
+  gleich('E-18 Nachmieter ab 1.6.: keine Überschneidung', ueberschneidung(), 0);
+  t.save('mietverhaeltnisse', { id: v2, beginn: '2026-05-15' });
+  gleich('E-18 Nachmieter ab 15.5.: Überschneidung und Doppelmonat gemeldet', ueberschneidung(), 2);
+  gleich('E-18 neue Kaution getrennt von der alten', [t.kautionen(ob).find((x) => x.vertrag_id === v2).ist_ct, zeile().ist_ct], [0, 0]);
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); }).finally(() => {
   console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
   process.exitCode = falsch ? 1 : 0;
