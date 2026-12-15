@@ -392,12 +392,14 @@ How the depth was found: the installer of a personal finance program the user ow
 - Private finances: „Differenz ausbuchen“ (reconciliation), payment history of a contract, price history of a security.
 - Inbox on the phone: 44 px tap areas for boxes and bin, own hint text. Tasks: delete in the embedded task sheet.
 
-### Next (unreleased) – warm look, selective click test (E-16)
+### 0.35.0 – warm look, selective click test, docker path on the NAS (E-16)
 - Settings → Darstellung → Stil: „Klassisch“ or „Warm (Claude)“ per device, combined with light and dark (`data-stil` on the
   root; tokens at the end of `src/styles.css`; contrast and completeness checked in `scripts/testlauf.cjs`). Also in the
   command palette.
 - Click test: full run (with the phone pass) only on every second release, otherwise only the pages whose files changed
   (`scripts/klickauswahl.cjs`; `npm run test:klick:voll` forces the full run).
+- Update and emergency commands use `/usr/local/bin/docker` (on a Synology `sudo` does not know `/usr/local/bin`);
+  the NAS guide has a one-line update over SSH.
 - Decided, not built yet: board column „Wartet“ with reason, lead time and oldest open task; a weekly goal and a streak
   without overdue deadlines, switchable.
 
