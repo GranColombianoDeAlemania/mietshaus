@@ -75,6 +75,24 @@ const wirft = (name, fn, muster) => {
   const ergR = db.vorschlagUebernehmen(vRechnung.id);
   const bR = raw.prepare('SELECT betrag_ct, p35a_ct FROM buchungen WHERE id = ?').get(db.dokument(dok).buchung_id);
   pruefe('rechnung_buchen: Arbeitsanteil an der Buchung', bR.betrag_ct === 23800 && bR.p35a_ct === 19040 && /Arbeitskosten/.test(ergR), `${JSON.stringify(bR)} ${ergR}`);
+  // Tech debt (2026-12-15): the four proposals that change contracts or money were never carried out in a test.
+  const uebernimm = async (werkzeug, args) => { const t = await rufe(werkzeug, args); const v = db.vorschlaege('offen').find((x) => x.werkzeug === werkzeug);
+    return { t, b: v?.beschreibung ?? '', erg: v ? db.vorschlagUebernehmen(v.id) : null }; };
+  const e2 = db.save('einheiten', { objekt_id: o, nr: 2, bezeichnung: 'OG', wohnflaeche: 70 });
+  const mv = await uebernimm('mietvertrag_anlegen', { einheit_id: e2, person_id: p, beginn: '2027-01-01', kaltmiete_eur: 650.4, bk_vz_eur: 180, hk_vz_eur: 95.5, kaution_eur: 1951.2, personen_anzahl: 2 });
+  const neuV = raw.prepare('SELECT * FROM mietverhaeltnisse WHERE einheit_id = ?').get(e2);
+  pruefe('mietvertrag_anlegen: erst Vorschlag, dann Vertrag mit den Beträgen in Cent', /^Vorschlag \d+ angelegt/.test(mv.t) && /650,40\s€/.test(mv.b) && /Kaution 1\.951,20\s€/.test(mv.b)
+    && [neuV?.kaltmiete_ct, neuV?.bk_vz_ct, neuV?.hk_vz_ct, neuV?.kaution_ct, neuV?.personen_anzahl, neuV?.beginn].join() === '65040,18000,9550,195120,2,2027-01-01', JSON.stringify(neuV));
+  const vb = await uebernimm('vertrag_beenden', { art: 'miete', vertrag_id: neuV.id, ende: '2027-03-31' });
+  pruefe('vertrag_beenden: Ende erst nach Freigabe gesetzt', /endet am 31\.03\.2027/.test(vb.b) && raw.prepare('SELECT ende FROM mietverhaeltnisse WHERE id = ?').get(neuV.id).ende === '2027-03-31', vb.b);
+  const w = db.neuesObjekt({ bezeichnung: 'WEG Lindenhof', art: 'weg', plz: '10115', ort: 'Berlin' });
+  const we = db.save('einheiten', { objekt_id: w, nr: 1, bezeichnung: 'WE 1', mea: 250 });
+  const ei = await uebernimm('eigentum_anlegen', { einheit_id: we, person_id: p, beginn: '2027-01-01', hausgeld_eur: 312.5, ruecklage_eur: 60 });
+  const neuE = raw.prepare('SELECT * FROM eigentum WHERE einheit_id = ?').get(we);
+  pruefe('eigentum_anlegen: Hausgeld und Rücklage in Cent', /Hausgeld 312,50\s€/.test(ei.b) && [neuE?.hausgeld_ct, neuE?.ruecklage_ct, neuE?.selbstnutzer].join() === '31250,6000,0', JSON.stringify(neuE));
+  const wk = await uebernimm('weg_kosten_uebernehmen', { objekt_id: o, jahr: 2026, positionen: [{ kosten_konto_id: kt[45100], betrag_eur: 410.25, text: 'Hausmeister (WEG)' }] });
+  const bW = raw.prepare(`SELECT b.betrag_ct, b.datum, s.nr AS soll, h.kategorie AS haben FROM buchungen b JOIN konten s ON s.id = b.soll_id JOIN konten h ON h.id = b.haben_id WHERE b.art = 'umbuchung' AND b.objekt_id = ?`).get(o);
+  pruefe('weg_kosten_uebernehmen: 410,25 € vom Hausgeld auf Hausmeister zum 31.12.', [bW?.betrag_ct, bW?.datum, bW?.soll, bW?.haben].join() === '41025,2026-12-31,45100,hausgeld_weg', `${JSON.stringify(bW)} ${wk.erg}`);
   const dok2 = db.dokumentNeu({ titel: 'Doppelt', datei: 'doppelt.pdf', name: 'doppelt.pdf', groesse: 1, sha256: 'scan-2' }).id;
   const t8 = await rufe('dokument_loeschen', { ids: [dok2] });
   pruefe('dokument_loeschen: in den Papierkorb', /Papierkorb/.test(t8) && db.dokument(dok2).status === 'papierkorb', t8);

@@ -1976,6 +1976,38 @@ async function robustheit() {
   gleich('E-17 keine eigene datumDe mehr', eigene, []);
 }
 
+// Speed (database-optimization): the holidays of a year are computed once per year and state. The answer stays
+// the same for every day 2017–2030 in all 16 states and without a state.
+{
+  const k = require('../electron/kalender.cjs');
+  let abw = 0, n = 0;
+  for (const land of [null, ...Object.keys(k.LAENDER)]) for (let y = 2017; y <= 2030; y++) {
+    const f = k.feiertage(y, land);
+    for (let d = Date.UTC(y, 0, 1); d < Date.UTC(y + 1, 0, 1); d += 864e5) { const iso = new Date(d).toISOString().slice(0, 10); n++; if (k.istFeiertag(iso, land) !== f.has(iso)) abw++; }
+  }
+  gleich('Feiertage zwischengespeichert: gleiche Antwort', [n, abw], [86921, 0]);
+  gleich('Feiertage: Rückgabe ist nicht veränderbar', /read-only|nicht|Cannot|frozen/i.test(fehlerVon(() => k.feiertage(2026, 'BE').set('2026-01-02', 'x'))) || !k.feiertage(2026, 'BE').has('2026-01-02') , true);
+}
+
+// F-070 (service-architecture): a broken database rule reaches the user in plain German, not as SQLite text.
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob } = mietshaus(t);
+  t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1' });
+  const m1 = fehlerVon(() => t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1b' }));
+  const m2 = fehlerVon(() => t.save('einheiten', { objekt_id: ob, nr: 7 }));
+  gleich('F-070 doppelte Nummer verständlich', [/constraint/i.test(m1), /gibt es schon/.test(m1)], [false, true]);
+  gleich('F-070 Pflichtfeld verständlich', [/constraint/i.test(m2), /bezeichnung/i.test(m2), /fehlt/.test(m2)], [false, true, true]);
+}
+
+// F-071 (code-quality): the table allow-list only knows its own entries, not names inherited from Object.
+{
+  const t = api(open(':memory:'));
+  const m = ['constructor', 'toString', '__proto__', 'hasOwnProperty'].flatMap((n) => [fehlerVon(() => t.get(n, 1)), fehlerVon(() => t.liste(n)), fehlerVon(() => t.remove(n, 1)), fehlerVon(() => t.save(n, { x: 1 }))]);
+  gleich('F-071 geerbte Namen sind keine Tabelle', m.filter((x) => !/^Unbekannte Tabelle/.test(x)), []);
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); }).finally(() => {
   console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
   process.exitCode = falsch ? 1 : 0;

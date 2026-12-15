@@ -45,7 +45,13 @@ function feiertage(y, land = null) {
   return f;
 }
 
-const istFeiertag = (datum, land) => feiertage(Number(datum.slice(0, 4)), land).has(datum);
+// Computed once per year and state: the reminders and the check report ask for thousands of days (measured: 137 ms of 730).
+const feiertagCache = new Map();
+const istFeiertag = (datum, land) => {
+  const k = `${datum.slice(0, 4)}|${land ?? ''}`;
+  if (!feiertagCache.has(k)) feiertagCache.set(k, feiertage(Number(datum.slice(0, 4)), land));
+  return feiertagCache.get(k).has(datum);
+};
 
 // Working day: Monday to Saturday unless a holiday; for payment periods Saturday does not count (BGH VIII ZR 129/09).
 function istWerktag(datum, land, { samstag = true } = {}) {

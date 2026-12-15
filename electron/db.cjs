@@ -1376,7 +1376,8 @@ function datenStand(db) {
 }
 
 // Columns the renderer may write, per table. Everything else is rejected.
-const TABLES = {
+// Without a prototype: a name like 'constructor' is no table (F-071).
+const TABLES = Object.assign(Object.create(null), {
   objekte: ['bezeichnung', 'art', 'strasse', 'plz', 'ort', 'baujahr', 'wj_beginn', 'iban', 'bic', 'bank',
     'ruecklage_iban', 'sepa_glaeubiger_id', 'zahlung_empfaenger', 'hausmeister', 'notiz', 'kaufpreis_ct', 'kaufnebenkosten_ct', 'kaufdatum', 'gebaeudeanteil', 'afa_satz', 'titelbild_id', 'vorsteuer_quote', 'kappungsgrenze', 'breite', 'laenge',
     'vergleichsmiete_ct', 'mietspiegel_von_ct', 'mietspiegel_bis_ct', 'mietpreisbremse', 'zusatz',
@@ -1431,7 +1432,7 @@ const TABLES = {
   darlehen: ['objekt_id', 'bank', 'vertragsnr', 'betrag_ct', 'auszahlung', 'zinssatz', 'tilgung_satz', 'rate_ct', 'erste_rate', 'zinsbindung_bis', 'sondertilgung_ct', 'notiz'],
   projektposten: ['projekt_id', 'art', 'datum', 'firma', 'person_id', 'titel', 'betrag_ct', 'status', 'bezahlt_am', 'faellig', 'aufgabe_id', 'dokument_id', 'notiz'],
   vertrag_einheiten: ['vertrag_id', 'einheit_id', 'betrag_ct'],
-};
+});
 
 // "Meier, Anna (Firma)"; a company without a contact person is just its name.
 const PERSON_NAME = `CASE WHEN coalesce(p.nachname, '') = '' AND coalesce(p.vorname, '') = '' THEN coalesce(p.firma, '')
@@ -1884,6 +1885,7 @@ function api(db) {
     }),
     // A contract and its charges are saved together or not at all.
     save: (table, row) => tx(() => {
+      if (!TABLES[table]) throw new Error(`Unbekannte Tabelle: ${table}`);
       weltPruefen(table, row);
       konfliktPruefen(table, row);
       if (table === 'personen') ibanPruefen(row);
@@ -1912,7 +1914,18 @@ function api(db) {
       }
       // A recurring expense keeps the day of its first date (the 31st stays the last day of shorter months).
       if (table === 'dauerausgaben' && row.naechste && (!row.id || 'naechste' in row)) row = { ...row, tag: Number(String(row.naechste).slice(8, 10)) };
-      const id = save(table, row);
+      let id;
+      try { id = save(table, row); } catch (e) {
+        // A broken database rule reaches the user (and Claude) in plain German, not as SQLite text (F-070).
+        const m = String(e?.message ?? '');
+        const feld = (x) => x.split(',').map((c) => c.trim().split('.').pop().replace(/_id$/, '').replace(/_/g, ' ')).join(', ');
+        const doppelt = /^UNIQUE constraint failed: (.*)$/.exec(m), leer = /^NOT NULL constraint failed: (.*)$/.exec(m);
+        if (doppelt) throw new Error(`Einen Eintrag mit diesen Angaben (${feld(doppelt[1])}) gibt es schon.`);
+        if (leer) throw new Error(`Eine Pflichtangabe fehlt: ${feld(leer[1])}.`);
+        if (/^FOREIGN KEY constraint failed/.test(m)) throw new Error('Einen verknüpften Eintrag (z. B. Person, Haus oder Konto) gibt es nicht oder nicht mehr.');
+        if (/^CHECK constraint failed/.test(m)) throw new Error('Eine Angabe hat einen ungültigen Wert.');
+        throw e;
+      }
       // A new project lies in the world of its house, else in the one being worked in.
       if (table === 'projekte' && !row.id) db.prepare('UPDATE projekte SET bereich = ? WHERE id = ?').run(wl.fuerNeu(row.objekt_id), id);
       if (SYNC.has(table)) bh.syncKonten();
@@ -1920,6 +1933,7 @@ function api(db) {
       return id;
     }),
     remove: (table, id) => {
+      if (!TABLES[table]) throw new Error(`Unbekannte Tabelle: ${table}`);
       if (EIGENE_ART[table]) wl.zugriff(EIGENE_ART[table], id);
       else if (WELT_VERWEISE[table]) {
         const alt = get(`SELECT * FROM ${table} WHERE id = ?`, id) ?? {};

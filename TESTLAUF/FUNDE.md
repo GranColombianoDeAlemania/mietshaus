@@ -834,3 +834,35 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Jedes dieser Felder hat einen Namen (`aria-label`), im Wirtschaftsplan mit dem Kontonamen („Ansatz Hausmeister (€)“).
 - **Test:** Der Klicktest prüft jetzt auf jeder geöffneten Seite, dass jedes sichtbare Feld einen Namen hat. Vorher: 32 Fehler.
 - **Status:** behoben.
+
+## F-069 · Hinweise und Prüfbericht werden mit dem Bestand langsamer
+- **Schwere:** niedrig · **Typ:** VERBESSERUNG (Leistung). Gefunden mit dem Skill database-optimization am 2026-12-15.
+- **Messung (erfundener Bestand: 5 Häuser, 60 Verträge seit 2017, 28.710 Buchungen; Median aus 5 Läufen):** `hinweise` 707 ms, Prüfbericht 661 ms. Das Cockpit lädt die Hinweise bei jedem Öffnen; auf der Synology dürfte es länger dauern.
+- **Ursachen:** (1) Jeder geprüfte Tag hat die Feiertage des ganzen Jahres neu berechnet (137 ms von 730). (2) Der Soll-Abgleich prüft jeden Vertrag Monat für Monat seit Beginn: 80.486 Einzelabfragen je Aufruf, alle über einen Index (je rund 6 µs), aber in großer Zahl.
+- **Fix (1):** Feiertage werden je Jahr und Bundesland einmal berechnet (electron/kalender.cjs). Danach: `hinweise` 561 ms, Prüfbericht 508 ms.
+- **Test:** Für jeden Tag 2017–2030 in allen 16 Ländern und ohne Land (86.921 Tage) ist die Antwort mit Zwischenspeicher gleich der direkten Berechnung.
+- **Offen (2):** Den Abgleich auf nicht festgeschriebene Monate zu begrenzen, würde ändern, was der Prüfbericht zeigt. Liegt dem Eigentümer als Frage vor.
+- **Geprüft, kein Handlungsbedarf:** PRAGMAs (WAL, Fremdschlüssel an, busy_timeout 5 s), Anweisungs-Cache, Indizes der häufigsten Abfragen (alle per Index), 99 Fremdschlüssel ohne Index (Dokumentsuche bei 20.000 Zeilen 0,66 ms statt 0,13 ms).
+- **Status:** teilweise behoben.
+
+## F-070 · Datenbankfehler erscheinen als englischer SQLite-Text
+- **Schwere:** niedrig · **Typ:** BUG (Fehlerpfad). Gefunden mit dem Skill service-architecture am 2026-12-15.
+- **Ablauf:** Eine zweite Wohnung mit derselben Nummer im selben Haus anlegen → Meldung „UNIQUE constraint failed: einheiten.objekt_id, einheiten.nr“. Über Claude (MCP) auch „NOT NULL constraint failed: …“ bei fehlenden Pflichtangaben.
+- **Fix:** `save` (electron/db.cjs), über das App, Server und Claude speichern, übersetzt UNIQUE, NOT NULL, FOREIGN KEY und CHECK in deutsche Sätze mit dem Feldnamen. `remove` tat das schon.
+- **Test:** testlauf F-070 (doppelte Nummer, fehlende Bezeichnung); vorher rot.
+- **Geprüft, ohne Fund:** eine Quelle für Rechte (Welt: nur Server; Bereiche: nur Anzeige, der Dialog sagt das offen, E-14), eine Stelle für Schreibzugriffe (`api(db)` für Desktop, Server und Claude).
+- **Status:** behoben.
+
+## F-071 · Tabellen-Liste kennt geerbte Namen wie „constructor“
+- **Schwere:** niedrig · **Typ:** BUG (Robustheit). Gefunden mit dem Skill code-quality („Allow-lists over user input use a Map/Set or Object.hasOwn“) am 2026-12-15.
+- **Ablauf:** `get('constructor', 1)` (über /api/call oder Claude erreichbar) kam an der Prüfung `TABLES[table]` vorbei, weil das Objekt `constructor` von Object erbt, und scheiterte erst in SQLite mit einer Rohmeldung. `save`/`remove` scheiterten mit „verweise.map is not a function“.
+- **Kein Datenleck:** Keine geerbte Eigenschaft heißt wie eine echte Tabelle; geprüft für constructor, __proto__, toString, hasOwnProperty.
+- **Fix:** `TABLES` ohne Prototyp (`Object.create(null)`); `save` und `remove` prüfen den Namen am Eingang, vor allen weiteren Zuordnungen.
+- **Test:** testlauf F-071 (4 Namen × get/liste/remove/save → „Unbekannte Tabelle“); vorher rot.
+- **Status:** behoben.
+
+### Weitere Ergebnisse der Codequalitäts-Prüfung (ohne Fund)
+- Ein Rhythmus beim Laden: 49 von 52 Ansichten nutzen `useLoad`, die übrigen drei laden keine Daten.
+- Stille `catch`-Blöcke: 52, alle bewusst (localStorage im privaten Modus, Aufräumen, optionale Werte); der Mailabruf speichert seinen Fehler für die Statusseite.
+- **Strukturfrage (Katalog):** electron/db.cjs (2.558 Zeilen) trägt vier Aufgaben – Schema, Migrationen, Änderungsprotokoll, Fach-API. Eine Aufteilung ist eine eigene, maschinelle Umstellung, keine Nebenbei-Änderung.
+- **Kandidat (Katalog):** der Helfer `schreiben` (localStorage mit Schutz) steht dreimal gleich in App.tsx, Diktat.tsx und bruecke.tsx.
