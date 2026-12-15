@@ -1306,6 +1306,10 @@ const MIGRATIONS = [
   // A house given up (sold, management ended) is archived instead of deleted: hidden from lists, cockpit and hints,
   // its books and documents kept for the retention period (owner's decision on the suggestion from F-027).
   `ALTER TABLE objekte ADD COLUMN archiviert TEXT;`,
+  // Roles of the users (E-14): template, own switches per area (JSON), and the one world a user is kept to (NULL: both).
+  `ALTER TABLE benutzer ADD COLUMN rolle TEXT;
+   ALTER TABLE benutzer ADD COLUMN bereiche TEXT;
+   ALTER TABLE benutzer ADD COLUMN welten TEXT;`,
 ];
 
 // Tables without change time: the log itself, settings of this installation and page state.
@@ -1323,6 +1327,10 @@ function aenderungsTabellen(db, vorMigration = false) {
 // Who is changing data right now: source (app or Claude), device and user. A temporary table of this connection, read by
 // the triggers; the server sets it before every request (kontextSetzen), the Mac app and the MCP server once.
 const KONTEXT = (k) => `(SELECT wert FROM temp.kontext WHERE schluessel = '${k}')`;
+// A user kept to one world (E-14, server/server.cjs): the house kinds of that world, as an SQL condition on a kind column.
+const BEGRENZT = `(SELECT wert FROM temp.kontext WHERE schluessel = 'begrenzt')`;
+const BEGRENZT_OBJEKT = (art) => `(${BEGRENZT} IS NULL OR ${art} IN ('gemischt', CASE ${BEGRENZT} WHEN 'weg' THEN 'weg' ELSE 'miete' END))`;
+
 function kontextSetzen(db, werte) {
   const st = db.prepare('INSERT INTO temp.kontext (schluessel, wert) VALUES (?, ?) ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert');
   for (const [k, v] of Object.entries(werte)) st.run(k, v == null ? null : String(v));
@@ -1468,7 +1476,7 @@ function open(file, quelle = 'app', geraet = null, { ohneUpdateSicherung = false
       ON CONFLICT (id) DO UPDATE SET name = excluded.name, zuletzt = excluded.zuletzt`).run(geraet.id, geraet.name ?? geraet.id);
   }
   db.exec('CREATE TEMP TABLE IF NOT EXISTS kontext (schluessel TEXT PRIMARY KEY, wert TEXT)');
-  kontextSetzen(db, { quelle, geraet: geraet?.id ?? null, benutzer: null, welt: null });
+  kontextSetzen(db, { quelle, geraet: geraet?.id ?? null, benutzer: null, welt: null, begrenzt: null });
   protokollAktivieren(db);
   aenderungenAktivieren(db);
   return db;
@@ -1760,6 +1768,8 @@ function api(db) {
   }
 
   function weltPruefen(table, row) {
+    // A user kept to one world (E-14) changes no house of the other world.
+    if (table === 'objekte' && row?.id) begrenztPruefen(row.id);
     const verweise = WELT_VERWEISE[table];
     if (!verweise || !row) return;
     if (row.id && EIGENE_ART[table]) wl.zugriff(EIGENE_ART[table], row.id);
@@ -1775,6 +1785,11 @@ function api(db) {
   // The same for a deleted record brought back from the change log (rueckgaengig): it does not exist yet, so its world
   // comes from its links and its own world column. Returns those world columns, which the form (TABLES) leaves out –
   // without them a WEG project came back as a private one (F-033).
+  function begrenztPruefen(objektId) {
+    const b = get(`SELECT ${BEGRENZT} AS w`)?.w;
+    const w = b && weltModul.weltVonArt(get('SELECT art FROM objekte WHERE id = ?', objektId)?.art);
+    if (w && w !== 'beide' && w !== b) throw new Error(`Dein Zugang gilt nur für die Welt ${weltModul.NAME[b]}.`);
+  }
   function weltWiederherstellen(table, alt) {
     const teile = (WELT_VERWEISE[table] ?? []).map(([art, spalte]) => [art, alt[spalte] ?? null]);
     for (const [art, id] of teile) if (id != null) wl.zugriff(art, id);
@@ -1951,7 +1966,7 @@ function api(db) {
       return all(`SELECT o.*,
           (SELECT count(*) FROM einheiten e WHERE e.objekt_id = o.id) AS anzahl_einheiten,
           (SELECT round(sum(wohnflaeche), 2) FROM einheiten e WHERE e.objekt_id = o.id) AS flaeche
-        FROM objekte o WHERE o.art IN (?, ?) AND (o.archiviert IS NOT NULL) = ? ORDER BY o.bezeichnung`, a, b, archiv ? 1 : 0);
+        FROM objekte o WHERE o.art IN (?, ?) AND (o.archiviert IS NOT NULL) = ? AND ${BEGRENZT_OBJEKT('o.art')} ORDER BY o.bezeichnung`, a, b, archiv ? 1 : 0);
     },
     // Archive a house (an = true) or bring it back. Only without running contracts: an archived house charges nothing
     // and shows in no list, so a running tenancy or ownership would be forgotten.

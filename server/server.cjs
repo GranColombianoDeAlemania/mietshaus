@@ -70,7 +70,7 @@ async function starten(o) {
   const dokumentOrdner = () => path.join(daten, 'dokumente');
   const vorschauOrdner = () => path.join(dokumentOrdner(), 'vorschau');
   // Background work (analysis, inbox, reminders, the calendar subscription) sees both worlds.
-  const SYSTEM = { quelle: 'app', geraet: o.geraet?.id ?? null, benutzer: null, ueberschreiben: null, rueckfrage: null, welt: null };
+  const SYSTEM = { quelle: 'app', geraet: o.geraet?.id ?? null, benutzer: null, ueberschreiben: null, rueckfrage: null, welt: null, begrenzt: null };
 
   let raw = null, roh = null;
   // Tests hand over a prepared database (o.verbindung = { raw, api }); restoring a backup then is not possible.
@@ -304,10 +304,15 @@ async function starten(o) {
     }
     return null;
   }
+  const weltFuer = (b, kopf) => (b && !b.verwalter && (b.welten === 'privat' || b.welten === 'weg') ? b.welten
+    : ['privat', 'weg'].includes(kopf) ? kopf : null);
   const kontext = (req, w, quelle = 'app') => kontextSetzen(raw, { quelle: w.claude ? 'claude' : quelle, geraet: String(req.headers['x-geraet'] ?? '').slice(0, 80) || o.geraet?.id || null,
     benutzer: w.benutzer?.id ?? null, ueberschreiben: req.headers['x-ueberschreiben'] === '1' ? '1' : null,
     // The world the user works in (electron/welt.cjs); none (Claude, a view of both) shows both.
-    welt: ['privat', 'weg'].includes(req.headers['x-welt']) ? req.headers['x-welt'] : null,
+    // A user kept to one world (E-14) works only in it, whatever the request asks for – also „beide“ and Claude.
+    welt: weltFuer(w.benutzer, req.headers['x-welt']),
+    // Set only for such a user: houses of the other world are left out of every house list and cannot be changed.
+    begrenzt: weltFuer(w.benutzer, null),
     // Plausibility questions for the app's own requests, unless just confirmed.
     rueckfrage: req.headers['x-bestaetigt'] === '1' ? null : '1' });
 
@@ -493,7 +498,9 @@ async function starten(o) {
       const t = ortszeit.heute();
       const plus = (n) => new Date(Date.parse(`${t}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
       // One subscription for both worlds; the WEG entries say so.
-      const inhalt = ics(dbSystem.kalender(plus(-90), plus(365), b.id).map((x) => (x.welt === 'weg' ? { ...x, titel: `WEG · ${x.titel}` } : x)), { name: 'Mietshaus' });
+      // A user kept to one world (E-14) gets only its dates.
+      const nurWelt = weltFuer(b, null);
+      const inhalt = ics(dbSystem.kalender(plus(-90), plus(365), b.id).filter((x) => !nurWelt || !x.welt || x.welt === nurWelt).map((x) => (x.welt === 'weg' ? { ...x, titel: `WEG · ${x.titel}` } : x)), { name: 'Mietshaus' });
       res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': 'inline; filename="mietshaus.ics"', ...SICHERHEIT });
       return res.end(inhalt);
     }
@@ -585,7 +592,7 @@ async function starten(o) {
     if (p === '/mcp') {
       if (!o.mcp) throw new Fehler(404, 'Claude ist auf diesem Server nicht eingerichtet.');
       // Claude's tools run asynchronously: every access to the database marks the change as Claude's, for this user.
-      const k = { quelle: 'claude', geraet: o.geraet?.id ?? null, benutzer: w.benutzer?.id ?? null, ueberschreiben: null, rueckfrage: null, welt: null };
+      const k = { quelle: 'claude', geraet: o.geraet?.id ?? null, benutzer: w.benutzer?.id ?? null, ueberschreiben: null, rueckfrage: null, welt: weltFuer(w.benutzer, null), begrenzt: weltFuer(w.benutzer, null) };
       const dbClaude = new Proxy({}, { get: (_t, n) => { kontextSetzen(raw, k); return roh[n]; } });
       return o.mcp(req, res, dbClaude, { dokumente: dokumentOrdner(), aktualisiert: () => senden('aktualisiert') });
     }
@@ -890,11 +897,13 @@ async function starten(o) {
     if (fn === 'benutzerListe') return auth.liste();
     if (fn === 'benutzerAnlegen') { nurVerwalter(); return auth.anlegen(args[0] ?? {}); }
     if (fn === 'benutzerAendern') {
-      const { name, passwort, aktiv, verwalter } = args[1] ?? {};
+      const { name, passwort, aktiv, verwalter, rolle, bereiche, welten } = args[1] ?? {};
       // One's own password only with the current one (passwortAendern).
       if (passwort !== undefined && Number(args[0]) === w.benutzer?.id) throw new Fehler(400, 'Dein eigenes Passwort änderst du mit „Passwort ändern“ und dem bisherigen Passwort.');
-      nurVerwalter(aktiv === undefined && verwalter === undefined && passwort === undefined ? args[0] : null);
-      return auth.aendern(Number(args[0]), { name, passwort, aktiv, verwalter });
+      // Role, areas and world only by a Verwalter, also for the own account.
+      const nurName = [aktiv, verwalter, passwort, rolle, bereiche, welten].every((x) => x === undefined);
+      nurVerwalter(nurName ? args[0] : null);
+      return auth.aendern(Number(args[0]), { name, passwort, aktiv, verwalter, rolle, bereiche, welten });
     }
     if (fn === 'passwortAendern') return auth.passwortAendern(w.benutzer.id, args[0], args[1], w.token);
     if (fn === 'emailSetzen') { nurVerwalter(args[0]); return auth.emailSetzen(Number(args[0]), args[1]); }

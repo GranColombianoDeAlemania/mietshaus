@@ -17,6 +17,7 @@ import { kontextmenue, zielZuordnung } from './kontext';
 import { aktionSetzen } from './aktion';
 import { anzeige } from './anzeige';
 import { weltSetzen, WELT_NAME, type Welt } from './welt';
+import { seiteErlaubt, sichtbareBereiche } from './rollen';
 import { DETAILSEITEN, NaviContext, zielAusKey, type Ort, type PfadTeil, type Ziel } from './navi';
 import * as I from 'lucide-react';
 
@@ -269,6 +270,10 @@ export default function App(props: { benutzer?: Row | null }) {
   const { welt, modus, seite, objektId } = ort;
   // Every request from now on carries this world (set while rendering, before the pages load their data).
   weltSetzen(welt);
+  // The user's role (E-14): which areas show, which tabs, and the one world a user may be kept to.
+  const bereiche = useMemo(() => sichtbareBereiche(props.benutzer as Parameters<typeof sichtbareBereiche>[0]), [props.benutzer]);
+  const nurWelt: Welt | null = !props.benutzer?.verwalter && (props.benutzer?.welten === 'privat' || props.benutzer?.welten === 'weg') ? props.benutzer.welten : null;
+  const modusErlaubt = (m: Modus) => (m === 'projekt' ? bereiche.has('projekte') : m === 'finanz' ? bereiche.has('finanzen') : true);
   // The pages visited last go with a fault noted in Jago.
   useEffect(() => { seiteMerken(`${modus}/${seite}`); }, [modus, seite]);
   // In project mode the header selects a project instead of an object.
@@ -376,17 +381,22 @@ export default function App(props: { benutzer?: Row | null }) {
 
   // A tab of the world being worked in.
   function wechsle(m: Modus) {
-    if (m === modus) return;
+    if (m === modus || !modusErlaubt(m)) return;
     const k = platz(welt, m);
     gehe({ welt, modus: m, seite: lesen(`seite_${k}`) ?? startSeite(m), objektId: Number(lesen(`objekt_${k}`)) || null, param: undefined });
   }
   // The other world: back to where it was left (tab, page, house).
   function wechsleWelt(w: Welt) {
-    if (w === welt) return;
+    if (w === welt || (nurWelt && w !== nurWelt)) return;
     const m = gueltigerModus(lesen(`modus_${w}`), w);
     const k = platz(w, m);
     gehe({ welt: w, modus: m, seite: lesen(`seite_${k}`) ?? startSeite(m), objektId: Number(lesen(`objekt_${k}`)) || null, param: undefined });
   }
+  // A world or tab the role does not allow (remembered from before, or a link): back to the house mode of the allowed world.
+  useEffect(() => {
+    const w = nurWelt ?? welt;
+    if (w !== welt || !modusErlaubt(modus)) gehe({ welt: w, modus: hausModus(w), seite: startSeite(hausModus(w)), objektId: null, param: undefined }, true);
+  }, [nurWelt, welt, modus, bereiche]);
   // ⌘⇧E (Ctrl+Shift+E): the other world. (⌘⇧W would close the window in the browser.)
   useEffect(() => {
     const taste = (e: KeyboardEvent) => {
@@ -557,7 +567,7 @@ export default function App(props: { benutzer?: Row | null }) {
 
   // ---------- what to show ----------
   const objekt = objekte?.find((o) => o.id === objektId);
-  const sichtbar = SEITEN.filter((s) => sichtbarIn(s, modus));
+  const sichtbar = SEITEN.filter((s) => sichtbarIn(s, modus) && seiteErlaubt(s, bereiche));
   const detail = DETAILSEITEN.includes(seite);
   const aktiv = detail ? null : sichtbar.find((s) => s.id === seite) ?? sichtbar.find((s) => s.gruppe === 'Start') ?? sichtbar[0];
   const markiert = detail ? LISTE_ZU_DETAIL[seite] : MENUE_FUER[aktiv?.id ?? ''] ?? aktiv?.id;
@@ -616,11 +626,11 @@ export default function App(props: { benutzer?: Row | null }) {
     ] : []),
     { label: 'Neue Person', stichworte: 'kontakt mieter eigentümer adresse', icon: I.UserPlus, run: () => zu({ seite: 'personen', aktion: 'neue-person' }) },
     { label: 'Neuer Termin', stichworte: 'kalender', icon: I.CalendarPlus, run: () => zu({ seite: 'kalender', aktion: 'neuer-termin' }) },
-    welt === 'weg'
+    ...(nurWelt ? [] : [welt === 'weg'
       ? { label: 'Zu Privat (Mietverwaltung)', stichworte: 'welt wechseln miete privat ⌘⇧E', icon: I.KeyRound, run: () => wechsleWelt('privat') }
-      : { label: 'Zur WEG-Verwaltung', stichworte: 'welt wechseln weg eigentümer ⌘⇧E', icon: I.Building2, run: () => wechsleWelt('weg') },
-    { label: welt === 'weg' ? 'Zu den WEG-Projekten' : 'Zu den Projekten', icon: I.Hammer, run: () => wechsle('projekt') },
-    { label: welt === 'weg' ? 'Zu den Geschäftsfinanzen' : 'Zu den Finanzen', stichworte: welt === 'weg' ? 'geschäft büro konto honorar geld' : 'privat konto budget geld', icon: I.PiggyBank, run: () => wechsle('finanz') },
+      : { label: 'Zur WEG-Verwaltung', stichworte: 'welt wechseln weg eigentümer ⌘⇧E', icon: I.Building2, run: () => wechsleWelt('weg') }]),
+    ...(modusErlaubt('projekt') ? [{ label: welt === 'weg' ? 'Zu den WEG-Projekten' : 'Zu den Projekten', icon: I.Hammer, run: () => wechsle('projekt') }] : []),
+    ...(modusErlaubt('finanz') ? [{ label: welt === 'weg' ? 'Zu den Geschäftsfinanzen' : 'Zu den Finanzen', stichworte: welt === 'weg' ? 'geschäft büro konto honorar geld' : 'privat konto budget geld', icon: I.PiggyBank, run: () => wechsle('finanz') }] : []),
     { label: 'Zurück', stichworte: 'verlauf', icon: I.ChevronLeft, run: zurueck },
     { label: 'Hell / Dunkel umschalten', stichworte: 'dunkelmodus farbschema', icon: I.Moon,
       run: () => anzeige.setzeThema(document.documentElement.dataset.thema === 'dunkel' ? 'hell' : 'dunkel') },
@@ -677,7 +687,7 @@ export default function App(props: { benutzer?: Row | null }) {
           <div className="marke">
             <img src="/logo.svg" alt="" width={30} height={30} />
             {/* The world: a slider between Privat and WEG (⌘⇧E). */}
-            <div className="weltschalter" role="radiogroup" aria-label="Welt" data-welt={welt}
+            {nurWelt ? <span className="weltschalter-fest" title="Dein Zugang gilt nur für diese Welt">{WELT_NAME[nurWelt]}</span> : <div className="weltschalter" role="radiogroup" aria-label="Welt" data-welt={welt}
               onKeyDown={(e) => {
                 // A radio group: one tab stop, the arrow keys choose (and the focus follows).
                 if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
@@ -690,10 +700,10 @@ export default function App(props: { benutzer?: Row | null }) {
                 <button key={w} role="radio" data-w={w} tabIndex={welt === w ? 0 : -1} aria-checked={welt === w} title={`${w === 'weg' ? 'WEG-Verwaltung' : 'Privat: Mietverwaltung, eigene Projekte und Finanzen'} (⌘⇧E)`}
                   onClick={() => wechsleWelt(w)}>{WELT_NAME[w]}</button>
               ))}
-            </div>
+            </div>}
           </div>
           <div className="modi" role="tablist">
-            {MODI[welt].map(([m, l, Icon]) => (
+            {MODI[welt].filter(([m]) => modusErlaubt(m)).map(([m, l, Icon]) => (
               <button key={m} role="tab" className={`modus-${m}`} aria-selected={modus === m} onClick={() => wechsle(m)}><Bild name={MODUS_SYMBOL[m]} groesse={26} ersatz={Icon} /><span>{l}</span></button>
             ))}
           </div>

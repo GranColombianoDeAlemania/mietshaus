@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { call, fehler, type Row } from '../api';
 import { abmelden, anfrage, dateienWaehlen, passkeyHinzufuegen, passkeyMoeglich } from '../bruecke';
 import { anleitungHtml, einladungsLink, verbindenLink, type Einladung } from '../einladung';
@@ -11,6 +11,7 @@ import { orteZurPlz } from '../plz';
 import { Tabs } from '../ui';
 import { bestaetigen, frage, hinweis } from '../frage';
 import { SYMBOL } from '../icons';
+import { BEREICHE, ROLLEN, sichtbareBereiche, type Bereich } from '../rollen';
 
 const FELDER: [string, string][] = [
   ['verwalter_name', 'Name / Firma'],
@@ -118,85 +119,104 @@ export function Einstellungen() {
     setWerte({ ...werte, verwalter_strasse: strasseVerbinden(...neu) });
   };
 
+  // Plain elements, not inner components: an inner component would be new on every render and lose the input focus.
+  const absender = (
+        <div className="block">
+          <h3>Verwalter (Absender auf Briefen und Abrechnungen)</h3>
+          <div className="maske">
+            {FELDER.map(([k, l]) => k === 'verwalter_strasse' ? (
+              <label key={k} className="breit">Straße und Hausnummer<span className="strasse-nr">
+                <input value={teil(0)} onChange={(ev) => setzeTeil(0, ev.target.value)} />
+                <input aria-label="Hausnummer" placeholder="Nr." value={teil(1)} onChange={(ev) => setzeTeil(1, ev.target.value)} />
+              </span></label>
+            ) : (
+              <label key={k}>{l}<input value={wert(k)} inputMode={k === 'verwalter_plz' ? 'numeric' : undefined} onChange={(ev) => {
+                const v = ev.target.value;
+                setWerte({ ...werte, [k]: v });
+                // A postcode fills an empty place.
+                if (k === 'verwalter_plz') orteZurPlz(v).then((orte) => orte.length === 1 && setWerte((w) => (String(w.verwalter_ort ?? e?.verwalter_ort ?? '').trim() ? w : { ...w, verwalter_ort: orte[0] })));
+              }} /></label>
+            ))}
+          </div>
+          <div className="buttons">
+            <button className="primary" disabled={!Object.keys(werte).length} onClick={async () => {
+              await call('setzeEinstellungen', werte);
+              setWerte({});
+              setStrasse(null);
+              reload();
+              setMeldung('Gespeichert.');
+            }}>Speichern</button>
+            {meldung && <span className="meldung">{meldung}</span>}
+          </div>
+        </div>
+  );
+  // Plain elements, not inner components: an inner component would be new on every render and lose the input focus.
+  const sicherung = (
+        <div className="block">
+          <h3>Datensicherung</h3>
+          <p className="hinweis">
+            Alle Daten liegen in einer einzigen Datei. Mietshaus legt jeden Tag automatisch eine Sicherung im Ordner „sicherungen“
+            daneben ab (die letzten 14 Tage, danach eine je Monat für ein Jahr) und zusätzlich vor jedem Programm-Update.
+            Weil diese Sicherungen auf demselben Rechner liegen, sichere zusätzlich regelmäßig auf einen USB-Stick oder in die iCloud.
+            Abgelegte Dokumente liegen im Ordner „dokumente“.
+          </p>
+          <label className="check">
+            <input type="checkbox" checked={e?.auto_sicherung !== '0'} onChange={async (ev) => {
+              await call('setzeEinstellungen', { auto_sicherung: ev.target.checked ? '1' : '0' });
+              reload();
+            }} /> Täglich automatisch sichern
+          </label>
+          <div className="buttons">
+            {darfSichern ? <>
+              <button className="primary" onClick={async () => {
+                try {
+                  const p = await window.hv.sicherung();
+                  if (p) setMeldung(`Sicherung gespeichert: ${p}`);
+                } catch (err) { fehler(err); }
+              }}>Sicherung erstellen…</button>
+              <button onClick={() => setWiederherstellen(true)}>Sicherung wiederherstellen…</button>
+            </> : <span className="hinweis klein">Sicherungen herunterladen und einspielen darf nur ein Verwalter.</span>}
+            {window.hvDesktop?.lokal && <button onClick={() => window.hv.sicherungsOrdnerOeffnen()}>Sicherungsordner öffnen</button>}
+          </div>
+          {wiederherstellen && <Wiederherstellen schliessen={() => setWiederherstellen(false)} />}
+          {info && (
+            <p className="klein hinweis">
+              {info.modus === 'server' ? 'Auf dem Mietshaus-Server. ' : ''}Datenbank: {info.dbFile}<br />Dokumente: {info.dokumente}<br />Sicherungen: {info.sicherungen}<br />
+              Letzte Änderung: {zeitpunkt(info.stand?.zeit ?? null)}{info.stand?.geraet_name ? ` (${info.stand.geraet_name})` : ''}{info.geraet ? ` · Dieses Gerät: ${info.geraet}` : ''}<br />
+              Letzte automatische Sicherung: {zeitpunkt(info.letzte_auto_sicherung ?? null)}
+            </p>
+          )}
+        </div>
+  );
+
+  // The groups of the sidebar (E-14): each shows only its own parts; empty groups (no Mac app, no server) are left out.
+  const gruppen: { id: string; titel: string; teile: ReactNode[] }[] = [
+    { id: 'allgemein', titel: 'Allgemein & Darstellung', teile: [<div key="a">{absender}</div>, <Darstellung key="d" />, <Zusatzfelder key="z" />] },
+    { id: 'benutzer', titel: 'Benutzer & Zugang', teile: info?.modus === 'server' ? [<Benutzer key="b" />] : [] },
+    { id: 'dokumente', titel: 'Dokumente & Automatik', teile: [<Dokumenteneingang key="e" />, <EmailVersand key="m" />, <Automatik key="a" />, <Bildsuche key="b" />] },
+    { id: 'buchhaltung', titel: 'Buchhaltung & Steuer', teile: [<SteuerKalender key="s" />, <Festschreibung key="f" />, <Basiszins key="b" />] },
+    { id: 'geraete', titel: 'Verbindung & Geräte', teile: [window.hvDesktop && <Verbindung key="v" />, window.hvDesktop && <ClaudeVerbindung key="c" />, <Mitteilungen key="m" />].filter(Boolean) },
+    { id: 'system', titel: 'Sicherung & System', teile: [<VersionUndUpdates key="v" info={info} />, <div key="s">{sicherung}</div>] },
+  ].filter((g) => g.teile.length);
+  const [gewaehlt, setGewaehlt] = useState<string | null>(() => { try { return localStorage.getItem('einstellungen_gruppe'); } catch { return null; } });
+  const waehlen = (id: string | null) => { setGewaehlt(id); try { if (id) localStorage.setItem('einstellungen_gruppe', id); } catch {} };
+  const aktiv = gruppen.find((g) => g.id === gewaehlt) ?? null;
+
   return (
     <section>
-      <div className="toolbar"><h1>Einstellungen & Datensicherung</h1></div>
-      <VersionUndUpdates info={info} />
-      <div className="block">
-        <h3>Verwalter (Absender auf Briefen und Abrechnungen)</h3>
-        <div className="maske">
-          {FELDER.map(([k, l]) => k === 'verwalter_strasse' ? (
-            <label key={k} className="breit">Straße und Hausnummer<span className="strasse-nr">
-              <input value={teil(0)} onChange={(ev) => setzeTeil(0, ev.target.value)} />
-              <input aria-label="Hausnummer" placeholder="Nr." value={teil(1)} onChange={(ev) => setzeTeil(1, ev.target.value)} />
-            </span></label>
-          ) : (
-            <label key={k}>{l}<input value={wert(k)} inputMode={k === 'verwalter_plz' ? 'numeric' : undefined} onChange={(ev) => {
-              const v = ev.target.value;
-              setWerte({ ...werte, [k]: v });
-              // A postcode fills an empty place.
-              if (k === 'verwalter_plz') orteZurPlz(v).then((orte) => orte.length === 1 && setWerte((w) => (String(w.verwalter_ort ?? e?.verwalter_ort ?? '').trim() ? w : { ...w, verwalter_ort: orte[0] })));
-            }} /></label>
+      <div className="toolbar"><h1>Einstellungen</h1></div>
+      {/* On the phone the list comes first and a group opens on its own page; on wide screens both stand side by side. */}
+      <div className={`einst-layout${aktiv ? ' mit-auswahl' : ''}`}>
+        <nav className="einst-nav" aria-label="Bereiche der Einstellungen">
+          {gruppen.map((g) => (
+            <button key={g.id} className={g.id === (aktiv ?? gruppen[0]).id ? 'aktiv' : ''} aria-current={g.id === aktiv?.id ? 'page' : undefined} onClick={() => waehlen(g.id)}>{g.titel}</button>
           ))}
+        </nav>
+        <div className="einst-inhalt">
+          <button className="link einst-zurueck" onClick={() => waehlen(null)}>‹ Alle Einstellungen</button>
+          <h2>{(aktiv ?? gruppen[0]).titel}</h2>
+          {(aktiv ?? gruppen[0]).teile}
         </div>
-        <div className="buttons">
-          <button className="primary" disabled={!Object.keys(werte).length} onClick={async () => {
-            await call('setzeEinstellungen', werte);
-            setWerte({});
-            setStrasse(null);
-            reload();
-            setMeldung('Gespeichert.');
-          }}>Speichern</button>
-          {meldung && <span className="meldung">{meldung}</span>}
-        </div>
-      </div>
-      <Darstellung />
-      <SteuerKalender />
-      <Automatik />
-      <Bildsuche />
-      <Festschreibung />
-      <Basiszins />
-      <Zusatzfelder />
-      {info?.modus === 'server' && <Benutzer />}
-      {window.hvDesktop && <Verbindung />}
-      {window.hvDesktop && <ClaudeVerbindung />}
-      <Dokumenteneingang />
-      <EmailVersand />
-      <Mitteilungen />
-      <div className="block">
-        <h3>Datensicherung</h3>
-        <p className="hinweis">
-          Alle Daten liegen in einer einzigen Datei. Mietshaus legt jeden Tag automatisch eine Sicherung im Ordner „sicherungen“
-          daneben ab (die letzten 14 Tage, danach eine je Monat für ein Jahr) und zusätzlich vor jedem Programm-Update.
-          Weil diese Sicherungen auf demselben Rechner liegen, sichere zusätzlich regelmäßig auf einen USB-Stick oder in die iCloud.
-          Abgelegte Dokumente liegen im Ordner „dokumente“.
-        </p>
-        <label className="check">
-          <input type="checkbox" checked={e?.auto_sicherung !== '0'} onChange={async (ev) => {
-            await call('setzeEinstellungen', { auto_sicherung: ev.target.checked ? '1' : '0' });
-            reload();
-          }} /> Täglich automatisch sichern
-        </label>
-        <div className="buttons">
-          {darfSichern ? <>
-            <button className="primary" onClick={async () => {
-              try {
-                const p = await window.hv.sicherung();
-                if (p) setMeldung(`Sicherung gespeichert: ${p}`);
-              } catch (err) { fehler(err); }
-            }}>Sicherung erstellen…</button>
-            <button onClick={() => setWiederherstellen(true)}>Sicherung wiederherstellen…</button>
-          </> : <span className="hinweis klein">Sicherungen herunterladen und einspielen darf nur ein Verwalter.</span>}
-          {window.hvDesktop?.lokal && <button onClick={() => window.hv.sicherungsOrdnerOeffnen()}>Sicherungsordner öffnen</button>}
-        </div>
-        {wiederherstellen && <Wiederherstellen schliessen={() => setWiederherstellen(false)} />}
-        {info && (
-          <p className="klein hinweis">
-            {info.modus === 'server' ? 'Auf dem Mietshaus-Server. ' : ''}Datenbank: {info.dbFile}<br />Dokumente: {info.dokumente}<br />Sicherungen: {info.sicherungen}<br />
-            Letzte Änderung: {zeitpunkt(info.stand?.zeit ?? null)}{info.stand?.geraet_name ? ` (${info.stand.geraet_name})` : ''}{info.geraet ? ` · Dieses Gerät: ${info.geraet}` : ''}<br />
-            Letzte automatische Sicherung: {zeitpunkt(info.letzte_auto_sicherung ?? null)}
-          </p>
-        )}
       </div>
     </section>
   );
@@ -594,6 +614,7 @@ function Benutzer() {
   const verwalterNamen = (liste ?? []).filter((b) => b.verwalter && b.aktiv).map((b) => b.name).join(', ');
   const [neu, setNeu] = useState({ login: '', name: '' });
   const [einladung, setEinladung] = useState<Einladung | null>(null);
+  const [rechte, setRechte] = useState<Row | null>(null);
   const [meldung, setMeldung] = useState('');
   const tun = async (fn: () => Promise<unknown>, text: string) => {
     try { await fn(); setMeldung(text); reload(); } catch (err) { fehler(err); }
@@ -611,10 +632,11 @@ function Benutzer() {
         <thead><tr><th>Name</th><th>Benutzername</th><th>Status</th><th /></tr></thead>
         <tbody>{liste?.map((b) => (
           <tr key={b.id}><td>{b.name}</td><td>{b.login}</td>
-            <td>{!b.aktiv ? 'gesperrt' : b.eingeladen ? `eingeladen${b.einladung_bis ? ` (bis ${new Date(b.einladung_bis).toLocaleDateString('de-DE')})` : ''}` : 'aktiv'}{b.verwalter ? ' · Verwalter' : ''}{b.claude ? ' · Claude verbunden' : ''}
+            <td>{!b.aktiv ? 'gesperrt' : b.eingeladen ? `eingeladen${b.einladung_bis ? ` (bis ${new Date(b.einladung_bis).toLocaleDateString('de-DE')})` : ''}` : 'aktiv'}{b.verwalter ? ' · Verwalter' : ` · ${rollenText(b)}`}{b.claude ? ' · Claude verbunden' : ''}
               {b.passwort_anfrage && b.aktiv && <> <span className="chip gelb" title={`angefragt am ${new Date(b.passwort_anfrage).toLocaleString('de-DE')}`}>bittet um neues Passwort</span></>}</td>
             <td className="aktionen">
               {(verwalter || b.id === selbst?.id) && <button title="Neuer Einladungs-Link, z. B. bei vergessenem Passwort" onClick={() => tun(async () => zeigen(b, await call('einladungErneuern', b.id)), '')}>{b.eingeladen ? 'Einladung erneuern' : 'Passwort-Link'}</button>}
+              {verwalter && !b.verwalter && <button onClick={() => setRechte(b)}>Rolle & Bereiche…</button>}
               {verwalter && <button onClick={() => tun(() => call('benutzerAendern', b.id, { aktiv: !b.aktiv }), b.aktiv ? 'Gesperrt.' : 'Wieder aktiv.')}>{b.aktiv ? 'Sperren' : 'Entsperren'}</button>}
               {verwalter && b.aktiv && <button onClick={async () => {
                 if (!b.verwalter && !await bestaetigen(`${b.name} zum Verwalter machen? Verwalter können Personen einladen, sperren und für jeden ein neues Passwort setzen lassen.`)) return;
@@ -623,6 +645,7 @@ function Benutzer() {
             </td></tr>
         ))}</tbody>
       </table>
+      {rechte && <RechteBearbeiten b={rechte} fertig={(text) => { setRechte(null); if (text) { setMeldung(text); reload(); } }} />}
       {einladung ? <EinladungFertig e={einladung} schliessen={() => setEinladung(null)} /> : verwalter && (
         <div className="panel">
           <b>Person einladen</b>
@@ -644,6 +667,61 @@ function Benutzer() {
       <div className="buttons">
         <button onClick={() => abmelden().then(() => location.reload())}>Abmelden</button>
         {meldung && <span className="meldung">{meldung}</span>}
+      </div>
+    </div>
+  );
+}
+
+// „Mitarbeiter · ohne Finanzen“: the role and what differs from it, short for the table.
+function rollenText(b: Row) {
+  const r = ROLLEN[b.rolle ?? 'voll'] ?? ROLLEN.voll;
+  const ab = Object.entries((b.bereiche ?? {}) as Record<string, boolean>);
+  const name = (k: string) => BEREICHE.find(([x]) => x === k)?.[1] ?? k;
+  const extra = [...ab.filter(([, v]) => v).map(([k]) => `+ ${name(k)}`), ...ab.filter(([, v]) => !v).map(([k]) => `ohne ${name(k)}`)];
+  return [r.name, ...extra, b.welten ? `nur ${b.welten === 'weg' ? 'WEG' : 'Privat'}` : ''].filter(Boolean).join(' · ');
+}
+
+// Role, areas and world of one user (E-14). The template ticks its areas; a tick changed by hand is kept as the user's
+// own switch, so a later change of the template still applies to the rest.
+function RechteBearbeiten(props: { b: Row; fertig: (text?: string) => void }) {
+  const [rolle, setRolle] = useState<string>(props.b.rolle ?? 'voll');
+  const [eigene, setEigene] = useState<Partial<Record<Bereich, boolean>>>(props.b.bereiche ?? {});
+  const [welten, setWelten] = useState<string | null>(props.b.welten ?? null);
+  const sichtbar = sichtbareBereiche({ rolle, bereiche: eigene });
+  const vorlage = new Set(ROLLEN[rolle]?.bereiche ?? []);
+  const umschalten = (k: Bereich, an: boolean) => {
+    const neu = { ...eigene };
+    // Back to what the template says: no own switch any more.
+    if (an === vorlage.has(k)) delete neu[k]; else neu[k] = an;
+    setEigene(neu);
+  };
+  return (
+    <div className="panel">
+      <b>Rolle und Bereiche für {props.b.name}</b>
+      <p className="hinweis klein">Bereiche werden ein- oder ausgeblendet. Sie sind keine Sperre der Daten: Wer einen Bereich nicht sieht, kann
+        dieselben Daten über Claude oder verknüpfte Seiten noch erreichen. Die Welt prüft der Server: Bei „nur Privat“ fehlen die WEG-Häuser in allen Hauslisten,
+        WEG-Projekte, -Finanzen, -Dokumente und -Termine sind ausgeblendet, und ein WEG-Haus lässt sich nicht ändern.</p>
+      <div className="maske">
+        <label>Rolle<select value={rolle} onChange={(e) => { setRolle(e.target.value); setEigene({}); }}>
+          {Object.entries(ROLLEN).map(([k, r]) => <option key={k} value={k}>{r.name}</option>)}
+        </select></label>
+        <label>Welt<select value={welten ?? ''} onChange={(e) => setWelten(e.target.value || null)}>
+          <option value="">Privat und WEG</option><option value="privat">nur Privat</option><option value="weg">nur WEG</option>
+        </select></label>
+      </div>
+      <fieldset className="bereiche-wahl">
+        <legend>Sichtbare Bereiche</legend>
+        {BEREICHE.map(([k, name, was]) => (
+          <label key={k} className="check"><input type="checkbox" checked={sichtbar.has(k)} onChange={(e) => umschalten(k, e.target.checked)} />
+            <span>{name}{k in eigene && <span className="chip klein">{eigene[k] ? 'zusätzlich' : 'abgewählt'}</span>}<br /><span className="hinweis klein">{was}</span></span></label>
+        ))}
+        <p className="hinweis klein">Immer sichtbar: Cockpit, Aufgaben, Status, Ideen & Fehler und die Einstellungen (eigener Zugang, Passkeys, Abmelden).</p>
+      </fieldset>
+      <div className="buttons"><span className="spacer" />
+        <button onClick={() => props.fertig()}>Abbrechen</button>
+        <button className="primary" onClick={async () => {
+          try { await call('benutzerAendern', props.b.id, { rolle, bereiche: eigene, welten }); props.fertig('Rolle gespeichert. Sie gilt nach dem nächsten Laden der Seite des Benutzers.'); } catch (err) { fehler(err); }
+        }}>Speichern</button>
       </div>
     </div>
   );

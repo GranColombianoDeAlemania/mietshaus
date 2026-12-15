@@ -859,6 +859,34 @@ function client(adresse) {
     pruefe('WEG: aus der Welt Privat nicht zu ändern', privat.status >= 400, privat.status);
   }
 
+  // ---------- E-14 · Rollen: Vorlage, eigene Bereiche, eine Welt (vom Server geprüft) ----------
+  {
+    // A fresh session for Ben (earlier steps end his old one).
+    const ben = client(s.url);
+    await ben.anfrage('/api/anmelden', { methode: 'POST', json: { login: 'ben', passwort: 'auch-geheim-22' } });
+    const verboten = (p) => p.then(() => false, (e) => e.status === 403);
+    const mit = async (c, welt, fn, ...args) => {
+      const r = await c.anfrage('/api/call', { methode: 'POST', kopf: welt ? { 'X-Welt': welt } : {}, json: { fn, args } });
+      const j = await r.json();
+      if (!r.ok) throw Object.assign(new Error(j.fehler), { status: r.status });
+      return j.wert;
+    };
+    const wegHaus = await mit(anna, 'weg', 'neuesObjekt', { bezeichnung: 'WEG Rollenweg 1', art: 'weg', strasse: 'Rollenweg 1', plz: '10115', ort: 'Berlin' });
+    const sieht = async (welt) => (await mit(ben, welt, 'objekte', 'weg')).some((x) => x.id === wegHaus);
+    pruefe('E-14 Ohne Begrenzung sieht Ben das WEG-Haus', await sieht('weg'));
+    pruefe('E-14 Ben setzt sich keine Rolle und keine Welt', await verboten(ben.call('benutzerAendern', benId, { rolle: 'voll' })) && await verboten(ben.call('benutzerAendern', benId, { welten: null })));
+    await anna.call('benutzerAendern', benId, { rolle: 'hausmeister', bereiche: { stammdaten: true, kommunikation: false, quatsch: true }, welten: 'privat' });
+    const eintrag = (await anna.call('benutzerListe')).find((b) => b.id === benId);
+    pruefe('E-14 Rolle, eigene Bereiche (Unbekanntes verworfen) und Welt gespeichert', JSON.stringify([eintrag.rolle, eintrag.bereiche, eintrag.welten]) === JSON.stringify(['hausmeister', { stammdaten: true, kommunikation: false }, 'privat']), JSON.stringify(eintrag));
+    pruefe('E-14 Unbekannte Rolle abgelehnt', await anna.call('benutzerAendern', benId, { rolle: 'chef' }).then(() => false, () => true));
+    // Kept to Privat: neither the WEG world, „beide“ nor no header shows the WEG house.
+    pruefe('E-14 Nur Privat: WEG-Haus weder mit X-Welt weg noch beide noch ohne Kopf', !(await sieht('weg')) && !(await sieht('beide')) && !(await sieht(null)));
+    pruefe('E-14 Nur Privat: WEG-Haus nicht änderbar', await mit(ben, 'weg', 'save', 'objekte', { id: wegHaus, notiz: 'x' }).then(() => false, (e) => e.status >= 400));
+    pruefe('E-14 Der Verwalter sieht weiter beide Welten', (await mit(anna, 'weg', 'objekte', 'weg')).some((x) => x.id === wegHaus));
+    await anna.call('benutzerAendern', benId, { rolle: 'voll', bereiche: {}, welten: null });
+    pruefe('E-14 Begrenzung aufgehoben: Ben sieht das WEG-Haus wieder', await sieht('weg'));
+  }
+
   await anna.call('benutzerAendern', benId, { aktiv: false });
   pruefe('Deaktivierter Benutzer kann sich nicht anmelden', (await ben.anfrage('/api/anmelden', { methode: 'POST', json: { login: 'ben', passwort: 'auch-geheim-22' } })).status === 401);
   pruefe('Letzter aktiver Benutzer bleibt', await anna.call('benutzerAendern', 1, { aktiv: false }).then(() => false, (e) => /Mindestens ein Benutzer/.test(e.message)));

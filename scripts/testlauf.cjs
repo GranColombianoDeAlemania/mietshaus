@@ -1861,6 +1861,21 @@ async function robustheit() {
   gleich('F-064 Gegenprobe: die alte Regel ließ den Hinweis nach dem Wiederverbinden stehen', alteRegel(faelle[1][0], true), true);
 }
 
+// E-14: Roles. Expected by hand from the templates in src/rollen.ts.
+{
+  const r = oberflaechenModul('src/rollen.ts', ['BEREICHE', 'ROLLEN', 'sichtbareBereiche', 'bereichVonSeite', 'seiteErlaubt']);
+  const liste = (b) => [...r.sichtbareBereiche(b)].sort();
+  gleich('E-14 Hausmeister sieht Dokumente, Verwaltung, Kommunikation', liste({ rolle: 'hausmeister' }), ['dokumente', 'kommunikation', 'verwaltung']);
+  gleich('E-14 Eigene Bereiche: + Stammdaten, ohne Kommunikation', liste({ rolle: 'hausmeister', bereiche: { stammdaten: true, kommunikation: false } }), ['dokumente', 'stammdaten', 'verwaltung']);
+  gleich('E-14 Mitarbeiter ohne Finanzen', liste({ rolle: 'mitarbeiter' }).includes('finanzen'), false);
+  gleich('E-14 Verwalter und unbekannte Rolle sehen alles', [r.sichtbareBereiche({ verwalter: true, rolle: 'hausmeister' }).size, r.sichtbareBereiche({ rolle: 'gibtsnicht' }).size, r.sichtbareBereiche(null).size], [9, 9, 9]);
+  const seiten = [{ id: 'buchen', gruppe: 'Buchhaltung' }, { id: 'fbuchungen', gruppe: 'Finanzen', modi: ['finanz'] }, { id: 'fcockpit', gruppe: 'Start', modi: ['finanz'] },
+    { id: 'zeitplan', gruppe: 'Projekte', modi: ['projekt'] }, { id: 'einstellungen', gruppe: 'System' }, { id: 'protokoll', gruppe: 'System' }, { id: 'aufgaben', gruppe: 'Start' }];
+  gleich('E-14 Bereich je Seite', seiten.map((x) => r.bereichVonSeite(x)), ['buchhaltung', 'finanzen', 'finanzen', 'projekte', null, 'system', null]);
+  const hm = r.sichtbareBereiche({ rolle: 'hausmeister' });
+  gleich('E-14 Hausmeister: Buchungen und Protokoll aus, Einstellungen und Aufgaben an', seiten.map((x) => r.seiteErlaubt(x, hm)), [false, false, false, false, true, false, true]);
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); }).finally(() => {
   console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
   process.exitCode = falsch ? 1 : 0;

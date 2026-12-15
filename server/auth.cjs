@@ -40,13 +40,18 @@ function bremse() {
   };
 }
 
+const jsonOder = (t, ersatz) => { try { const v = JSON.parse(t ?? 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : ersatz; } catch { return ersatz; } };
+const ROLLEN = new Set(['voll', 'mitarbeiter', 'buchhaltung', 'hausmeister']);
+const BEREICHE = new Set(['dokumente', 'stammdaten', 'buchhaltung', 'abrechnung', 'verwaltung', 'kommunikation', 'projekte', 'finanzen', 'system']);
+
 module.exports = function auth(rawDb) {
   const db = () => rawDb();
   const pruefePasswort = (p) => {
     if (typeof p !== 'string' || p.length < 10) throw new Error('Das Passwort braucht mindestens 10 Zeichen.');
   };
   const oeffentlich = (b) => b && { id: b.id, login: b.login, name: b.name, aktiv: !!b.aktiv, verwalter: !!b.verwalter, claude: !!b.claude_token_hash, erstellt: b.erstellt,
-    eingeladen: b.passwort_hash === KEIN_PASSWORT, einladung_bis: b.einladung_bis ?? null, email: b.email ?? null, passwort_anfrage: b.passwort_anfrage ?? null };
+    eingeladen: b.passwort_hash === KEIN_PASSWORT, einladung_bis: b.einladung_bis ?? null, email: b.email ?? null, passwort_anfrage: b.passwort_anfrage ?? null,
+    rolle: b.rolle ?? 'voll', bereiche: jsonOder(b.bereiche, {}), welten: b.welten === 'privat' || b.welten === 'weg' ? b.welten : null };
   const anzahl = () => db().prepare('SELECT count(*) AS n FROM benutzer').get().n;
   // At least one active Verwalter stays, else nobody could manage the users any more.
   const letzterVerwalter = (id) => !!db().prepare('SELECT verwalter FROM benutzer WHERE id = ? AND aktiv = 1').get(id)?.verwalter
@@ -71,7 +76,21 @@ module.exports = function auth(rawDb) {
       const r = db().prepare('INSERT INTO benutzer (login, name, passwort_hash, verwalter) VALUES (?, ?, ?, ?)').run(login, (name || login).trim(), hashen(passwort), anzahl() === 0 ? 1 : 0);
       return Number(r.lastInsertRowid);
     },
-    aendern: (id, { name, passwort, aktiv, verwalter }) => {
+    aendern: (id, { name, passwort, aktiv, verwalter, rolle, bereiche, welten }) => {
+      // Role, own switches and world (E-14); checked here so nothing odd lands in the table.
+      if (rolle !== undefined) {
+        if (!ROLLEN.has(rolle)) throw new Error('Unbekannte Rolle.');
+        db().prepare('UPDATE benutzer SET rolle = ? WHERE id = ?').run(rolle, id);
+      }
+      if (bereiche !== undefined) {
+        const b = bereiche && typeof bereiche === 'object' && !Array.isArray(bereiche) ? bereiche : {};
+        const sauber = Object.fromEntries(Object.entries(b).filter(([k, v]) => BEREICHE.has(k) && typeof v === 'boolean'));
+        db().prepare('UPDATE benutzer SET bereiche = ? WHERE id = ?').run(Object.keys(sauber).length ? JSON.stringify(sauber) : null, id);
+      }
+      if (welten !== undefined) {
+        if (welten !== null && welten !== 'privat' && welten !== 'weg') throw new Error('Welt ist „privat“, „weg“ oder beide.');
+        db().prepare('UPDATE benutzer SET welten = ? WHERE id = ?').run(welten, id);
+      }
       if (verwalter !== undefined) {
         if (!verwalter && letzterVerwalter(id)) throw new Error('Mindestens ein aktiver Verwalter muss bleiben.');
         db().prepare('UPDATE benutzer SET verwalter = ? WHERE id = ?').run(verwalter ? 1 : 0, id);

@@ -54,3 +54,13 @@
 | Verbesserungen | alle vier: F-035 Zähler im Änderungsprotokoll, F-036 Zinsen abschnittsweise, Häuser archivieren statt löschen, zentrale Weltprüfung beim Speichern |
 | Runde 2 | WEG-Ablauf komplett über den Server |
 
+
+## E-14 · Einstellungen gliedern, Rollen für Benutzer (Katalog vom 2026-12-15)
+| Frage | Entscheidung |
+|---|---|
+| Gliederung der Einstellungen | Seitenleiste mit sechs Gruppen: Allgemein & Darstellung, Benutzer & Zugang, Dokumente & Automatik, Buchhaltung & Steuer, Verbindung & Geräte, Sicherung & System. Am Handy erst die Liste, dann die Gruppe auf eigener Seite. |
+| Rollenmodell | Vorlagen (Vollzugriff, Mitarbeiter, Buchhaltung, Hausmeister), je Benutzer einzelne Bereiche zusätzlich an oder ab. Ein Verwalter sieht immer alles, damit sich niemand aussperrt. |
+| Feinheit der Rechte | nur sichtbar/unsichtbar je Bereich. Das ist keine Datensperre; so steht es auch am Dialog. |
+| Begrenzung | nur Welten (Privat, WEG), nicht einzelne Häuser. Der Server erzwingt die Welt des Benutzers für jede Anfrage, auch für Claude und das Kalender-Abo. |
+
+**Grenze der Welt-Begrenzung (offen gelassen, kein eindeutiger kleiner Fix):** WEG-Häuser fehlen in allen Hauslisten und lassen sich nicht ändern. Projekte, Finanzen, Dokumente, Vorgänge und Termine filtert der Server nach der Welt. Eine Fachfunktion, die direkt mit der Nummer eines WEG-Hauses aufgerufen wird, prüft die Begrenzung dagegen nicht einzeln, etwa eine Abrechnung über die Schnittstelle. Eine vollständige Sperre bräuchte eine Prüfung in jeder Fachfunktion.
