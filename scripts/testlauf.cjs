@@ -1874,6 +1874,23 @@ async function robustheit() {
   gleich('E-14 Bereich je Seite', seiten.map((x) => r.bereichVonSeite(x)), ['buchhaltung', 'finanzen', 'finanzen', 'projekte', null, 'system', null]);
   const hm = r.sichtbareBereiche({ rolle: 'hausmeister' });
   gleich('E-14 Hausmeister: Buchungen und Protokoll aus, Einstellungen und Aufgaben an', seiten.map((x) => r.seiteErlaubt(x, hm)), [false, false, false, false, true, false, true]);
+  // Every target of the command palette names a group the settings page has, and every hint „Einstellungen → X“ has a target.
+  const ziele = oberflaechenModul('src/einstellungsziele.ts', ['EINSTELLUNGS_ZIELE'], { window: {}, localStorage: {} }).EINSTELLUNGS_ZIELE;
+  const quelle = require('fs').readFileSync('src/views/Einstellungen.tsx', 'utf8');
+  const gruppenIds = [...quelle.matchAll(/\{ id: '([a-z]+)', titel:/g)].map((m) => m[1]);
+  gleich('E-14 Palette: jedes Ziel hat seine Gruppe', ziele.filter((z) => !gruppenIds.includes(z.gruppe)).map((z) => z.label), []);
+  gleich('E-14 Palette: jede Gruppe hat ein Ziel', gruppenIds.filter((g) => !ziele.some((z) => z.gruppe === g)), []);
+}
+
+// E-15: The phone menu. Every page named exists, none is both in the menu core and read-only, and the core is short.
+{
+  const fs = require('fs');
+  const ids = new Set([...fs.readFileSync('src/App.tsx', 'utf8').matchAll(/^  \{ id: '([a-z]+)'/gm)].map((m) => m[1]));
+  const lesen = (name) => [...new RegExp(`${name} = new Set\\(\\[([^\\]]+)\\]`).exec(fs.readFileSync('src/handy.tsx', 'utf8'))[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
+  const kern = lesen('HANDY_KERN'), nurLesen = lesen('NUR_LESEN_HANDY');
+  gleich('E-15 Alle Handy-Seiten gibt es', [...kern, ...nurLesen].filter((x) => !ids.has(x)), []);
+  gleich('E-15 Nichts ist Kern und nur-lesen zugleich', kern.filter((x) => nurLesen.includes(x)), []);
+  gleich('E-15 Kern: 19 von über 50 Seiten (Miete 14, dazu Projekte und Finanzen)', [kern.length, ids.size > 50], [19, true]);
 }
 
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); }).finally(() => {

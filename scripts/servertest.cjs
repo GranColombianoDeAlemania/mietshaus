@@ -882,6 +882,12 @@ function client(adresse) {
     // Kept to Privat: neither the WEG world, „beide“ nor no header shows the WEG house.
     pruefe('E-14 Nur Privat: WEG-Haus weder mit X-Welt weg noch beide noch ohne Kopf', !(await sieht('weg')) && !(await sieht('beide')) && !(await sieht(null)));
     pruefe('E-14 Nur Privat: WEG-Haus nicht änderbar', await mit(ben, 'weg', 'save', 'objekte', { id: wegHaus, notiz: 'x' }).then(() => false, (e) => e.status >= 400));
+    // The specialist functions too (security skill: a limit with a hole is worse than none, because it is believed).
+    const fach = await Promise.all([['einheiten', wegHaus], ['konten', wegHaus], ['buchungen', wegHaus], ['offenePosten', wegHaus]].map(([fn, ...args]) => mit(ben, 'privat', fn, ...args).then(() => fn, (e) => (e.status >= 400 ? null : fn))));
+    pruefe('E-14 Nur Privat: Fachfunktionen mit WEG-Hausnummer abgelehnt', fach.every((x) => x === null), JSON.stringify(fach));
+    const wegKonto = (await mit(anna, 'weg', 'konten', wegHaus))[0]?.id;
+    pruefe('E-14 Nur Privat: Kontoauszug eines WEG-Kontos abgelehnt', wegKonto > 0 && await mit(ben, 'privat', 'kontoauszug', wegKonto, '2026-01-01', '2026-12-31').then(() => false, (e) => e.status >= 400), String(wegKonto));
+    pruefe('E-14 … mit eigener Hausnummer erlaubt', await mit(ben, 'privat', 'einheiten', o).then(() => true, (e) => e.message));
     pruefe('E-14 Der Verwalter sieht weiter beide Welten', (await mit(anna, 'weg', 'objekte', 'weg')).some((x) => x.id === wegHaus));
     await anna.call('benutzerAendern', benId, { rolle: 'voll', bereiche: {}, welten: null });
     pruefe('E-14 Begrenzung aufgehoben: Ben sieht das WEG-Haus wieder', await sieht('weg'));

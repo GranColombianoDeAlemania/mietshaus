@@ -18,6 +18,8 @@ import { aktionSetzen } from './aktion';
 import { anzeige } from './anzeige';
 import { weltSetzen, WELT_NAME, type Welt } from './welt';
 import { seiteErlaubt, sichtbareBereiche } from './rollen';
+import { EINSTELLUNGS_ZIELE, einstellungGruppeOeffnen } from './einstellungsziele';
+import { HANDY_KERN, NUR_LESEN_HANDY, NurLesen } from './handy';
 import { DETAILSEITEN, NaviContext, zielAusKey, type Ort, type PfadTeil, type Ziel } from './navi';
 import * as I from 'lucide-react';
 
@@ -568,6 +570,8 @@ export default function App(props: { benutzer?: Row | null }) {
   // ---------- what to show ----------
   const objekt = objekte?.find((o) => o.id === objektId);
   const sichtbar = SEITEN.filter((s) => sichtbarIn(s, modus) && seiteErlaubt(s, bereiche));
+  // Phone (E-15): the short menu, until „Alle Seiten“ is tapped.
+  const [alleSeiten, setAlleSeiten] = useState(false);
   const detail = DETAILSEITEN.includes(seite);
   const aktiv = detail ? null : sichtbar.find((s) => s.id === seite) ?? sichtbar.find((s) => s.gruppe === 'Start') ?? sichtbar[0];
   const markiert = detail ? LISTE_ZU_DETAIL[seite] : MENUE_FUER[aktiv?.id ?? ''] ?? aktiv?.id;
@@ -637,6 +641,9 @@ export default function App(props: { benutzer?: Row | null }) {
     { label: 'Glas-Effekt an / aus', stichworte: 'liquid glass transparenz darstellung', icon: I.Sparkles,
       run: () => anzeige.setzeGlas(document.documentElement.dataset.glas === 'an' ? 'aus' : 'an') },
     { label: 'Datensicherung erstellen', stichworte: 'backup', icon: I.Download, run: () => { window.hv.sicherung(); } },
+    // Each part of the settings by its own name, so „Einstellungen → Datensicherung“ is found without knowing the group.
+    ...EINSTELLUNGS_ZIELE.filter((z) => z.gruppe !== 'benutzer' || props.benutzer).map((z) => ({ label: `Einstellungen: ${z.label}`, stichworte: `einstellungen ${z.stichworte}`, icon: I.Settings,
+      run: () => { einstellungGruppeOeffnen(z.gruppe); zu({ seite: 'einstellungen' }); } })),
     ...sichtbar.map((x) => ({ label: `Gehe zu: ${labelVon(x, modus)}`, stichworte: x.gruppe, icon: ICON[x.id], run: () => zu({ seite: x.id }) })),
   ];
 
@@ -675,7 +682,7 @@ export default function App(props: { benutzer?: Row | null }) {
         </div>
       );
     }
-    return aktiv.render(ctx);
+    return NUR_LESEN_HANDY.has(aktiv.id) ? <NurLesen key={aktiv.id}>{aktiv.render(ctx)}</NurLesen> : aktiv.render(ctx);
   }
 
   return (
@@ -707,7 +714,7 @@ export default function App(props: { benutzer?: Row | null }) {
               <button key={m} role="tab" className={`modus-${m}`} aria-selected={modus === m} onClick={() => wechsle(m)}><Bild name={MODUS_SYMBOL[m]} groesse={26} ersatz={Icon} /><span>{l}</span></button>
             ))}
           </div>
-          <nav>
+          <nav className={alleSeiten ? 'alle-seiten' : 'kurz'}>
             {favSeiten.length > 0 && (
               <div className="navgruppe favoriten">
                 <h4><button disabled>Favoriten</button></h4>
@@ -726,12 +733,12 @@ export default function App(props: { benutzer?: Row | null }) {
             {gruppen.map((g) => {
               const zu_ = zugeklappt.includes(g) && !sichtbar.some((x) => x.gruppe === g && x.id === markiert);
               return (
-                <div key={g} className={`navgruppe${zu_ ? ' zu' : ''}`}>
+                <div key={g} className={`navgruppe${zu_ ? ' zu' : ''}${sichtbar.some((x) => x.gruppe === g && HANDY_KERN.has(x.id)) ? '' : ' ohne-kern'}`}>
                   <h4><button onClick={() => klappen(g)} onContextMenu={(e) => gruppeMenue(e, g)} aria-expanded={!zu_} title="Klicken zum Ein- oder Ausklappen">{g}<I.ChevronDown size={13} /></button></h4>
                   {!zu_ && sichtbar.filter((s) => s.gruppe === g && s.imMenue !== false).map((s) => {
                     const Icon = ICON[s.id] ?? I.Dot;
                     return (
-                      <div key={s.id}>
+                      <div key={s.id} className={HANDY_KERN.has(s.id) || markiert === s.id ? 'kern' : 'nicht-kern'}>
                         <button className={`eintrag${markiert === s.id ? ' active' : ''}`} onClick={() => zu({ seite: s.id })} onContextMenu={(e) => eintragMenue(e, s.id)}>
                           {SEITEN_SYMBOL[s.id] ? <Bild name={SEITEN_SYMBOL[s.id]} groesse={22} ersatz={Icon} /> : <Icon size={16} strokeWidth={1.9} />}<span className="text">{labelVon(s, modus)}</span>
                           {s.id === 'postfach' && !!postfach && <span className="zaehler">{postfach}</span>}
@@ -757,6 +764,9 @@ export default function App(props: { benutzer?: Row | null }) {
                 </div>
               );
             })}
+            {/* Phone only (CSS): the full list one tap away. */}
+            <button className="alle-seiten-knopf" aria-expanded={alleSeiten} onClick={(e) => { e.stopPropagation(); setAlleSeiten(!alleSeiten); }}>
+              {alleSeiten ? 'Nur das Wichtigste zeigen' : 'Alle Seiten …'}</button>
           </nav>
         </aside>
         <header className="kopfleiste">

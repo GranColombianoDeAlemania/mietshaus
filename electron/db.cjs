@@ -1785,6 +1785,34 @@ function api(db) {
   // The same for a deleted record brought back from the change log (rueckgaengig): it does not exist yet, so its world
   // comes from its links and its own world column. Returns those world columns, which the form (TABLES) leaves out –
   // without them a WEG project came back as a private one (F-033).
+  // A user kept to one world (E-14): every function taking a house, flat or project by its number checks that record's
+  // world first, so the limit holds for the specialist functions too (an annual statement, a booking), not only for the
+  // lists. The numbers are found by the parameter names, so a new function with `objektId` is covered without a list.
+  // kontoId is a house account, except in the finances (fin…), where it is an account of the world's own money.
+  const BEGRENZT_PARAM = { objektId: 'objekt', objekt_id: 'objekt', einheitId: 'einheit', projektId: 'projekt', dokumentId: 'dokument', vertragId: 'vertrag', kontoId: 'konto' };
+  const begrenztArt = (fn, param) => (param === 'kontoId' && fn.startsWith('fin') ? 'fin_konto' : BEGRENZT_PARAM[param]);
+  const begrenztWelt = (art, id) => (art === 'vertrag' ? wl.von('einheit', get('SELECT einheit_id FROM mietverhaeltnisse WHERE id = ?', id)?.einheit_id) : wl.von(art, id));
+  const parameterNamen = (fn) => {
+    const q = Function.prototype.toString.call(fn);
+    const m = /^(?:async\s*)?(?:function\s*\w*\s*)?\(([^)]*)\)/.exec(q) ?? /^(?:async\s+)?(\w+)\s*=>/.exec(q);
+    return m ? m[1].split(',').map((x) => /^\s*(\w+)/.exec(x)?.[1] ?? null) : [];
+  };
+  function begrenzungAnlegen(ziel) {
+    for (const [name, fn] of Object.entries(ziel)) {
+      if (typeof fn !== 'function') continue;
+      const stellen = parameterNamen(fn).map((n, i) => [i, begrenztArt(name, n)]).filter(([, art]) => art);
+      if (!stellen.length) continue;
+      ziel[name] = function (...args) {
+        const b = get(`SELECT ${BEGRENZT} AS w`)?.w;
+        if (b) for (const [i, art] of stellen) {
+          const w = args[i] == null || args[i] === '' ? null : begrenztWelt(art, args[i]);
+          if ((w === 'privat' || w === 'weg') && w !== b) throw new Error(`Dein Zugang gilt nur für die Welt ${weltModul.NAME[b]}.`);
+        }
+        return fn.apply(this, args);
+      };
+      ziel[name].begrenzt = stellen.length;
+    }
+  }
   function begrenztPruefen(objektId) {
     const b = get(`SELECT ${BEGRENZT} AS w`)?.w;
     const w = b && weltModul.weltVonArt(get('SELECT art FROM objekte WHERE id = ?', objektId)?.art);
@@ -2523,6 +2551,7 @@ function api(db) {
     // Changes made elsewhere (e.g. by Claude through the MCP connection) bump this number.
     datenVersion: () => db.prepare('PRAGMA data_version').get().data_version,
   };
+  begrenzungAnlegen(alles);
   return alles;
 }
 

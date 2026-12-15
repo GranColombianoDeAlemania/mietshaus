@@ -63,4 +63,13 @@
 | Feinheit der Rechte | nur sichtbar/unsichtbar je Bereich. Das ist keine Datensperre; so steht es auch am Dialog. |
 | Begrenzung | nur Welten (Privat, WEG), nicht einzelne Häuser. Der Server erzwingt die Welt des Benutzers für jede Anfrage, auch für Claude und das Kalender-Abo. |
 
-**Grenze der Welt-Begrenzung (offen gelassen, kein eindeutiger kleiner Fix):** WEG-Häuser fehlen in allen Hauslisten und lassen sich nicht ändern. Projekte, Finanzen, Dokumente, Vorgänge und Termine filtert der Server nach der Welt. Eine Fachfunktion, die direkt mit der Nummer eines WEG-Hauses aufgerufen wird, prüft die Begrenzung dagegen nicht einzeln, etwa eine Abrechnung über die Schnittstelle. Eine vollständige Sperre bräuchte eine Prüfung in jeder Fachfunktion.
+**Welt-Begrenzung, nachgeschärft nach der Prüfung mit dem Sicherheits-Skill:** Eine Begrenzung mit Loch ist schlimmer als keine, weil man ihr vertraut. Deshalb prüft jetzt jede Fachfunktion mit Haus-, Wohnungs-, Projekt-, Vertrags-, Konto- oder Dokumentnummer zuerst deren Welt, nicht nur die Listen. Das sind 83 Funktionen; sie werden über die Parameternamen gefunden, eine neue Funktion mit `objektId` ist also ohne Liste dabei. Die Gegenprobe ist belegt: Ohne die Prüfung schlägt der Servertest fehl. Die Finanzen nehmen ihre Welt ohnehin vom Server.
+**Bewusst nicht begrenzt:** Personen (Adressbuch), weil Mieter und Eigentümer in beiden Welten vorkommen können.
+
+## E-15 · Handy auf das Wesentliche (Katalog vom 2026-12-15)
+| Frage | Entscheidung |
+|---|---|
+| Menü am Handy | Unterwegs-Kern: Cockpit, Aufgaben, Postfach, Vorgänge, Kalender, Adressbuch, Objekte, Einheiten, Zähler, Begehungen, Übergaben, Schlüssel; in Projekten zusätzlich Zeitplan, Fotos, Einkaufen. |
+| Übrige Seiten | hinter „Alle Seiten“ am Ende des Menüs; Suche und Links öffnen weiter jede Seite. |
+| Untere Leiste | bleibt: Postfach · Aufgaben · Foto · Mitteilungen · Mehr. |
+| Inhalte | Cockpit am Handy kürzer (heute fällig, offene Vorgänge, neue Belege; Kennzahlen und Diagramme nur am großen Bildschirm). Schwere Seiten (Buchungen, Abrechnungen, Wirtschaftsplan) am Handy nur zum Ansehen. |

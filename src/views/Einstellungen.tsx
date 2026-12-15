@@ -200,6 +200,12 @@ export function Einstellungen() {
   ].filter((g) => g.teile.length);
   const [gewaehlt, setGewaehlt] = useState<string | null>(() => { try { return localStorage.getItem('einstellungen_gruppe'); } catch { return null; } });
   const waehlen = (id: string | null) => { setGewaehlt(id); try { if (id) localStorage.setItem('einstellungen_gruppe', id); } catch {} };
+  // From the command palette (⌘K) while the page is already open.
+  useEffect(() => {
+    const auf = (e: Event) => setGewaehlt((e as CustomEvent<string>).detail);
+    window.addEventListener('einstellungen-gruppe', auf);
+    return () => window.removeEventListener('einstellungen-gruppe', auf);
+  }, []);
   const aktiv = gruppen.find((g) => g.id === gewaehlt) ?? null;
 
   return (
@@ -209,7 +215,7 @@ export function Einstellungen() {
       <div className={`einst-layout${aktiv ? ' mit-auswahl' : ''}`}>
         <nav className="einst-nav" aria-label="Bereiche der Einstellungen">
           {gruppen.map((g) => (
-            <button key={g.id} className={g.id === (aktiv ?? gruppen[0]).id ? 'aktiv' : ''} aria-current={g.id === aktiv?.id ? 'page' : undefined} onClick={() => waehlen(g.id)}>{g.titel}</button>
+            <button key={g.id} className={g.id === aktiv?.id ? 'aktiv' : !aktiv && g === gruppen[0] ? 'aktiv vorgabe' : ''} aria-current={g.id === (aktiv ?? gruppen[0]).id ? 'page' : undefined} onClick={() => waehlen(g.id)}>{g.titel}</button>
           ))}
         </nav>
         <div className="einst-inhalt">
@@ -698,11 +704,10 @@ function RechteBearbeiten(props: { b: Row; fertig: (text?: string) => void }) {
   return (
     <div className="panel">
       <b>Rolle und Bereiche für {props.b.name}</b>
-      <p className="hinweis klein">Bereiche werden ein- oder ausgeblendet. Sie sind keine Sperre der Daten: Wer einen Bereich nicht sieht, kann
-        dieselben Daten über Claude oder verknüpfte Seiten noch erreichen. Die Welt prüft der Server: Bei „nur Privat“ fehlen die WEG-Häuser in allen Hauslisten,
-        WEG-Projekte, -Finanzen, -Dokumente und -Termine sind ausgeblendet, und ein WEG-Haus lässt sich nicht ändern.</p>
+      <p className="hinweis klein"><b>Bereiche</b> blendet die App nur aus. Wer einen Bereich nicht sieht, erreicht dieselben Daten noch über Claude oder Verknüpfungen.
+        <br /><b>Welt</b> sperrt der Server: Bei „nur Privat“ zeigt und ändert der Zugang nichts aus der WEG – keine Häuser, Konten, Verträge, Projekte, Finanzen oder Dokumente.</p>
       <div className="maske">
-        <label>Rolle<select value={rolle} onChange={(e) => { setRolle(e.target.value); setEigene({}); }}>
+        <label>Rolle<select className="rollen-wahl" value={rolle} onChange={(e) => { setRolle(e.target.value); setEigene({}); }}>
           {Object.entries(ROLLEN).map(([k, r]) => <option key={k} value={k}>{r.name}</option>)}
         </select></label>
         <label>Welt<select value={welten ?? ''} onChange={(e) => setWelten(e.target.value || null)}>

@@ -392,6 +392,13 @@ How the depth was found: the installer of a personal finance program the user ow
 - Private finances: „Differenz ausbuchen“ (reconciliation), payment history of a contract, price history of a security.
 - Inbox on the phone: 44 px tap areas for boxes and bin, own hint text. Tasks: delete in the embedded task sheet.
 
+### 0.34.0 – settings in groups, roles, the phone on the essentials (E-14, E-15)
+- Settings: a sidebar with six groups (on the phone: the list, then the group on its own page); every part is found by its own name in the command palette (⌘K), e.g. „Einstellungen: Datensicherung“.
+- Roles per user: templates (full access, staff, bookkeeping, caretaker) with areas switched on or off by hand; areas are only shown or hidden. A Verwalter always sees everything.
+- A user kept to one world (only Privat / only WEG): the server forces that world on every request, also for Claude and the calendar feed; houses of the other world are missing from every list, and 83 functions taking a house, flat, project, contract, account or document number check its world first.
+- Phone: a short menu of 13 pages for work on the way, „Alle Seiten …“ for the rest; the cockpit shows what is due; bookings, operating costs, annual statement and budget plan only to look at.
+- The banner „Keine Verbindung“ goes once the server answers again; a hanging request no longer blocks the outbox (F-064).
+
 ### 0.33.0 – the owner's decisions on the test run (E-13)
 - Garage or parking space linked to the flat's contract (file → „Garage / Stellplatz“): own item in the rent, counts as let, its share of the key „Einheiten“ goes to the flat's contract, the statement names both; a garage without a contract is vacancy with a cockpit hint.
 - First rent on a mid-month move-in due on the 3rd working day from move-in, the partial month is charged; the option „Mietmonat ab Einzug“ is gone for new contracts (running ones are listed in the check report).

@@ -54,7 +54,7 @@ export function Uebersicht(props: { modus: Modus; objekte: Row[]; oeffne: (seite
       </p>
 
       {start && !start.fertig && !start.ausgeblendet && (
-        <div className="panel">
+        <div className="panel nur-gross">
           <div className="panelkopf"><h3>Erste Schritte</h3>
             <button className="link klein" onClick={async () => { await call('ersteSchritteAusblenden'); ladeStart(); }}>Ausblenden</button></div>
           <ul className="checkliste">
@@ -74,9 +74,10 @@ export function Uebersicht(props: { modus: Modus; objekte: Row[]; oeffne: (seite
         </div>
       )}
 
-      {jahreswechselZeit() && (!start || start.fertig || start.ausgeblendet) && <Jahreswechsel kompakt />}
+      {jahreswechselZeit() && (!start || start.fertig || start.ausgeblendet) && <div className="nur-gross"><Jahreswechsel kompakt /></div>}
 
-      <CockpitKpis c={c} weg={weg} />
+      {/* Phone (E-15): what to do and what is due; figures and hints only on a wide screen. */}
+      <div className="nur-gross"><CockpitKpis c={c} weg={weg} /></div>
 
       <div className="cockpit-raster">
         <div className="panel">
@@ -134,7 +135,7 @@ export function Uebersicht(props: { modus: Modus; objekte: Row[]; oeffne: (seite
             </div>
           )}
           {chancen.length > 0 && (
-            <div className="panel">
+            <div className="panel nur-gross">
               <div className="panelkopf"><h3>Chancen & Hinweise</h3></div>
               <ul className="hinweisliste">{chancen.map((h) => <Hinweis key={h.schluessel} h={h} oeffne={props.oeffne} reload={reload} />)}</ul>
             </div>
@@ -142,11 +143,13 @@ export function Uebersicht(props: { modus: Modus; objekte: Row[]; oeffne: (seite
         </div>
       </div>
 
-      <CockpitVorschau c={c} />
-      {!weg && <CockpitFruehwarnung c={c} />}
-      <CockpitRadar c={c}>{weg ? verlauf : null}</CockpitRadar>
-      <ObjektKacheln modus={props.modus} oeffne={props.oeffne} />
-      {!weg && <div className="kz-raster">{verlauf}</div>}
+      <div className="nur-gross">
+        <CockpitVorschau c={c} />
+        {!weg && <CockpitFruehwarnung c={c} />}
+        <CockpitRadar c={c}>{weg ? verlauf : null}</CockpitRadar>
+        <ObjektKacheln modus={props.modus} oeffne={props.oeffne} />
+        {!weg && <div className="kz-raster">{verlauf}</div>}
+      </div>
       {erledigen && <PflichtErledigen pflicht={erledigen} onClose={(ok) => { setErledigen(null); if (ok) ladePflichten(); }} />}
     </section>
   );
