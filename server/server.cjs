@@ -955,7 +955,7 @@ module.exports = { starten, VERSION };
 
 // Started directly (container): node server/server.cjs  – settings from the environment.
 // Emergency, e.g. the only Verwalter forgot the password and has no passkey:
-//   sudo docker exec mietshaus node server/server.cjs passwort-link <login>
+//   sudo /usr/local/bin/docker exec mietshaus node server/server.cjs passwort-link <login>
 // prints a one-time link to set a new password (as „Passwort-Link“ in the settings does).
 if (require.main === module) {
   const daten = process.env.MIETSHAUS_DATEN ?? '/daten';

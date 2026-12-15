@@ -73,7 +73,7 @@ function Anmelden(props: { einrichtung: boolean; fertig: () => void }) {
         <button type="submit" className="primary" disabled={laeuft || !login.trim()} onClick={anfragen}>Neues Passwort anfordern</button>
         <button type="button" className="link" onClick={() => { setVergessen(false); setFehler(''); }}>Zurück zur Anmeldung</button>
         <p className="klein hinweis">Du bist der einzige Verwalter und hast keine E-Mail hinterlegt? Dann auf dem NAS:
-          <code> sudo docker exec mietshaus node server/server.cjs passwort-link {login.trim() || '<benutzername>'}</code> – das zeigt einen Link für ein neues Passwort.</p>
+          <code> sudo /usr/local/bin/docker exec mietshaus node server/server.cjs passwort-link {login.trim() || '<benutzername>'}</code> – das zeigt einen Link für ein neues Passwort.</p>
       </>}
     </Rahmen>
   );

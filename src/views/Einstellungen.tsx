@@ -5,7 +5,7 @@ import { anleitungHtml, einladungsLink, verbindenLink, type Einladung } from '..
 import { ARTEN, homeBildschirmNoetig, pushAbo, pushAusschalten, pushEinschalten, pushMoeglich } from '../mitteilungen';
 import { useLoad } from '../useLoad';
 import { FormDialog } from '../Form';
-import { anzeige, SCHRIFTGROESSEN, type Glas, type SymbolStil, type Thema } from '../anzeige';
+import { anzeige, SCHRIFTGROESSEN, type Glas, type Stil, type SymbolStil, type Thema } from '../anzeige';
 import { strasseTeilen, strasseVerbinden } from '../adresse';
 import { orteZurPlz } from '../plz';
 import { Tabs } from '../ui';
@@ -32,7 +32,8 @@ const FELDER: [string, string][] = [
 // The versions of server, interface and Mac app, and „Nach Updates suchen“: the Mac app downloads and installs a newer
 // version at once (it restarts); the server on the NAS cannot update itself – for it the command to run there is shown.
 // An interface older than the server (kept by the browser) is reloaded with one tap.
-const UPDATE_BEFEHL = 'cd /volume2/mietshaus && sudo docker compose pull && sudo docker compose up -d && sudo docker image prune -f';
+// Full path to docker: on a Synology `sudo` does not know /usr/local/bin („docker: command not found“).
+const UPDATE_BEFEHL = 'cd /volume2/mietshaus && sudo /usr/local/bin/docker compose pull && sudo /usr/local/bin/docker compose up -d && sudo /usr/local/bin/docker image prune -f';
 function VersionUndUpdates(props: { info?: Row | null }) {
   const d = window.hvDesktop;
   const [server, setServer] = useState<Row | null>(null);
@@ -397,9 +398,14 @@ function Darstellung() {
   const [schrift, setSchrift] = useState(anzeige.schrift());
   const [glas, setGlas] = useState<Glas>(anzeige.glas());
   const [symbole, setSymbole] = useState<SymbolStil>(anzeige.symbole());
+  const [stil, setStil] = useState<Stil>(anzeige.stil());
   return (
     <div className="block">
       <h3>Darstellung</h3>
+      <div className="toolbar">
+        <span>Stil</span>
+        <Tabs tabs={[['klassisch', 'Klassisch'], ['warm', 'Warm (Claude)']]} value={stil} onChange={(x) => { anzeige.setzeStil(x); setStil(x); }} />
+      </div>
       <div className="toolbar">
         <span>Farbschema</span>
         <Tabs tabs={[['system', 'wie macOS'], ['hell', 'Hell'], ['dunkel', 'Dunkel']]} value={thema} onChange={(t) => { anzeige.setzeThema(t); setThema(t); }} />
@@ -413,7 +419,8 @@ function Darstellung() {
         <span style={{ marginLeft: 20 }}>Symbole</span>
         <Tabs tabs={[['illustriert', 'Illustriert'], ['schlicht', 'Schlicht']]} value={symbole} onChange={(x) => { anzeige.setzeSymbole(x); setSymbole(x); }} />
       </div>
-      <p className="klein hinweis">Gilt für dieses Gerät. Die Schrift lässt sich auch jederzeit mit ⌘+ und ⌘− anpassen. „Automatisch“ verzichtet auf das Glas,
+      <p className="klein hinweis">Gilt für dieses Gerät. „Warm (Claude)“: warme Töne, helle Seitenleiste, Überschriften und große Zahlen mit Serifen;
+        mit Hell und Dunkel kombinierbar. Die Schrift lässt sich auch jederzeit mit ⌘+ und ⌘− anpassen. „Automatisch“ verzichtet auf das Glas,
         wenn am Gerät „Transparenz reduzieren“ eingeschaltet ist.</p>
     </div>
   );

@@ -392,6 +392,15 @@ How the depth was found: the installer of a personal finance program the user ow
 - Private finances: „Differenz ausbuchen“ (reconciliation), payment history of a contract, price history of a security.
 - Inbox on the phone: 44 px tap areas for boxes and bin, own hint text. Tasks: delete in the embedded task sheet.
 
+### Next (unreleased) – warm look, selective click test (E-16)
+- Settings → Darstellung → Stil: „Klassisch“ or „Warm (Claude)“ per device, combined with light and dark (`data-stil` on the
+  root; tokens at the end of `src/styles.css`; contrast and completeness checked in `scripts/testlauf.cjs`). Also in the
+  command palette.
+- Click test: full run (with the phone pass) only on every second release, otherwise only the pages whose files changed
+  (`scripts/klickauswahl.cjs`; `npm run test:klick:voll` forces the full run).
+- Decided, not built yet: board column „Wartet“ with reason, lead time and oldest open task; a weekly goal and a streak
+  without overdue deadlines, switchable.
+
 ### 0.34.0 – settings in groups, roles, the phone on the essentials (E-14, E-15)
 - Settings: a sidebar with six groups (on the phone: the list, then the group on its own page); every part is found by its own name in the command palette (⌘K), e.g. „Einstellungen: Datensicherung“.
 - Roles per user: templates (full access, staff, bookkeeping, caretaker) with areas switched on or off by hand; areas are only shown or hidden. A Verwalter always sees everything.

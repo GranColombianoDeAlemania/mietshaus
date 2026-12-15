@@ -73,3 +73,11 @@
 | Übrige Seiten | hinter „Alle Seiten“ am Ende des Menüs; Suche und Links öffnen weiter jede Seite. |
 | Untere Leiste | bleibt: Postfach · Aufgaben · Foto · Mitteilungen · Mehr. |
 | Inhalte | Cockpit am Handy kürzer (heute fällig, offene Vorgänge, neue Belege; Kennzahlen und Diagramme nur am großen Bildschirm). Schwere Seiten (Buchungen, Abrechnungen, Wirtschaftsplan) am Handy nur zum Ansehen. |
+
+## E-16 · Lean, Spiel-Elemente, Claude-Stil (Katalog vom 2026-12-15)
+| Frage | Entscheidung |
+|---|---|
+| Lean im Aufgaben-Board | Spalte „Wartet“ mit Grund (Handwerker, Eigentümer, Mieter) und Tageszähler; darüber Durchlaufzeit (Ø Tage bis erledigt) und älteste offene Aufgabe. **Keine** Grenze für „In Arbeit“. |
+| Spiel-Elemente | dezent: Wochenziel-Balken und Serie „Wochen ohne überfällige Frist“, abschaltbar. Keine Punkte, Abzeichen oder Ranglisten zwischen Benutzern. |
+| Claude-Stil | nach dem Ansehen der Entwürfe: in den Einstellungen umschaltbar (Darstellung → Stil: Klassisch / Warm (Claude)), je Gerät, mit Hell und Dunkel kombinierbar. Warme Töne, helle Seitenleiste, Ton-Orange für Miete, Olive für WEG, Himmelblau für Projekte, Feige für Finanzen, Serifen für Titel und große Zahlen. Kontraste per Test ab 4,5:1. |
+Umgesetzt: der Stil-Umschalter. Lean und Spiel-Elemente noch nicht; Umsetzung erst auf Zuruf.

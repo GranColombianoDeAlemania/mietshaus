@@ -81,7 +81,7 @@ arbeiten“ zeigt sie weiter, aber ohne Abgleich).
 5. Notfall – du bist der einzige Verwalter, hast keine E-Mail hinterlegt und keinen Passkey: auf dem NAS
 
    ```
-   sudo docker exec mietshaus node server/server.cjs passwort-link <benutzername>
+   sudo /usr/local/bin/docker exec mietshaus node server/server.cjs passwort-link <benutzername>
    ```
 
    Das zeigt einen Link `https://<Adresse des Servers>/?einladung=…`; den Platzhalter durch die Adresse ersetzen,
@@ -112,7 +112,15 @@ Systemsteuerung → **Aufgabenplaner** → Erstellen → Geplante Aufgabe → Be
 - Benutzer: `root`, Zeitplan: z. B. sonntags 3:00
 - Script:
   ```bash
-  cd /volume1/docker/mietshaus-projekt && docker compose pull && docker compose up -d && docker image prune -f
+  cd /volume1/docker/mietshaus-projekt && /usr/local/bin/docker compose pull && /usr/local/bin/docker compose up -d && /usr/local/bin/docker image prune -f
+  ```
+  Den Pfad hinter `cd` an den Projektordner aus Schritt 2 anpassen (liegt er z. B. auf dem zweiten Volume:
+  `/volume2/mietshaus`). `docker` steht mit vollem Pfad da, weil `sudo` und der Aufgabenplaner `/usr/local/bin`
+  nicht kennen („docker: command not found“).
+
+**Server – sofort von Hand über SSH** (am Mac im Terminal, eine Zeile; IP und Ordner anpassen):
+  ```bash
+  ssh -t <benutzer>@<ip-der-synology> 'cd /volume1/docker/mietshaus-projekt && sudo /usr/local/bin/docker compose pull && sudo /usr/local/bin/docker compose up -d && sudo /usr/local/bin/docker image prune -f'
   ```
 Vor einer Änderung am Datenbankschema legt der Server selbst eine Sicherung an. Von Hand geht es genauso: Container
 Manager → Projekt `mietshaus` → **Aktion → Erstellen**. In der App zeigt Einstellungen → Status, ob eine neuere

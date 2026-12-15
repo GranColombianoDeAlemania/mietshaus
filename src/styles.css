@@ -1494,3 +1494,59 @@ dl.kv dd { margin: 0; }
   .nur-lesen-hinweis { display: block; margin: 0 0 8px; }
   .nur-lesen [data-nur-lesen] { opacity: 0.45; }
 }
+
+/* ---------- Stil „Warm (Claude)“ (Einstellungen → Darstellung; data-stil on the root) ----------
+   Ivory ground, warm greys, a light sidebar, Clay as the rental accent and the Claude palette for the other modes
+   (Olive WEG, Sky projects, Fig finance); titles and large figures in a serif. Placed last so it wins over the base
+   look; every token set for light is set again for dark, so the dark base never leaks through. Text tokens checked
+   to at least 4.5:1 (scripts/testlauf.cjs). */
+:root[data-stil='warm'] {
+  --schrift-titel: ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
+  --schrift-zahl: ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
+  --radius: 12px;
+  --bg: #faf9f5; --panel: #ffffff; --feld: #ffffff; --hover: #f5f4ed;
+  --ink: #141413; --muted: #5e5d59; --leise: #87867f; --line: #e8e6dc; --line-stark: #d1cfc5;
+  --seite: #f0eee6; --seite-ink: #30302e; --seite-muted: #5e5d59; --seite-hover: #e8e6dc; --seite-line: #dedcd1;
+  --accent: #d97757; --accent-fill: #b85a38; --accent-text: #a34a2b; --accent-soft: #f6e3da;
+  --miete-ton: #c4633f; --miete-soft: #f6e3da; --miete-text: #8f3f22; --weg-ton: #6b7f50; --weg-soft: #e3e9da; --weg-text: #445532;
+  --welt-farbe: #b85a38;
+  --mark: #f3dfb8;
+  --schatten: 0 1px 2px rgba(20, 20, 19, 0.04);
+  --c1: #3d3d3a; --c1-hell: #c2c0b6; --c2: #d97757; --c3: #9c8a78;
+  --raster: #e8e6dc; --achse: #d1cfc5; --achsentext: #5e5d59; --vorschau: #f0eee6;
+  --k1: #3d3d3a; --k2: #d97757; --k3: #9c8a78; --k4: #6a9bcc; --k5: #788c5d; --k6: #c9a82d; --k7: #c46686; --k8: #c2c0b6;
+  --glas: rgba(255, 255, 255, 0.6); --glas-stark: rgba(255, 255, 255, 0.88); --glas-pop: rgba(255, 255, 255, 0.82);
+  --glas-seite: rgba(240, 238, 230, 0.74); --glas-schatten: 0 10px 34px rgba(20, 20, 19, 0.1);
+  --grund: linear-gradient(135deg, #f5efe4, #eeece4);
+}
+:root[data-stil='warm'][data-welt='weg'] { --welt-farbe: #5a6e42; }
+:root[data-stil='warm'][data-modus='weg'] { --accent: #788c5d; --accent-fill: #5a6e42; --accent-text: #4e6138; --accent-soft: #e3e9da; }
+:root[data-stil='warm'][data-modus='projekt'] { --accent: #6a9bcc; --accent-fill: #3f6e9e; --accent-text: #345e88; --accent-soft: #dfe9f3; }
+:root[data-stil='warm'][data-modus='finanz'] { --accent: #c46686; --accent-fill: #9c4766; --accent-text: #8a3d59; --accent-soft: #f3dfe6; }
+:root[data-stil='warm'][data-thema='dunkel'] {
+  --bg: #262624; --panel: #30302e; --feld: #1f1e1d; --hover: #3d3d3a;
+  --ink: #f0eee6; --muted: #b0aea5; --leise: #87867f; --line: #3d3d3a; --line-stark: #4d4c48;
+  --seite: #1f1e1d; --seite-ink: #e8e6dc; --seite-muted: #9c9a92; --seite-hover: #30302e; --seite-line: #30302e;
+  --accent: #d97757; --accent-fill: #b85a38; --accent-text: #eba488; --accent-soft: #4a3026;
+  --miete-ton: #eba488; --miete-soft: #4a3026; --miete-text: #eba488; --weg-ton: #9cb07f; --weg-soft: #333b28; --weg-text: #b5c79b;
+  --welt-farbe: #b85a38;
+  --mark: #5e4a1c;
+  --schatten: none;
+  --c1: #e8e6dc; --c1-hell: #5e5d59; --c2: #d97757; --c3: #b8a593;
+  --raster: #30302e; --achse: #4d4c48; --achsentext: #b0aea5; --vorschau: #1f1e1d;
+  --k1: #e8e6dc; --k2: #d97757; --k3: #b8a593; --k4: #8fb5dc; --k5: #9cb07f; --k6: #d9bb52; --k7: #d98aa5; --k8: #5e5d59;
+  --glas: rgba(48, 48, 46, 0.56); --glas-stark: rgba(48, 48, 46, 0.88); --glas-pop: rgba(48, 48, 46, 0.84);
+  --glas-seite: rgba(26, 25, 24, 0.62); --glas-schatten: 0 10px 34px rgba(0, 0, 0, 0.45);
+  --grund: linear-gradient(135deg, #2b2a27, #1f1e1d);
+}
+:root[data-stil='warm'][data-thema='dunkel'][data-welt='weg'] { --welt-farbe: #5a6e42; }
+:root[data-stil='warm'][data-thema='dunkel'][data-modus='weg'] { --accent: #9cb07f; --accent-fill: #5a6e42; --accent-text: #b5c79b; --accent-soft: #333b28; }
+:root[data-stil='warm'][data-thema='dunkel'][data-modus='projekt'] { --accent: #8fb5dc; --accent-fill: #3f6e9e; --accent-text: #a9c6e6; --accent-soft: #2a3440; }
+:root[data-stil='warm'][data-thema='dunkel'][data-modus='finanz'] { --accent: #d98aa5; --accent-fill: #9c4766; --accent-text: #e3a6bb; --accent-soft: #42283a; }
+/* Titles in the serif, a touch heavier than the thin sans titles; sub-entries in the light sidebar need a dark grey. */
+:root[data-stil='warm'] :is(.toolbar h1, .detailtext h1, .dialog h2, .erechnung h2, .vorgang-eingebettet h2, .einst-inhalt > h2) {
+  font-family: var(--schrift-titel); font-weight: 400; letter-spacing: 0;
+}
+:root[data-stil='warm'] :is(.kachel .wert, .kz-wert) { font-weight: 400; letter-spacing: 0; font-variant-numeric: lining-nums tabular-nums; }
+:root[data-stil='warm'] .navgruppe .eintrag.kind { color: var(--seite-muted); }
+:root[data-stil='warm'][data-glas='an'] .seitenleiste { border-right-color: var(--seite-line); }

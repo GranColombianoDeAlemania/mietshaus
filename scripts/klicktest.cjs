@@ -8,6 +8,8 @@ const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { harness } = require('./harness.cjs');
+const { umfang } = require('./klickauswahl.cjs');
+const U = umfang();
 
 const out = path.resolve(process.argv[process.argv.length - 1]);
 const { db, raw, o, w, V } = require('./rechentest.cjs');
@@ -75,7 +77,8 @@ app.whenReady().then(async () => {
   };
 
   const ohneHaus = (m) => m === 'projekt' || m === 'finanz';
-  // ---------- 1. Every page, every button ----------
+  console.log(`Umfang: ${U.voll ? 'voll' : 'Auswahl'} (${U.grund})${U.voll ? '' : `; Klicks auf: ${[...U.seiten].join(', ') || 'keiner Seite'}, alle übrigen Seiten nur geöffnet`}`);
+  // ---------- 1. Every page, every button (in a selection: every page opened, buttons only on changed pages) ----------
   // Buttons that would remove the sample data needed later are left out.
   // Also moving records to the other world (Privat / WEG) and sorting inbox documents to one.
   const NICHT = /löschen|entfernen|storn|zurücksetzen|wiederherstellen|sicherung|festschreib|ausblenden|verbinden|abrufen|eingangsordner|beenden|kündigung|abschließen|^nach (privat|weg)$|^(privat|weg)$/i;
@@ -93,12 +96,14 @@ app.whenReady().then(async () => {
     if (kaputt?.length) meldeFehler(`Symbole fehlen (${modus}): ${kaputt.join(', ')}`);
     if (!(await js(`document.querySelectorAll('nav img.bild').length`))) meldeFehler(`Keine Symbole in der Seitenleiste (${modus})`);
     const eintraege = await js(`[...document.querySelectorAll('nav .eintrag:not(.kind)')].map((b) => b.textContent.trim())`);
+    const seitenIds = await js(`[...document.querySelectorAll('nav .eintrag:not(.kind)')].map((b) => b.dataset.seite ?? '')`);
     for (const [ei, eintrag] of (eintraege ?? []).entries()) {
       const hin = async () => { await js(`document.querySelectorAll('nav .eintrag:not(.kind)')[${ei}]?.click()`); await wait(450); await js(stubs); };
       await hin();
       const h1 = await titel();
       seitenZahl++;
       if (!h1 && !(await js(`!!document.querySelector('main .leerzustand')`))) meldeFehler(`Seite ohne Überschrift: ${modus} / ${eintrag}`);
+      if (!U.voll && !U.seiten.has(seitenIds?.[ei])) continue;
       await shot(`seite-${modus}-${String(ei).padStart(2, '0')}`);
       const knoepfe = await js(`[...document.querySelectorAll('main button')].filter((b) => !b.closest('.overlay')).map((b) => b.textContent.trim() || b.title || '')`);
       for (let i = 0; i < Math.min(knoepfe?.length ?? 0, 45); i++) {
@@ -123,6 +128,32 @@ app.whenReady().then(async () => {
   await js(`document.documentElement.dataset.symbole = 'illustriert'; document.documentElement.dataset.glas = 'aus'; window.dispatchEvent(new Event('hv-anzeige'))`); await wait(300);
   await shot('ohne-glas');
   await js(`document.documentElement.dataset.glas = 'an'; window.dispatchEvent(new Event('hv-anzeige'))`); await wait(300);
+
+  // ---------- 1b. Phone (E-15), only in the full round: the short menu, every page in it, read-only pages locked ----------
+  if (U.voll) {
+    const [breit, hoch] = win.getContentSize();
+    win.setContentSize(375, 812); await wait(600);
+    await zu({ seite: 'uebersicht', modus: 'miete', welt: 'privat', objektId: o });
+    const kurz = await js(`[...document.querySelectorAll('.seitenleiste nav .eintrag:not(.kind)')].filter((b) => b.offsetParent).map((b) => b.dataset.seite ?? '')`) ?? [];
+    if (!kurz.length || kurz.length > 20) meldeFehler(`Handy-Menü nicht kurz: ${kurz.length} Einträge`);
+    for (const id of kurz.filter(Boolean)) {
+      await zu({ seite: id, modus: 'miete', objektId: o }); await js(stubs);
+      if (!(await titel()) && !(await js(`!!document.querySelector('main .leerzustand')`))) meldeFehler(`Handy: Seite ohne Überschrift: ${id}`);
+    }
+    if (await js(`[...document.querySelectorAll('.cockpit .nur-gross')].some((e) => e.offsetParent)`)) meldeFehler('Handy: Cockpit zeigt Kennzahlen');
+    for (const [id, modus, objektId] of [['buchen', 'miete', o], ['nk', 'miete', o], ['wegabr', 'weg', w], ['wipl', 'weg', w]]) {
+      await zu({ seite: id, modus, welt: modus === 'weg' ? 'weg' : 'privat', objektId }); await wait(400);
+      const frei = await js(`(() => { const el = document.querySelector('main .nur-lesen'); if (!el) return null;
+        return [...el.querySelectorAll('button:not(:disabled), textarea:not(:disabled), input:not(:disabled), select:not(:disabled)')]
+          .filter((x) => !x.matches('.link, [role=tab]') && !(x.closest('.toolbar') && x.matches('select, input'))).map((x) => x.textContent.trim() || x.tagName); })()`);
+      if (frei === null) meldeFehler(`Handy: ${id} nicht als nur-lesen markiert`);
+      else if (frei.length) meldeFehler(`Handy: ${id} lässt bearbeiten: ${frei.slice(0, 5).join(', ')}`);
+      await shot(`handy-${id}`);
+    }
+    console.log(`Handy-Runde: ${kurz.length} Menüseiten, 4 Seiten nur zum Ansehen.`);
+    win.setContentSize(breit, hoch); await wait(600);
+    await zu({ seite: 'uebersicht', modus: 'miete', welt: 'privat', objektId: o });
+  }
 
   // ---------- 2. Detail pages ----------
   for (const z of [{ person: db.get('mietverhaeltnisse', V.v1.id).person_id }, { einheit: db.get('mietverhaeltnisse', V.v3b.id).einheit_id }, { vertrag: V.v2.id, typ: 'miete' },

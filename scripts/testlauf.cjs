@@ -1893,6 +1893,26 @@ async function robustheit() {
   gleich('E-15 Kern: 19 von über 50 Seiten (Miete 14, dazu Projekte und Finanzen)', [kern.length, ids.size > 50], [19, true]);
 }
 
+// Stil „Warm (Claude)“: text colours readable (WCAG 4.5:1) in light and dark, and the dark block sets every token the
+// light one sets, so nothing of the classic dark look leaks in. Hand values: white on black 21:1, white on #b85a38 4.61:1.
+{
+  const css = require('fs').readFileSync('src/styles.css', 'utf8');
+  const block = (sel) => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+  const werte = (b) => Object.fromEntries([...b.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const hell = werte(block(":root[data-stil='warm']")), dunkel = werte(block(":root[data-stil='warm'][data-thema='dunkel']"));
+  const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const kontrast = (a, b) => { if (!/^#[0-9a-f]{6}$/i.test(a ?? '') || !/^#[0-9a-f]{6}$/i.test(b ?? '')) return 0; const x = lum(a), y = lum(b); return Math.round(((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)) * 100) / 100; };
+  gleich('Warm: Kontrast-Formel mit Handwerten', [kontrast('#ffffff', '#000000'), kontrast('#ffffff', '#b85a38')], [21, 4.61]);
+  const paare = [['ink', 'bg'], ['ink', 'panel'], ['muted', 'bg'], ['muted', 'panel'], ['muted', 'hover'], ['accent-text', 'bg'], ['accent-text', 'panel'],
+    ['miete-text', 'miete-soft'], ['weg-text', 'weg-soft'], ['seite-ink', 'seite'], ['seite-muted', 'seite'], ['seite-muted', 'seite-hover']];
+  const schwach = (t) => paare.filter(([a, b]) => kontrast(t[a], t[b]) < 4.5).map(([a, b]) => `${a}/${b} ${kontrast(t[a], t[b])}`);
+  gleich('Warm hell: alle Textfarben ab 4,5:1', [Object.keys(hell).length > 30, schwach(hell)], [true, []]);
+  gleich('Warm dunkel: alle Textfarben ab 4,5:1', schwach(dunkel), []);
+  gleich('Warm: weiße Schrift auf jeder Akzentfläche ab 4,5:1', ['#b85a38', '#5a6e42', '#3f6e9e', '#9c4766'].filter((f) => kontrast('#ffffff', f) < 4.5), []);
+  const nurHell = ['schrift-titel', 'schrift-zahl', 'radius', 'glas-rand', 'glas-glanz'];
+  gleich('Warm dunkel setzt jede Farbe der hellen Fassung neu', Object.keys(hell).filter((k) => !(k in dunkel) && !nurHell.includes(k)), []);
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); }).finally(() => {
   console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
   process.exitCode = falsch ? 1 : 0;

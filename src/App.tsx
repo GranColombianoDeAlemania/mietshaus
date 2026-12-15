@@ -640,6 +640,8 @@ export default function App(props: { benutzer?: Row | null }) {
       run: () => anzeige.setzeThema(document.documentElement.dataset.thema === 'dunkel' ? 'hell' : 'dunkel') },
     { label: 'Glas-Effekt an / aus', stichworte: 'liquid glass transparenz darstellung', icon: I.Sparkles,
       run: () => anzeige.setzeGlas(document.documentElement.dataset.glas === 'an' ? 'aus' : 'an') },
+    { label: 'Stil umschalten: Klassisch / Warm (Claude)', stichworte: 'claude design aussehen darstellung warm', icon: I.Sparkles,
+      run: () => anzeige.setzeStil(document.documentElement.dataset.stil === 'warm' ? 'klassisch' : 'warm') },
     { label: 'Datensicherung erstellen', stichworte: 'backup', icon: I.Download, run: () => { window.hv.sicherung(); } },
     // Each part of the settings by its own name, so „Einstellungen → Datensicherung“ is found without knowing the group.
     ...EINSTELLUNGS_ZIELE.filter((z) => z.gruppe !== 'benutzer' || props.benutzer).map((z) => ({ label: `Einstellungen: ${z.label}`, stichworte: `einstellungen ${z.stichworte}`, icon: I.Settings,
@@ -739,7 +741,7 @@ export default function App(props: { benutzer?: Row | null }) {
                     const Icon = ICON[s.id] ?? I.Dot;
                     return (
                       <div key={s.id} className={HANDY_KERN.has(s.id) || markiert === s.id ? 'kern' : 'nicht-kern'}>
-                        <button className={`eintrag${markiert === s.id ? ' active' : ''}`} onClick={() => zu({ seite: s.id })} onContextMenu={(e) => eintragMenue(e, s.id)}>
+                        <button className={`eintrag${markiert === s.id ? ' active' : ''}`} data-seite={s.id} onClick={() => zu({ seite: s.id })} onContextMenu={(e) => eintragMenue(e, s.id)}>
                           {SEITEN_SYMBOL[s.id] ? <Bild name={SEITEN_SYMBOL[s.id]} groesse={22} ersatz={Icon} /> : <Icon size={16} strokeWidth={1.9} />}<span className="text">{labelVon(s, modus)}</span>
                           {s.id === 'postfach' && !!postfach && <span className="zaehler">{postfach}</span>}
                       {s.id === 'vorschlaege' && !!vorschlagZahl && <span className="zaehler">{vorschlagZahl}</span>}
