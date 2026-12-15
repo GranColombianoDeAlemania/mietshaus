@@ -6,7 +6,7 @@ const ortszeit = require('./zeit.cjs');
 const heute = () => ortszeit.heute();
 const plusTage = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
 const euro = (ct) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format((ct ?? 0) / 100);
-const datumDe = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '');
+const { datumDe } = require('./zeit.cjs');
 const monatDe = (m) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
 
 module.exports = function pruefung({ all, get, PERSON_NAME, bh, aw, einstellungen }) {
@@ -29,6 +29,17 @@ module.exports = function pruefung({ all, get, PERSON_NAME, bh, aw, einstellunge
       const links = [{ text: o.bezeichnung, ziel: { objekt: o.id } }];
       pruefe(() => { if (!o.strasse || !o.plz || !o.ort) add('Stammdaten', `adresse:${o.id}`, 'warnung', `${o.bezeichnung}: Die Anschrift ist unvollständig.`, { links, ziel, hilfe: 'Wird für Briefe, Wohnungsgeberbestätigung und Abrechnungen gebraucht.' }); });
       pruefe(() => { if (!o.iban) add('Stammdaten', `iban:${o.id}`, 'info', `${o.bezeichnung}: Keine IBAN für das Objektkonto hinterlegt.`, { links, ziel, hilfe: 'Steht auf Briefen und wird für SEPA-Lastschriften und Überweisungen gebraucht.' }); });
+      // § 26 Abs. 2 WEG: the administrator is appointed for at most 5 years, the first time after the WEG was founded for 3.
+      if (o.art !== 'miete') pruefe(() => {
+        const hilfe = 'Die Bestellung endet von selbst. Die Wiederwahl gehört auf die Tagesordnung der Versammlung vor dem Ende (§ 26 Abs. 2 WEG).';
+        if (!o.verwalter_bestellt_bis) return add('Stammdaten', `verwalterende:${o.id}`, 'info', `${o.bezeichnung}: Das Ende der Verwalterbestellung ist nicht eingetragen.`, { links, ziel, hilfe });
+        const jahre = o.verwalter_erstbestellung ? 3 : 5;
+        if (o.verwalter_bestellt_ab && o.verwalter_bestellt_bis >= `${Number(o.verwalter_bestellt_ab.slice(0, 4)) + jahre}${o.verwalter_bestellt_ab.slice(4)}`)
+          add('Stammdaten', `verwalterdauer:${o.id}`, 'warnung', `${o.bezeichnung}: Die Verwalterbestellung (${datumDe(o.verwalter_bestellt_ab)} bis ${datumDe(o.verwalter_bestellt_bis)}) ist länger als ${jahre} Jahre.`,
+            { links, ziel, hilfe: `Zulässig sind höchstens ${jahre} Jahre${o.verwalter_erstbestellung ? ' bei der ersten Bestellung nach Gründung der WEG' : ''}; darüber hinaus endet sie nach ${jahre} Jahren (§ 26 Abs. 2 WEG).` });
+        if (o.verwalter_bestellt_bis < t) add('Stammdaten', `verwalterfrist:${o.id}`, 'fehler', `${o.bezeichnung}: Die Verwalterbestellung ist am ${datumDe(o.verwalter_bestellt_bis)} abgelaufen.`, { links, ziel, hilfe });
+        else if (o.verwalter_bestellt_bis <= plusTage(t, 183)) add('Stammdaten', `verwalterfrist:${o.id}`, 'warnung', `${o.bezeichnung}: Die Verwalterbestellung endet am ${datumDe(o.verwalter_bestellt_bis)}.`, { links, ziel, hilfe });
+      });
       const einheiten = all('SELECT * FROM einheiten WHERE objekt_id = ? ORDER BY nr', o.id);
       pruefe(() => {
         if (!einheiten.length) add('Stammdaten', `einheiten:${o.id}`, 'warnung', `${o.bezeichnung}: Noch keine Einheiten angelegt.`, { links, ziel: { seite: 'einheiten', objektId: o.id } });

@@ -19,7 +19,7 @@ const plusMonateTag = (iso, n) => {
   return z.toISOString().slice(0, 10);
 };
 const euro = (ct) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format((ct ?? 0) / 100);
-const datumDe = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
+const { datumDe } = require('./zeit.cjs');
 
 module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, einstellungen }) {
   const einst = () => einstellungen();

@@ -361,7 +361,7 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
     const add = (stufe, text, hilfe = null, extra = {}) => punkte.push({ stufe, text, hilfe, ...extra });
     const heuteIso = ortszeit.heute();
     const euro = (ct) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format((ct ?? 0) / 100);
-    const datumDe = (iso) => iso.split('-').reverse().join('.');
+    const { datumDe } = require('./zeit.cjs');
     const tageP = tage(von, bis);
 
     // Period and deadline (§ 556 Abs. 3 BGB).

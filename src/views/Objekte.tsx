@@ -33,6 +33,9 @@ const FELDER: Field[] = [
   { key: 'vergleichsmiete_ct', label: 'Ortsübliche Vergleichsmiete je m² (Mietspiegel, Mittelwert)', type: 'money', wide: true },
   { key: 'mietspiegel_von_ct', label: 'Mietspiegel-Spanne von je m²', type: 'money' },
   { key: 'mietspiegel_bis_ct', label: 'Mietspiegel-Spanne bis je m²', type: 'money' },
+  { key: 'verwalter_bestellt_ab', label: 'Verwalter bestellt ab (nur WEG)', type: 'date', section: 'Verwalterbestellung (§ 26 WEG)' },
+  { key: 'verwalter_bestellt_bis', label: 'Verwalter bestellt bis', type: 'date' },
+  { key: 'verwalter_erstbestellung', label: 'Erste Bestellung nach Gründung der WEG (höchstens 3 Jahre)', type: 'check' },
   { key: 'notiz', label: 'Notiz', type: 'textarea', section: 'Sonstiges' },
 ];
 

@@ -421,7 +421,7 @@ module.exports = function auswertung({ db, all, get, tx, bh, ab }) {
       return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     }).join(';')).join('\r\n');
     const betrag = (ct) => ((ct ?? 0) / 100).toFixed(2).replace('.', ',');
-    const datumDe = (iso) => iso.split('-').reverse().join('.');
+    const { datumDe } = require('./zeit.cjs');
     const buchungen = all(`SELECT b.id, b.gruppe, b.datum, b.journal_nr, b.beleg, b.text, b.betrag_ct, s.nr AS soll_nr, s.bezeichnung AS soll, h.nr AS haben_nr, h.bezeichnung AS haben
       FROM buchungen b JOIN konten s ON s.id = b.soll_id JOIN konten h ON h.id = b.haben_id WHERE b.objekt_id = ? AND b.datum BETWEEN ? AND ? ORDER BY b.datum, b.id`, objektId, von, bis);
     const journal = csv(['Datum', 'Beleg-Nr.', 'Beleg', 'Text', 'Soll-Konto', 'Soll-Bezeichnung', 'Haben-Konto', 'Haben-Bezeichnung', 'Betrag'],

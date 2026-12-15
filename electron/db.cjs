@@ -1310,6 +1310,10 @@ const MIGRATIONS = [
   `ALTER TABLE benutzer ADD COLUMN rolle TEXT;
    ALTER TABLE benutzer ADD COLUMN bereiche TEXT;
    ALTER TABLE benutzer ADD COLUMN welten TEXT;`,
+  // Appointment of the WEG administrator (§ 26 Abs. 2 WEG, E-17): term and whether it is the first one after the WEG was founded.
+  `ALTER TABLE objekte ADD COLUMN verwalter_bestellt_ab TEXT;
+   ALTER TABLE objekte ADD COLUMN verwalter_bestellt_bis TEXT;
+   ALTER TABLE objekte ADD COLUMN verwalter_erstbestellung INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 // Tables without change time: the log itself, settings of this installation and page state.
@@ -1375,7 +1379,8 @@ function datenStand(db) {
 const TABLES = {
   objekte: ['bezeichnung', 'art', 'strasse', 'plz', 'ort', 'baujahr', 'wj_beginn', 'iban', 'bic', 'bank',
     'ruecklage_iban', 'sepa_glaeubiger_id', 'zahlung_empfaenger', 'hausmeister', 'notiz', 'kaufpreis_ct', 'kaufnebenkosten_ct', 'kaufdatum', 'gebaeudeanteil', 'afa_satz', 'titelbild_id', 'vorsteuer_quote', 'kappungsgrenze', 'breite', 'laenge',
-    'vergleichsmiete_ct', 'mietspiegel_von_ct', 'mietspiegel_bis_ct', 'mietpreisbremse', 'zusatz'],
+    'vergleichsmiete_ct', 'mietspiegel_von_ct', 'mietspiegel_bis_ct', 'mietpreisbremse', 'zusatz',
+    'verwalter_bestellt_ab', 'verwalter_bestellt_bis', 'verwalter_erstbestellung'],
   einheiten: ['objekt_id', 'nr', 'bezeichnung', 'art', 'lage', 'wohnflaeche', 'zimmer', 'mea', 'notiz', 'vergleichsmiete_ct', 'mietspiegel_von_ct', 'mietspiegel_bis_ct', 'mpb_ausnahme', 'zusatz'],
   selbstnutzung: ['einheit_id', 'beginn', 'ende', 'personen', 'notiz'],
   personen: ['anrede', 'titel', 'vorname', 'nachname', 'firma', 'strasse', 'plz', 'ort', 'land', 'telefon',
@@ -1737,7 +1742,7 @@ function api(db) {
   // A garage or parking space let with a flat (F-008): of the same house, not let on its own or with another flat at
   // the same time. `zeit` of a contract: its start and end ('' or null = open).
   const VERBINDBAR = ['Garage', 'Stellplatz'];
-  const datumDe = (iso) => String(iso).split('-').reverse().join('.');
+  const { datumDe } = require('./zeit.cjs');
   const ueberschneiden = (a, b) => a.beginn <= (b.ende || '9999-12-31') && b.beginn <= (a.ende || '9999-12-31');
   function verbundenPruefen(row) {
     const alt = row.id ? get('SELECT * FROM vertrag_einheiten WHERE id = ?', row.id) ?? {} : {};

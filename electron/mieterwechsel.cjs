@@ -3,7 +3,7 @@ const STANDARDRAEUME = ['Flur / Diele', 'Wohnzimmer', 'Schlafzimmer', 'Kinderzim
 
 const kalender = require('./kalender.cjs');
 const ortszeit = require('./zeit.cjs');
-const datumDe = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
+const { datumDe } = require('./zeit.cjs');
 const minusTage = (iso, n) => new Date(Date.parse(iso) - n * 864e5).toISOString().slice(0, 10);
 
 // Statutory notice for a tenant (§ 573c BGB): notice received by the 3rd working day of a month ends the

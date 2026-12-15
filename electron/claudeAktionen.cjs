@@ -4,7 +4,7 @@
 // Each action: beschreiben(db, args) → one line for the user, ausfuehren(db, args) → result text for Claude.
 const cent = (eur) => (eur == null ? null : Math.round(Number(eur) * 100));
 const euro = (ct) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format((ct ?? 0) / 100);
-const datumDe = (iso) => (iso ? String(iso).split('-').reverse().join('.') : '');
+const { datumDe } = require('./zeit.cjs');
 const konto = (db, id) => { const k = id ? db.get('konten', id) : null; return k ? `${k.nr} ${k.bezeichnung}` : `Konto ${id ?? '?'}`; };
 const objekt = (db, id) => db.get('objekte', id)?.bezeichnung ?? `Objekt ${id}`;
 const person = (db, id) => { const p = id ? db.get('personen', id) : null; return p ? [p.firma, [p.vorname, p.nachname].filter(Boolean).join(' ')].filter(Boolean).join(', ') : `Person ${id ?? '?'}`; };

@@ -44,7 +44,7 @@ function treffer(frage, max = 5) {
   }).filter((x) => x.punkte >= 2).sort((a, b) => b.punkte - a.punkte).slice(0, max).map(({ t }) => t);
 }
 
-const datumDe = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '');
+const { datumDe } = require('./zeit.cjs');
 
 module.exports = function jago({ db, all, get }) {
   // b: who asks ({ id, verwalter }); null on a Mac working alone (one person): everything. Everyone else sees and

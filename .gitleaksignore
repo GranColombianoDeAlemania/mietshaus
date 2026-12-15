@@ -1,0 +1,5 @@
+# False positives from gitleaks (E-17), with reason:
+# electron/bildwoerter.json is the generated keyword list of the local image search (scripts/bildsuche), one line of
+# encoded word vectors; one vector looks like a generic API key (rule generic-api-key, entropy 3.8). No secret.
+c027945e2c67a657b46474ccbea6febdf76d55fa:electron/bildwoerter.json:generic-api-key:1
+electron/bildwoerter.json:generic-api-key:1

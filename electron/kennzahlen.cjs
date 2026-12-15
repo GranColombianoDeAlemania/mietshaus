@@ -27,7 +27,7 @@ const monatsEnde = (monat) => `${monat}-${pad(tageImMonat(monat))}`;
 const maxD = (a, b) => (a > b ? a : b);
 const minD = (a, b) => (a < b ? a : b);
 const euro = (ct) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format((ct ?? 0) / 100);
-const datumDe = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '');
+const { datumDe } = require('./zeit.cjs');
 const prozentDe = (x, d = 1) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const vertragTab = (typ) => (typ === 'weg' ? 'eigentum' : 'mietverhaeltnisse');
 const { KW, zeileSql } = require('./welt.cjs');

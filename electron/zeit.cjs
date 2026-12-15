@@ -14,4 +14,7 @@ const inTagen = (n) => {
 // Local date and time without offset, e.g. 2026-10-27T20:15:03 (ISO 20022 ISODateTime, file names).
 const lokalZeit = (d = new Date()) => `${lokalDatum(d)}T${zwei(d.getHours())}:${zwei(d.getMinutes())}:${zwei(d.getSeconds())}`;
 
-module.exports = { lokalDatum, heute, monatJetzt, inTagen, lokalZeit };
+// ISO date (also with a time after it) as German date: '2026-12-15 10:30' → '15.12.2026'; empty for null.
+const datumDe = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('.') : '');
+
+module.exports = { lokalDatum, heute, monatJetzt, inTagen, lokalZeit, datumDe };

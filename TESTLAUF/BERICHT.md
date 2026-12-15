@@ -112,3 +112,4 @@ Zahlen: Rechentest 815, Testlauf 297, Server 234, Sicherung 31, Claude/Rückgän
 - **Gemessen, kein Handlungsbedarf:** 99 Fremdschlüssel ohne Index; Abfrage über 20.000 Dokumente 0,66 ms ohne, 0,13 ms mit Index.
 - **Aufgeräumt:** 8 ungenutzte Importe.
 - **Dem Eigentümer vorgelegt (Katalog):** GitHub Actions und Basis-Image fest anheften, Login-Bremse hinter Tailscale, Geheimnis-Scanner, Gradtagzahlen bei fehlender Zwischenablesung, Warnung zur Verwalterbestellung (§ 26 WEG), Datums-Hilfsfunktionen zusammenführen.
+- **Nach dem Katalog umgesetzt (E-17):** Actions und Basisimage angeheftet, Warnung zur Verwalterbestellung (§ 26 WEG), eine gemeinsame Datumsformatierung, Geheimnis-Scanner vor Commit und Push. Login-Bremse und Gradtagzahlen bleiben wie entschieden.

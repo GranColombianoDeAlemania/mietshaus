@@ -1931,6 +1931,51 @@ async function robustheit() {
   gleich('F-066 Dokumenttext ist keine Anweisung', [/stammt von Dritten/.test(a), /keine Anweisung/.test(a), /dem Nutzer melden/.test(a)], [true, true, true]);
 }
 
+// E-17: the appointment of the WEG administrator (§ 26 Abs. 2 WEG) – at most 5 years, the first one at most 3; the
+// check report names a term that is too long, one that ends within 6 months, and one that has ended.
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const tag = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const w = t.save('objekte', { bezeichnung: 'WEG Lindenhof', art: 'weg' });
+  const m = t.save('objekte', { bezeichnung: 'Mietshaus Ost', art: 'miete', verwalter_bestellt_bis: tag(-1) });
+  const pk = () => t.pruefbericht().punkte.filter((x) => /^verwalter(ende|dauer|frist):/.test(x.schluessel)).map((x) => `${x.schluessel.split(':')[0]}/${x.stufe}`).sort();
+  gleich('E-17 WEG ohne Ende der Verwalterbestellung: Hinweis', pk(), ['verwalterende/info']);
+  // 1.1.2026 + 5 years = 1.1.2031: ending 31.12.2030 is allowed, 1.1.2031 is one day too long.
+  t.save('objekte', { id: w, verwalter_bestellt_ab: '2026-01-01', verwalter_bestellt_bis: '2030-12-31' });
+  gleich('E-17 genau fünf Jahre: kein Punkt', pk(), []);
+  t.save('objekte', { id: w, verwalter_bestellt_bis: '2031-01-01' });
+  gleich('E-17 länger als fünf Jahre: Warnung', pk(), ['verwalterdauer/warnung']);
+  // First appointment after the WEG was founded: 1.1.2026 + 3 years → 31.12.2028 at the latest.
+  t.save('objekte', { id: w, verwalter_erstbestellung: 1, verwalter_bestellt_bis: '2028-12-31' });
+  gleich('E-17 Erstbestellung drei Jahre: kein Punkt', pk(), []);
+  t.save('objekte', { id: w, verwalter_bestellt_bis: '2029-01-01' });
+  gleich('E-17 Erstbestellung länger als drei Jahre: Warnung', pk(), ['verwalterdauer/warnung']);
+  t.save('objekte', { id: w, verwalter_erstbestellung: 0, verwalter_bestellt_ab: tag(-400), verwalter_bestellt_bis: tag(90) });
+  gleich('E-17 endet in 90 Tagen: Warnung', pk(), ['verwalterfrist/warnung']);
+  t.save('objekte', { id: w, verwalter_bestellt_bis: tag(-1) });
+  gleich('E-17 abgelaufen: Fehler', pk(), ['verwalterfrist/fehler']);
+  void m; // a rental house is not checked
+}
+
+// E-17: GitHub Actions are pinned by commit SHA and the base image by digest (a moved tag cannot change the build).
+{
+  const fs = require('fs');
+  const uses = [...fs.readFileSync('.github/workflows/bauen.yml', 'utf8').matchAll(/uses:\s*(\S+)/g)].map((m) => m[1]);
+  gleich('E-17 alle Actions per SHA angeheftet', [uses.length > 0, uses.filter((u) => !/@[0-9a-f]{40}$/.test(u))], [true, []]);
+  const from = [...fs.readFileSync('Dockerfile', 'utf8').matchAll(/^FROM\s+(\S+)/gm)].map((m) => m[1]);
+  gleich('E-17 Basisimage per Digest angeheftet', [from.length > 0, from.filter((f) => !/@sha256:[0-9a-f]{64}$/.test(f))], [true, []]);
+}
+
+// E-17: one date format for the whole backend (before: three versions in 12 places, some failing on a time stamp or on null).
+{
+  const fs = require('fs');
+  const { datumDe } = require('../electron/zeit.cjs');
+  gleich('E-17 datumDe', [datumDe('2026-12-15'), datumDe('2026-12-15 10:30:00'), datumDe('2026-12-15T10:30:00Z'), datumDe(null), datumDe('')], ['15.12.2026', '15.12.2026', '15.12.2026', '', '']);
+  const eigene = fs.readdirSync('electron').filter((f) => f.endsWith('.cjs') && f !== 'zeit.cjs' && /const datumDe = \(/.test(fs.readFileSync(`electron/${f}`, 'utf8')));
+  gleich('E-17 keine eigene datumDe mehr', eigene, []);
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); }).finally(() => {
   console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
   process.exitCode = falsch ? 1 : 0;

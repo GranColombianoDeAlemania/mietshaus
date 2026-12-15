@@ -62,7 +62,7 @@ const plusMonate = (iso, n) => {
   z.setUTCDate(Math.min(d.getUTCDate(), new Date(Date.UTC(z.getUTCFullYear(), z.getUTCMonth() + 1, 0)).getUTCDate()));
   return z.toISOString().slice(0, 10);
 };
-const datumDe = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
+const { datumDe } = require('./zeit.cjs');
 
 // Status for the list and the cockpit: paused, overdue, due soon (within the lead time), ok, or without a date.
 function zustand(p, t) {

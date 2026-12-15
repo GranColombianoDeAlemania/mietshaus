@@ -4,7 +4,7 @@
 const ortszeit = require('./zeit.cjs');
 
 const plusTage = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
-const datumDe = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
+const { datumDe } = require('./zeit.cjs');
 
 // Steps as stored: [{ tage, titel }], sorted by day; invalid entries are dropped.
 function schritteLesen(json) {

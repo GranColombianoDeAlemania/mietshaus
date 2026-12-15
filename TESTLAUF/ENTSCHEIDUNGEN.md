@@ -81,3 +81,19 @@
 | Spiel-Elemente | dezent: Wochenziel-Balken und Serie „Wochen ohne überfällige Frist“, abschaltbar. Keine Punkte, Abzeichen oder Ranglisten zwischen Benutzern. |
 | Claude-Stil | nach dem Ansehen der Entwürfe: in den Einstellungen umschaltbar (Darstellung → Stil: Klassisch / Warm (Claude)), je Gerät, mit Hell und Dunkel kombinierbar. Warme Töne, helle Seitenleiste, Ton-Orange für Miete, Olive für WEG, Himmelblau für Projekte, Feige für Finanzen, Serifen für Titel und große Zahlen. Kontraste per Test ab 4,5:1. |
 Umgesetzt: der Stil-Umschalter. Lean und Spiel-Elemente noch nicht; Umsetzung erst auf Zuruf.
+
+## E-17 · Ergebnis der Skill-Prüfung (Katalog vom 2026-12-15)
+| Frage | Entscheidung |
+|---|---|
+| Lieferkette | GitHub Actions per Commit-SHA, Docker-Basisimage per Digest anheften; Dependabot hält beides aktuell. |
+| Login-Bremse hinter Tailscale | bleibt wie sie ist (alle Geräte eine Adresse); nur Geräte im eigenen Tailnet erreichen den Server. |
+| Mieterwechsel ohne Zwischenablesung | nur warnen (F-067); Verbrauch weiter nach Tagen, keine Gradtagzahlen. |
+| Verwalterbestellung (§ 26 WEG) | Ende der Bestellung je WEG erfassen, Hinweis rechtzeitig vorher; Warnung bei mehr als 5 Jahren (erste Bestellung 3). |
+| Datumshilfen | eine gemeinsame `datumDe`, die auch Zeitstempel verträgt. |
+| Geheimnis-Scanner | gitleaks auf dem Mac (Homebrew) als Prüfung vor jedem Commit und Push; keine Projektabhängigkeit. |
+
+**Umgesetzt (E-17):**
+- Actions per SHA (Kommentar mit Version), Basisimage per Digest; der Testlauf prüft beides.
+- Verwalterbestellung: Felder „bestellt ab/bis“ und „Erstbestellung“ am Objekt; der Prüfbericht meldet bei WEG-Objekten ein fehlendes Ende (Hinweis), eine zu lange Bestellung, ein Ende in den nächsten 6 Monaten (Warnung) und eine abgelaufene Bestellung (Fehler).
+- `datumDe` steht einmal in electron/zeit.cjs; 12 eigene Fassungen entfernt; der Testlauf verhindert neue.
+- gitleaks 8.30.1 per Homebrew; Prüfung vor jedem Commit und Push über .git/hooks (lokal, nicht im Repo). Ein Fehlalarm (Wortvektoren in electron/bildwoerter.json) steht mit Begründung in .gitleaksignore. Ganzer Verlauf: 0 Funde. Ein erfundener Test-Token im Stage wird abgewiesen.

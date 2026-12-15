@@ -11,7 +11,7 @@ const PFLICHT_BEREICH = {
   aufzug: 'Treppenhaus', rauchmelder: 'Treppenhaus', dachrinne: 'Dach & Dachrinnen', schornstein: 'Dach & Dachrinnen',
   baum: 'Außenanlage & Wege', spielplatz: 'Außenanlage & Wege', winterdienst: 'Außenanlage & Wege',
 };
-const datumDe = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
+const { datumDe } = require('./zeit.cjs');
 
 const parse = (b) => (b ? { ...b, bereiche: JSON.parse(b.bereiche || '[]') } : null);
 
