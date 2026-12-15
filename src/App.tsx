@@ -22,6 +22,7 @@ import { EINSTELLUNGS_ZIELE, einstellungGruppeOeffnen } from './einstellungsziel
 import { HANDY_KERN, NUR_LESEN_HANDY, NurLesen } from './handy';
 import { DETAILSEITEN, NaviContext, zielAusKey, type Ort, type PfadTeil, type Ziel } from './navi';
 import * as I from 'lucide-react';
+import { schreiben } from './speicher';
 
 // Pages load when first opened (one chunk per view file); the most used ones are fetched in the background after start.
 const ansicht = <M,>(laden: () => Promise<M>, name: keyof M) => lazy(() => laden().then((m) => ({ default: m[name] as unknown as ComponentType<any> })));
@@ -233,7 +234,6 @@ const LISTE_ZU_DETAIL: Record<string, string> = { person: 'personen', einheit: '
 const MENUE_FUER: Record<string, string> = { steckbrief: 'objekte' };
 
 const lesen = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const schreiben = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 
 // Modes without a house: projects and the private finances.
 const ohneHaus = (m: Modus) => m === 'projekt' || m === 'finanz';

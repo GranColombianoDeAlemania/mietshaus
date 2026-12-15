@@ -1,9 +1,9 @@
 // Display preferences per computer: colour theme (system / light / dark), the look (classic or warm in the Claude
 // style), text size, the glass effect and the kind of symbols. Changes are announced with the event 'hv-anzeige', so open views follow at once.
 import { useSyncExternalStore } from 'react';
+import { schreiben } from './speicher';
 
 const lesen = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const schreiben = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 
 export type Thema = 'system' | 'hell' | 'dunkel';
 export type Glas = 'auto' | 'an' | 'aus';

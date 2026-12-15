@@ -3,6 +3,7 @@
 // vorgangsschluessel). New records get a provisional number (-1000001, -1000002 …); later changes that refer to it are
 // rewritten to the real number when sending. Nothing is dropped silently: logging out keeps the entries, a conflict
 // or an error stops the sending and waits for the user (send anyway, or discard after asking).
+import { schreiben } from './speicher';
 const DB = 'mietshaus-ausgang';
 const VORLAEUFIG_AB = -1_000_000;
 
@@ -67,7 +68,6 @@ async function vorgang<T>(modus: IDBTransactionMode, fn: (s: IDBObjectStore) => 
   return new Promise((ok, nein) => { const r = fn(s); r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error); });
 }
 const lesen = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const schreiben = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 
 // Provisional numbers and what they became: { "-1000001": { id: 42, datei: "…" } } – kept until nothing refers to them.
 const ZUORDNUNG = 'ausgang_zuordnung';

@@ -1,6 +1,7 @@
 // Reading without a connection: answers of reading calls (the server marks them with X-Lesend) are kept in this
 // browser's IndexedDB, per user. Without a connection the last kept answer is shown; saving still fails. Everything is
 // deleted when the user logs out or someone else logs in on this device.
+import { schreiben } from './speicher';
 const DB = 'mietshaus-offline';
 const MAX = 3000; // answers kept; the oldest go first
 let offen: Promise<IDBDatabase> | null = null;
@@ -26,7 +27,6 @@ const vorgang = async <T>(modus: IDBTransactionMode, fn: (s: IDBObjectStore) => 
 };
 
 const lesen = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const schreiben = (k: string, v: string | null) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} };
 
 let benutzer: string | null = lesen('offline_benutzer');
 const schluessel = (fn: string, args: unknown[]) => `${benutzer}|${fn}|${JSON.stringify(args)}`;

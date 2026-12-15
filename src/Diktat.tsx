@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff } from 'lucide-react';
 import { bestaetigen } from './frage';
+import { schreiben } from './speicher';
 
 type Erkennung = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; abort: () => void;
   onresult: ((e: any) => void) | null; onerror: ((e: any) => void) | null; onend: (() => void) | null };
@@ -15,7 +16,6 @@ const Klasse = (): (new () => Erkennung) | null => {
 export const diktatMoeglich = () => !!Klasse();
 
 const lesen = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const schreiben = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 
 async function erlaubt() {
   if (lesen('diktat_ok') === '1') return true;

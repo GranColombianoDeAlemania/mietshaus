@@ -17,6 +17,7 @@ import { Aufgabenblatt, STATUS_KURZ, useErledigen, wannText } from './Aufgabenbl
 import { EinkaufListe } from './Einkauf';
 import { useNavi } from '../navi';
 import { aktuelleWelt, fuerZeile, inBeidenWelten, WELT_NAME } from '../welt';
+import { schreiben } from '../speicher';
 
 type Sicht = 'meine' | 'alle' | 'wartet' | 'einkauf' | 'erledigt';
 const GRUPPEN: [string, string][] = [['ueber', 'Überfällig'], ['heute', 'Heute'], ['bald', 'Nächste 7 Tage'], ['spaeter', 'Später'], ['ohne', 'Ohne Datum']];
@@ -52,7 +53,6 @@ function Kuerzel(props: { namen?: string | null }) {
   </span>;
 }
 const lesen = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const schreiben = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 
 function useMedien(q: string) {
   const [an, setAn] = useState(() => matchMedia(q).matches);

@@ -8,6 +8,7 @@ import * as offline from './offline';
 import * as ausgang from './ausgang';
 import { mehrseitig } from './Seiten';
 import { weltKopf } from './welt';
+import { schreiben } from './speicher';
 
 type DateiFilter = { name: string; extensions: string[] };
 type MenueEintrag = { id: string; label: string; enabled?: boolean } | '-';
@@ -52,7 +53,6 @@ export class StillerFehler extends Error { still = true; }
 
 const desktop = () => window.hvDesktop;
 const lesen = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const schreiben = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 const zufall = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`);
 
 // This window (its own changes do not come back as events) and this device (named in the change log).

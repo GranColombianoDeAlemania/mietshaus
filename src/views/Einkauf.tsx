@@ -12,9 +12,9 @@ import { handy } from '../Foto';
 import { dokUrl } from './Archiv';
 import { DiktatKnopf } from '../Diktat';
 import { Aufgabenblatt, cent, euroFeld, wannText } from './Aufgabenblatt';
+import { schreiben } from '../speicher';
 
 const lesen = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const schreiben = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 
 export function ProjektEinkauf(props: { projekt: Row }) {
   return (
