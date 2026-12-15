@@ -97,3 +97,12 @@ Umgesetzt: der Stil-Umschalter. Lean und Spiel-Elemente noch nicht; Umsetzung er
 - Verwalterbestellung: Felder „bestellt ab/bis“ und „Erstbestellung“ am Objekt; der Prüfbericht meldet bei WEG-Objekten ein fehlendes Ende (Hinweis), eine zu lange Bestellung, ein Ende in den nächsten 6 Monaten (Warnung) und eine abgelaufene Bestellung (Fehler).
 - `datumDe` steht einmal in electron/zeit.cjs; 12 eigene Fassungen entfernt; der Testlauf verhindert neue.
 - gitleaks 8.30.1 per Homebrew; Prüfung vor jedem Commit und Push über .git/hooks (lokal, nicht im Repo). Ein Fehlalarm (Wortvektoren in electron/bildwoerter.json) steht mit Begründung in .gitleaksignore. Ganzer Verlauf: 0 Funde. Ein erfundener Test-Token im Stage wird abgewiesen.
+
+## E-18 · Katalog nach der Skill-Prüfung Teil 2 (2026-12-15)
+| Frage | Entscheidung |
+|---|---|
+| Soll-Abgleich (F-069) | so lassen: alle Vertragsmonate seit Beginn, alte Differenzen bleiben sichtbar. |
+| Lean und Spiel (E-16) | jetzt umsetzen, alles: Spalte „Wartet“ mit Grund und Tageszähler, Durchlaufzeit und älteste Aufgabe über dem Board, dezentes Wochenziel und Serie „Wochen ohne überfällige Frist“, abschaltbar. |
+| Abhängigkeiten | `npm audit fix` ohne Major-Sprünge; Inhalt von Dependabot #12 auf dem Testlauf-Branch übernehmen (master bleibt unangetastet); #10 (Node 25, keine LTS) schließen; Electron 45 (#3) später separat. |
+| Altlasten | alle vier: Ende-zu-Ende-Tests Kaution und Mieterwechsel, Test Belegeingang, db.cjs aufteilen (mit gemeinsamem Schreib-Helfer, ohne Verhaltenswechsel), Grundschrift 14,5 → 15 px mit drei Kleinstufen (Handy-Klicktest). |
+Umsetzung: noch nicht begonnen.
