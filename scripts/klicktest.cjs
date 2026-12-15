@@ -98,16 +98,32 @@ app.whenReady().then(async () => {
     const eintraege = await js(`[...document.querySelectorAll('nav .eintrag:not(.kind)')].map((b) => b.textContent.trim())`);
     const seitenIds = await js(`[...document.querySelectorAll('nav .eintrag:not(.kind)')].map((b) => b.dataset.seite ?? '')`);
     for (const [ei, eintrag] of (eintraege ?? []).entries()) {
-      const hin = async () => { await js(`document.querySelectorAll('nav .eintrag:not(.kind)')[${ei}]?.click()`); await wait(450); await js(stubs); };
+      // Click by page id: the sidebar can change while the round runs, so a position may point at a different entry.
+      const sel = seitenIds?.[ei] ? `nav .eintrag:not(.kind)[data-seite="${seitenIds[ei]}"]` : null;
+      const hin = async () => { await js(sel ? `document.querySelector('${sel}')?.click()` : `document.querySelectorAll('nav .eintrag:not(.kind)')[${ei}]?.click()`); await wait(450); await js(stubs); };
       await hin();
-      const h1 = await titel();
+      // Lazy pages may still show the previous heading: give the new one up to 3 s to appear.
+      const passt = (t) => t && (t.startsWith(eintrag) || t.endsWith(` – ${eintrag}`));
+      let h1 = await titel();
+      for (let n = 0; n < 15 && h1 && !passt(h1); n++) { await wait(200); h1 = await titel(); }
       seitenZahl++;
       if (!h1 && !(await js(`!!document.querySelector('main .leerzustand')`))) meldeFehler(`Seite ohne Überschrift: ${modus} / ${eintrag}`);
+      // The sidebar and the page use the same word (F-075): the heading starts with the entry's label.
+      if (h1 && !passt(h1))
+        meldeFehler(`Seitenleiste „${eintrag}“, Überschrift „${h1}“: ${modus}`);
       // Every visible form field has a name a screen reader can say (WCAG 1.3.1 / 4.1.2, F-068).
       const namenlos = await js(`[...document.querySelectorAll('main input:not([type=hidden]):not([type=checkbox]):not([type=radio]), main select, main textarea')]
         .filter((e) => e.offsetParent !== null && !e.closest('.overlay') && !(e.labels && e.labels.length) && !e.getAttribute('aria-label') && !e.getAttribute('aria-labelledby') && !e.getAttribute('title'))
         .map((e) => e.placeholder || e.type || e.tagName.toLowerCase())`);
       if (namenlos?.length) meldeFehler(`Feld ohne Namen für Screenreader: ${modus} / ${eintrag}: ${namenlos.join(' | ')}`);
+      // Whatever reacts to a click can also be reached with Tab (WCAG 2.1.1, F-072).
+      const nurMaus = await js(`[...document.querySelectorAll('main *, nav *')].filter((e) => { const k = Object.keys(e).find((x) => x.startsWith('__reactProps'));
+          return k && typeof e[k]?.onClick === 'function' && !e.matches('button, a[href], input, select, textarea, summary, label, td.aktionen') && e.tabIndex < 0 && !e.closest('button, a[href], label, .overlay'); })
+        .map((e) => e.tagName.toLowerCase() + (e.className ? '.' + String(e.className).split(' ')[0] : ''))`);
+      if (nurMaus?.length) meldeFehler(`Nur mit der Maus erreichbar: ${modus} / ${eintrag}: ${[...new Set(nurMaus)].join(', ')}`);
+      // A coloured dot with a character in it is hidden from screen readers; the level is said in words (WCAG 1.1.1, F-073).
+      const punkte = await js(`[...document.querySelectorAll('main span.punkt')].filter((e) => e.textContent.trim() && e.getAttribute('aria-hidden') !== 'true').length`);
+      if (punkte) meldeFehler(`Statuspunkt wird als Zeichen vorgelesen: ${modus} / ${eintrag} (${punkte}×)`);
       if (!U.voll && !U.seiten.has(seitenIds?.[ei])) continue;
       await shot(`seite-${modus}-${String(ei).padStart(2, '0')}`);
       const knoepfe = await js(`[...document.querySelectorAll('main button')].filter((b) => !b.closest('.overlay')).map((b) => b.textContent.trim() || b.title || '')`);

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Fenster, FensterTitel } from './ui';
+import { knopfAus } from './knopftext';
 
 // Question dialog that can be awaited from anywhere: `await frage({...})` resolves with the id of the chosen option,
 // or null when the dialog is closed. <FrageHost /> in the app shell renders it.
@@ -44,7 +45,7 @@ export async function bestaetigen(text: string, opt: { titel?: string; ja?: stri
   const t = test();
   if (t?.bestaetigen) return t.bestaetigen(text);
   const id = await frage({ titel: opt.titel ?? 'Bitte bestätigen', text: <>{absaetze(text)}</>,
-    optionen: [{ id: 'nein', label: opt.nein ?? 'Abbrechen' }, { id: 'ja', label: opt.ja ?? 'OK', primary: true }] });
+    optionen: [{ id: 'nein', label: opt.nein ?? 'Abbrechen' }, { id: 'ja', label: opt.ja ?? knopfAus(text), primary: true }] });
   return id === 'ja';
 }
 

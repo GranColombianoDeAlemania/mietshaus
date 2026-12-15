@@ -33,7 +33,7 @@ export function FinCockpit(props: { oeffne: (seite: string) => void }) {
   if (!d) return null;
   if (!d.konten.length) return (
     <section>
-      <div className="toolbar"><h1>{aktuelleWelt() === 'weg' ? 'Geschäftsfinanzen' : 'Finanzen'}</h1></div>
+      <div className="toolbar"><h1>{aktuelleWelt() === 'weg' ? 'Geschäftsfinanzen' : 'Finanzen'} – Cockpit</h1></div>
       <Leer aktion={<button className="primary" onClick={() => props.oeffne('fstamm')}>Erstes Konto anlegen</button>}>
         {aktuelleWelt() === 'weg'
           ? 'Hier verwaltest du das Geld deiner Hausverwaltung: Geschäftskonto, Honorare, Bürokosten, Budgets und Auswertungen – getrennt von deinem privaten Geld und von den Konten der Eigentümergemeinschaften. Nur du siehst diese Daten.'
@@ -720,7 +720,7 @@ export function FinVermoegen() {
   const wert = (papiere ?? []).reduce((s, w) => s + w.wert_ct, 0), einstand = (papiere ?? []).reduce((s, w) => s + w.einstand_ct, 0);
   return (
     <section>
-      <div className="toolbar"><h1>Depot, Kredite, Prognose</h1><span className="spacer" />
+      <div className="toolbar"><h1>Depot & Kredite</h1><span className="spacer" />
         <button className="primary" disabled={!depots.length} title={depots.length ? undefined : 'Lege zuerst ein Konto der Art „Depot“ an'} onClick={() => setEdit({ konto_id: depots[0]?.id, kurs_datum: heute() })}>Neues Wertpapier</button></div>
       <div className="panel">
         <div className="kz-zeile"><h3>Wertpapiere</h3>{!!papiere?.length && <span className="num">{euro(wert)} · <span className={wert - einstand < 0 ? 'negativ' : ''}>{wert - einstand >= 0 ? '+' : ''}{euro(wert - einstand)}</span> gegenüber dem Einstand</span>}</div>

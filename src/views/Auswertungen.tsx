@@ -15,7 +15,7 @@ export function Auswertungen(props: { objekt: Row }) {
   return (
     <section>
       <div className="toolbar">
-        <h1>Auswertungen</h1>
+        <h1>Rendite & Steuer</h1>
         <Tabs tabs={[['rendite', 'Rendite'], ['anlagev', 'Anlage V'], ['steuer', 'Steuer-Wächter'], ['ust', 'Umsatzsteuer'], ['weg', 'Kosten aus WEG-Abrechnung']]} value={tab} onChange={setTab} />
       </div>
       {tab === 'rendite' ? <Rendite objekt={props.objekt} /> : tab === 'anlagev' ? <AnlageV objekt={props.objekt} /> : tab === 'steuer' ? <SteuerWaechter objekt={props.objekt} />

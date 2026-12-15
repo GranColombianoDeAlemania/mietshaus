@@ -223,7 +223,7 @@ export function FormDialog(props: {
         <div className="buttons">
           <Geaendert row={props.row} />
           {props.onDelete && props.row.id && (
-            <button type="button" className="danger" onClick={async () => await bestaetigen('Wirklich löschen?') && run(props.onDelete!)}>
+            <button type="button" className="danger" onClick={async () => await bestaetigen('Diesen Eintrag löschen?') && run(props.onDelete!)}>
               Löschen
             </button>
           )}

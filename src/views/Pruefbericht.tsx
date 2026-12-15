@@ -39,7 +39,7 @@ export function Pruefbericht(props: { modus: Modus }) {
           <ul className="hinweisliste">
             {r!.punkte.filter((p: Row) => p.bereich === g).map((p: Row) => (
               <li key={p.schluessel} className={`hinweis-${p.stufe === 'fehler' ? 'rot' : p.stufe === 'warnung' ? 'orange' : 'gelb'}${p.ausgeblendet ? ' vergangen' : ''}`}>
-                <span className="punkt">●</span>
+                <span className="punkt" aria-hidden="true">●</span><span className="sr-only">{p.stufe === 'fehler' ? 'Fehler' : p.stufe === 'warnung' ? 'Warnung' : 'Hinweis'}: </span>
                 <div className="inhalt">
                   <div>{mitLinks(p.text, p.links)}</div>
                   {p.hilfe && <div className="klein hinweis">{p.hilfe}</div>}

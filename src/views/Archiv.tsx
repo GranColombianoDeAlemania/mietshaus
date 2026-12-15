@@ -500,7 +500,7 @@ export function Archiv(props: { objekte: Row[] }) {
   return (
     <section>
       <div className="toolbar">
-        <h1>Archiv</h1>
+        <h1>Archiv & Suche</h1>
         <input className="suche gross" autoFocus aria-label="Volltextsuche im Archiv" placeholder="Volltext durchsuchen – z. B. „Heizung Wartung 2025“ oder eine Rechnungsnummer" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="toolbar">

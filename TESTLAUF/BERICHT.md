@@ -113,3 +113,14 @@ Zahlen: Rechentest 815, Testlauf 297, Server 234, Sicherung 31, Claude/Rückgän
 - **Aufgeräumt:** 8 ungenutzte Importe.
 - **Dem Eigentümer vorgelegt (Katalog):** GitHub Actions und Basis-Image fest anheften, Login-Bremse hinter Tailscale, Geheimnis-Scanner, Gradtagzahlen bei fehlender Zwischenablesung, Warnung zur Verwalterbestellung (§ 26 WEG), Datums-Hilfsfunktionen zusammenführen.
 - **Nach dem Katalog umgesetzt (E-17):** Actions und Basisimage angeheftet, Warnung zur Verwalterbestellung (§ 26 WEG), eine gemeinsame Datumsformatierung, Geheimnis-Scanner vor Commit und Push. Login-Bremse und Gradtagzahlen bleiben wie entschieden.
+
+## Skill-Prüfung Teil 2 (2026-12-15): alle Skills geladen
+Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Skill geprüft; Datenbank, Code und Oberfläche nur stichprobenhaft, Lean gar nicht. Dieser Teil holt das nach – je Skill geladen, Befund belegt, Test vorher rot.
+- **Datenbank (database-optimization):** Lasttest mit erfundenen Daten (5 Häuser × 12 Wohnungen seit 2017, 28.710 Buchungen). Heißer Pfad Hinweise/Prüfbericht; F-069 Feiertage je Jahr zwischengespeichert: Hinweise 707 → 561 ms, Prüfbericht 661 → 508 ms (Median aus 5). Gleichwertigkeit über 86.921 Tage geprüft.
+- **Architektur (service-architecture):** ein Schreibweg und eine Rechtequelle bestätigt. F-070 Datenbankfehler als verständlicher Text, F-071 Tabellennamen wie `constructor` abgewiesen.
+- **Code (code-quality, tech-debt):** ALTLASTEN.md mit Rangfolge; Funktionsabdeckung 87 %.
+- **Oberfläche (accessibility-review, design-guide):** F-072 Tastaturbedienung auf 12 Seiten, F-073 Statuspunkt für Screenreader, F-074 drei Knöpfe löschten ohne Rückfrage. Kontrast in 4 Darstellungen (1.273 Textelemente je Variante, Scan kalibriert): kein Lesetext unter 4,5:1. Zoom 200 %: nichts scrollt quer.
+- **Texte (information-architecture, ux-copy):** F-075 sieben Seiten hießen links anders als oben, F-076 Rückfragen nennen die Tätigkeit statt „OK“.
+- **Ablauf (process-optimization):** F-077 nach dem Kontoauszug führt ein Verweis zu offenen Posten und Mahnungen.
+- **Klicktest selbst (F-078):** klickte die Seitenleiste über die Position und verwechselte so Seiten; jetzt über die Seiten-ID – 796 statt 426 Knöpfe geprüft, 0 Fehler.
+- **Nicht umgesetzt, weil Entscheidung des Eigentümers nötig:** siehe Katalog am Ende der Sitzung (Soll-Abgleich begrenzen, db.cjs aufteilen, Abhängigkeiten, Tests für Kaution/Mieterwechsel/Eingang, Lean-Elemente aus E-16, Schriftgrößen).

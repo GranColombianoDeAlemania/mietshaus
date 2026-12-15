@@ -106,7 +106,7 @@ export function ProjektListe(props: { reload: () => void; oeffne: (seite: string
   };
   return (
     <section>
-      <div className="toolbar"><h1>Projekte</h1><span className="spacer" />
+      <div className="toolbar"><h1>Alle Projekte</h1><span className="spacer" />
         <button className="primary" onClick={() => setEdit({ status: 'planung', beginn: heute() })}>Neues Projekt</button></div>
       <p className="hinweis klein">Projekte stehen für sich (z. B. eigene Renovierung) oder gehören zu einem Objekt – dann werden ihre Rechnungen in dessen Buchhaltung gebucht, z. B. als Instandhaltung aus der Rücklage.</p>
       <table>

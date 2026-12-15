@@ -2008,6 +2008,37 @@ async function robustheit() {
   gleich('F-071 geerbte Namen sind keine Tabelle', m.filter((x) => !/^Unbekannte Tabelle/.test(x)), []);
 }
 
+// F-074 (design-guide: destructive actions always confirm): a button that deletes for good asks first.
+{
+  const fs = require('fs'), path = require('path');
+  const dateien = ['src', 'src/views'].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.tsx')).map((f) => path.join(d, f)));
+  const ohne = [];
+  for (const f of dateien) fs.readFileSync(f, 'utf8').split('\n').forEach((z, i) => {
+    if (/onClick=\{async \(\) => \{ await call\('(remove|[a-zA-Z]*Loeschen)'/.test(z) && !/bestaetigen/.test(z)) ohne.push(`${f}:${i + 1}`);
+  });
+  gleich('F-074 Löschen ohne Rückfrage', ohne, []);
+}
+
+// F-076 (ux-copy: label buttons with the action): the yes button of a question names the verb of the question.
+{
+  const { knopfAus } = oberflaechenModul('src/knopftext.ts', ['knopfAus']);
+  gleich('F-076 Knopf aus Frage', [
+    'Wirklich löschen?', 'Buchung löschen?', 'Abrechnungsspitzen auf die Eigentümerkonten buchen? Erst nach Beschluss sinnvoll.',
+    'Es fehlt die Unterschrift des Mieters. Trotzdem abschließen?', 'Buchung stornieren (Gegenbuchung mit heutigem Datum)?', 'Passkey „Laptop“ entfernen?', 'Alles gut so',
+  ].map(knopfAus), ['Löschen', 'Löschen', 'Buchen', 'Abschließen', 'OK', 'Entfernen', 'OK']);
+}
+
+// F-077: every in-app link names a page that exists; the bank page leads on to open items after booking.
+{
+  const fs = require('fs'), path = require('path');
+  const app = fs.readFileSync('src/App.tsx', 'utf8');
+  const seiten = new Set([...app.matchAll(/\{ id: '([a-z0-9]+)'/g)].map((m) => m[1]).concat(['einheit', 'konto', 'person', 'vertrag']));
+  const dateien = ['src', 'src/views'].flatMap((d) => fs.readdirSync(d).filter((f) => /\.tsx?$/.test(f)).map((f) => path.join(d, f)));
+  const tot = dateien.flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/seite: '([a-z0-9]+)'/g)].filter((m) => !seiten.has(m[1])).map((m) => `${f}: ${m[1]}`));
+  gleich('F-077 Verweise auf unbekannte Seiten', tot, []);
+  gleich('F-077 Bank führt nach dem Buchen weiter', /gebucht && <L zu=\{\{ seite: 'op' \}\}>/.test(fs.readFileSync('src/views/Bank.tsx', 'utf8')), true);
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); }).finally(() => {
   console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
   process.exitCode = falsch ? 1 : 0;

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import * as I from 'lucide-react';
 import { call, datum, fehler, heute, inTagen, parseZahl, zahl, type Row } from '../api';
+import { bestaetigen } from '../frage';
 import { dokUrl } from './Archiv';
 import { FormDialog, type Field } from '../Form';
 import { useLoad } from '../useLoad';
@@ -105,7 +106,7 @@ function Verlauf(props: { zaehler: Row; onClose: () => void }) {
             <tr key={r.id}>
               <td>{datum(r.datum)}</td><td className="num">{zahl(r.stand)}</td>
               <td className="num">{rows[i + 1] ? zahl(+(r.stand - rows[i + 1].stand).toFixed(4)) : ''}</td>
-              <td className="aktionen"><button onClick={async () => { await call('remove', 'zaehlerstaende', r.id); reload(); }}>Löschen</button></td>
+              <td className="aktionen"><button onClick={async () => { if (!await bestaetigen(`Zählerstand vom ${datum(r.datum)} (${zahl(r.stand)}) löschen?`)) return; try { await call('remove', 'zaehlerstaende', r.id); } catch (e) { fehler(e); } reload(); }}>Löschen</button></td>
             </tr>
           ))}
         </tbody>

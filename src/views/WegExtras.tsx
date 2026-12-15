@@ -15,7 +15,7 @@ export function Versammlungen(props: { objekt: Row }) {
   const [offen, setOffen] = useState<number | null>(null);
   return (
     <>
-      <Liste titel="Eigentümerversammlungen" table="versammlungen" filter={{ objekt_id: props.objekt.id }} order="datum DESC"
+      <Liste titel="Versammlungen" table="versammlungen" filter={{ objekt_id: props.objekt.id }} order="datum DESC"
         neuLabel="Neue Versammlung" neu={{ art: 'ordentlich', uhrzeit: '18:00', einladung_weg: 'post' }}
         spalten={[['Datum', (r) => `${datum(r.datum)} ${r.uhrzeit ?? ''}`], ['Art', (r) => (r.art === 'ordentlich' ? 'ordentlich' : 'außerordentlich')], ['Ort', (r) => r.ort],
           ['Einladung', (r) => datum(r.einladung_am)]]}

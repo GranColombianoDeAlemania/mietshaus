@@ -268,7 +268,7 @@ function Indexwerte() {
       <table>
         <thead><tr><th>Monat</th><th className="num">Index</th><th /></tr></thead>
         <tbody>{rows?.map((r) => <tr key={r.monat}><td>{r.monat}</td><td className="num">{zahl(r.wert)}</td>
-          <td className="aktionen"><button onClick={async () => { await call('indexwertLoeschen', r.monat); reload(); }}>Löschen</button></td></tr>)}</tbody>
+          <td className="aktionen"><button onClick={async () => { if (!await bestaetigen(`Indexwert ${r.monat} (${zahl(r.wert)}) löschen?`)) return; try { await call('indexwertLoeschen', r.monat); } catch (e) { fehler(e); } reload(); }}>Löschen</button></td></tr>)}</tbody>
       </table>
     </>
   );

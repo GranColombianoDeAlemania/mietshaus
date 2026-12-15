@@ -129,7 +129,7 @@ app.whenReady().then(async () => {
   await click('Berechnen'); await wait(500); await shot('12-weg-abrechnung');
   await click('Abrechnung als PDF'); await wait(2500);
   await click('Wirtschaftsplan'); await wait(300); await click('Auf Eigentümer verteilen'); await wait(400); await shot('13-wipl');
-  await click('Rücklagen'); await shot('14-ruecklagen');
+  await click('Erhaltungsrücklage'); await shot('14-ruecklagen');
   // Visit every page in both modes once.
   for (const m of ['Mietverwaltung', 'WEG-Verwaltung']) {
     await modus(m); await wait(300);

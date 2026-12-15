@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { betrag, call, datum, euro, fehler, fehlerText, heute, inTagen, parseCent, personName, type Modus, type Row } from '../api';
+import { bestaetigen } from '../frage';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
 import { Dialog, KontoSelect, Tabs } from '../ui';
@@ -14,7 +15,7 @@ export function Bank(props: { objekt: Row; modus: Modus }) {
   return (
     <section>
       <div className="toolbar">
-        <h1>Bank</h1>
+        <h1>Bank & SEPA</h1>
         <Tabs tabs={[['import', 'Kontoauszug importieren'], ['lastschrift', 'SEPA-Lastschrift'], ['regeln', 'Gelernte Zuordnungen']]} value={tab} onChange={setTab} />
       </div>
       {tab === 'import' ? <Import objekt={props.objekt} /> : tab === 'lastschrift' ? <Lastschriften objekt={props.objekt} modus={props.modus} /> : <Regeln objekt={props.objekt} />}
@@ -32,6 +33,7 @@ function Import(props: { objekt: Row }) {
   const [zeilen, setZeilen] = useState<Zeile[]>([]);
   const [datei, setDatei] = useState('');
   const [meldung, setMeldung] = useState('');
+  const [gebucht, setGebucht] = useState(false);
   const giro = geldId || geld[0]?.id || '';
 
   // Transactions from a file or from the bank (FinTS) go the same way: proposals, already booked ones marked.
@@ -41,6 +43,7 @@ function Import(props: { objekt: Row }) {
     setZeilen(v.map((u) => ({ ...(u as Zeile), an: u.ampel === 'gruen', lernen: true })));
     setDatei(quelle);
     const n = (a: string) => v.filter((u) => u.ampel === a).length;
+    setGebucht(false);
     setMeldung(`${umsaetze.length} Umsätze gelesen: ${n('gruen')} sicher, ${n('gelb')} prüfen, ${n('rot')} offen${n('grau') ? `, ${n('grau')} bereits gebucht` : ''}${v.some((u) => u.vermutlich_doppelt) ? ` (${v.filter((u) => u.vermutlich_doppelt).length} vermutlich doppelt)` : ''}.`);
   }
 
@@ -59,6 +62,7 @@ function Import(props: { objekt: Row }) {
       const auswahl = zeilen.filter((z) => (nurGruen ? z.ampel === 'gruen' : z.an) && z.konto_id && !z.doppelt).map((z) => ({ ...z, muster: z.lernen ? musterVon(z) : null }));
       const n = await call('bankBuchen', props.objekt.id, giro, auswahl, true);
       setMeldung(`${n} Umsätze gebucht.`);
+      setGebucht(n > 0);
       const v: Row[] = await call('bankVorschlaege', props.objekt.id, zeilen);
       setZeilen(v.map((u) => ({ ...(u as Zeile), an: false, lernen: true })));
       ladeKonten();
@@ -85,6 +89,8 @@ function Import(props: { objekt: Row }) {
         {datei && <span className="hinweis">{datei}</span>}
         <span className="spacer" />
         {meldung && <span className="meldung">{meldung}</span>}
+        {/* Next step of the monthly run: who is still behind after the statement (F-077). */}
+        {gebucht && <L zu={{ seite: 'op' }}>Weiter: offene Posten und Mahnungen →</L>}
         {gruen > 0 && <button disabled={!giro} onClick={() => buchen(true)} title="Bucht alle Zeilen, bei denen IBAN oder gelernte Zuordnung und Betrag passen">Alle sicheren buchen ({gruen})</button>}
         <button className="primary" disabled={!anzahl || !giro} onClick={() => buchen()}>{anzahl} Umsätze buchen</button>
       </div>
@@ -232,7 +238,7 @@ function Regeln(props: { objekt: Row }) {
         {rows?.map((r) => (
           <tr key={r.id}>
             <td>{r.muster}</td><td>{r.nr} {r.bezeichnung}</td>
-            <td className="aktionen"><button onClick={async () => { await call('remove', 'bankregeln', r.id); reload(); }}>Löschen</button></td>
+            <td className="aktionen"><button onClick={async () => { if (!await bestaetigen(`Regel „${r.muster}“ löschen?`)) return; try { await call('remove', 'bankregeln', r.id); } catch (e) { fehler(e); } reload(); }}>Löschen</button></td>
           </tr>
         ))}
         {!rows?.length && <tr><td colSpan={3} className="hinweis">Noch keine gelernten Zuordnungen.</td></tr>}

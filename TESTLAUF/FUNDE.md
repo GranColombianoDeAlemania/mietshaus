@@ -866,3 +866,68 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - Stille `catch`-Blöcke: 52, alle bewusst (localStorage im privaten Modus, Aufräumen, optionale Werte); der Mailabruf speichert seinen Fehler für die Statusseite.
 - **Strukturfrage (Katalog):** electron/db.cjs (2.558 Zeilen) trägt vier Aufgaben – Schema, Migrationen, Änderungsprotokoll, Fach-API. Eine Aufteilung ist eine eigene, maschinelle Umstellung, keine Nebenbei-Änderung.
 - **Kandidat (Katalog):** der Helfer `schreiben` (localStorage mit Schutz) steht dreimal gleich in App.tsx, Diktat.tsx und bruecke.tsx.
+
+## F-072 · Zeilen, Spaltenköpfe und Kacheln nur mit der Maus bedienbar
+- **Schwere:** mittel · **Typ:** BARRIEREFREIHEIT (WCAG 2.1.1 Tastatur). Gefunden mit dem Skill accessibility-review am 2026-12-15.
+- **Ablauf:** Auf 12 von 40 Seiten reagierten Elemente nur auf Mausklick: sortierbare Spaltenköpfe (Buchungen, Pflichten, Versicherungen, Kontakte …), klickbare Zeilen (Konten, Objekte, Änderungsprotokoll – dort ohne anderen Weg zum Aufklappen), die Objektkachel im Cockpit, die Schlüsselspalten.
+- **Fix:** Ein Mechanismus für alle Seiten (src/tastatur.ts): `.klickbar`, `th.sortierbar` und `.objektkachel` werden per Tab erreichbar, Enter und Leertaste klicken sie; Fokusrahmen innen an Zeilen und Köpfen (hell und dunkel geprüft).
+- **Test:** Der Klicktest meldet auf jeder Seite, was auf Klick reagiert, aber nicht per Tab erreichbar ist. Vorher (Browser-Scan): 12 Seiten mit Treffern; nachher: 0. Im Protokoll klappt Enter die Zeile auf.
+- **Status:** behoben.
+
+## F-073 · Statuspunkt wird als „schwarzer Kreis“ vorgelesen
+- **Schwere:** niedrig · **Typ:** BARRIEREFREIHEIT (WCAG 1.1.1, 1.4.1). Gefunden mit dem Skill accessibility-review.
+- **Ablauf:** Die Dringlichkeit eines Hinweises (Cockpit, Prüfbericht) steckte nur in der Farbe des Punkts; das `aria-label` am schlichten `span` ignorieren Screenreader (Rolle „generic“ darf keinen Namen tragen), der `title` erscheint nur beim Überfahren mit der Maus.
+- **Fix:** Punkt `aria-hidden`, die Stufe („Bald / prüfen“, „Fehler“, „Warnung“, „Hinweis“) als unsichtbarer Text davor.
+- **Test:** Klicktest meldet sichtbare Statuspunkte mit Zeichen ohne `aria-hidden`.
+- **Status:** behoben.
+
+## F-074 · Drei Knöpfe löschen ohne Rückfrage
+- **Schwere:** mittel · **Typ:** BUG (Bedienung). Gefunden mit dem Skill design-guide („Destructive actions always confirm“).
+- **Ablauf:** Zählerstand löschen (Zähler – fließt in die Nebenkostenabrechnung), Indexwert löschen (Grundlage der Indexmiete), Bankregel löschen: ein Klick, kein Nachfragen, kein Rückgängig; ein Fehler wurde nicht angezeigt.
+- **Fix:** Rückfrage mit Datum/Wert, Fehleranzeige – wie beim Löschen von Buchungen.
+- **Test:** testlauf F-074 prüft im Quelltext jeden Knopf, der direkt löscht; vorher rot mit genau diesen drei Stellen.
+- **Status:** behoben.
+
+### Weitere Ergebnisse (Oberfläche, ohne Fund)
+- Kontrast: 1.273 Textelemente je Variante (klassisch/warm × hell/dunkel, Glas aus, Kalibrierung 1,61 erkannt): kein Lesetext unter 4,5:1; Statuspunkte 3,1–4,5 (Grafik, 3:1 nötig).
+- Zoom 200 % (640 px): keine Seite scrollt quer (1.4.10).
+- Tippflächen: mit den Ausnahmen aus 2.5.8 (Fließtext, Abstand, beschriftete Kästchen) ein Grenzfall (zwei Verweise im Protokoll dicht beieinander).
+- Bilder mit Alternativtext, Knöpfe mit Namen, `lang="de"`, eine `main`, eine `h1` auf allen 40 Seiten.
+- **Katalog:** Grundschrift 14,5 px; 37 % des Textes in 12,5 px; acht Schriftgrößen zwischen 11 und 15 px.
+
+## F-075 · Seitenleiste und Überschrift nennen die Seite verschieden
+- **Schwere:** niedrig · **Typ:** VERBESSERUNG (Orientierung). Gefunden mit dem Skill information-architecture (Seiteninventar aller 6 Modus/Welt-Kombinationen, je Eintrag Beschriftung gegen `h1`).
+- **Ablauf:** Sieben Seiten hießen links anders als oben: Archiv & Suche/„Archiv“, Bank & SEPA/„Bank“, Rendite & Steuer/„Auswertungen“, Rücklagen/„Erhaltungsrücklage“, Beirat & Kontakte/„Beirat & Ansprechpartner“, Depot & Kredite/„Depot, Kredite, Prognose“, Finanzen-Start „Übersicht“/„Finanzen“ (überall sonst heißt der Start „Cockpit“).
+- **Fix:** ein Wort je Seite (der Gesetzesbegriff „Erhaltungsrücklage“ § 19 WEG; „Cockpit“ wie in den anderen Modi).
+- **Test:** Klicktest meldet jede Seite, deren Überschrift nicht mit der Beschriftung beginnt oder auf „– Beschriftung“ endet.
+- **Status:** behoben.
+
+## F-076 · Rückfragen mit dem Knopf „OK“
+- **Schwere:** niedrig · **Typ:** VERBESSERUNG (Texte). Gefunden mit dem Skill ux-copy.
+- **Ablauf:** 37 von 54 Rückfragen boten „Abbrechen / OK“; bei „Abrechnungsspitzen auf die Eigentümerkonten buchen?“ sagt „OK“ nicht, dass gebucht wird. Das Formular fragte nur „Wirklich löschen?“.
+- **Fix:** an einer Stelle (src/knopftext.ts): der Ja-Knopf übernimmt das Verb der Frage („Buchen“, „Löschen“, „Abschließen“); ohne erkennbares Verb bleibt „OK“. Formular: „Diesen Eintrag löschen?“.
+- **Test:** testlauf F-076 mit sieben Fragen, darunter der Klammerfall (bleibt „OK“); vorher rot (Modul fehlte).
+- **Status:** behoben.
+
+## F-077 · Monatsablauf endet nach dem Kontoauszug in einer Sackgasse
+- **Schwere:** niedrig · **Typ:** VERBESSERUNG (Ablauf). Gefunden mit dem Skill process-optimization (Übergaben zwischen Schritten).
+- **Ablauf:** Kontoauszug einlesen → zuordnen → „n Umsätze gebucht.“ Der nächste Schritt (wer ist noch im Rückstand, wen mahnen) liegt auf „Offene Posten“; die Bankseite verwies nicht dorthin.
+- **Fix:** nach dem Buchen der Verweis „Weiter: offene Posten und Mahnungen →“; beim nächsten Einlesen verschwindet er.
+- **Test:** testlauf F-077: der Verweis existiert und jedes `seite:`-Ziel in der Oberfläche ist eine bestehende Seite (Gegenprobe mit falscher Seiten-ID: rot).
+- **Status:** behoben.
+
+### Prozessanalyse (Skill process-optimization, ohne weiteren Fund)
+| Ablauf | Schritte heute | Wartezeit/Übergabe | Bewertung |
+|---|---|---|---|
+| Monatsablauf | Auszug → Ampel (sicher/prüfen/offen) → „nur sichere buchen“ → offene Posten → Mahnung | gelernte Regeln senken die Handarbeit je Monat | Übergabe zu Offenen Posten fehlte (F-077) |
+| Rechnung | Postfach → Vorschlag von Claude → übernehmen | Vorschlag wartet auf Freigabe (gewollt, E-12) | keine Doppelerfassung gefunden |
+| Nebenkosten | Prüfung → Abrechnung → Ergebnisse auf Mieterkonten buchen (Rückfrage) | Frist § 556 Abs. 3 BGB wird überwacht | Zwischenablesung bei Mieterwechsel warnt seit F-067 |
+| Mieterwechsel | Kündigung → Übergabe → Kaution → neuer Vertrag | über vier Seiten verteilt | Ende-zu-Ende-Test fehlt (ALTLASTEN Rang 24) |
+- **Nicht gebaut (E-16 „erst auf Zuruf“):** Spalte „Wartet“ mit Grund, Durchlaufzeit/älteste Aufgabe, Wochenziel/Serie – als Frage im Abschlusskatalog.
+
+## F-078 · Klicktest prüfte manche Seiten doppelt und andere gar nicht
+- **Schwere:** mittel · **Typ:** RISIKO (Testlücke). Aufgedeckt durch die neue Prüfung aus F-075.
+- **Ablauf:** Der Klicktest klickte Einträge der Seitenleiste über ihre Position in einer Liste, die er am Anfang jedes Modus las. Ändert sich die Leiste während der Runde, trifft die Position einen Nachbarn: 35 Meldungen „Seitenleiste X, Überschrift Y“, jeweils genau um einen Eintrag verschoben (Projekte, Finanzen, beide Welten). Diese Seiten wurden mit dem Nachbarn verwechselt; ihre Knöpfe und Dialoge liefen nie.
+- **Fix:** Klick über die Seiten-ID (`data-seite`); fehlt ein Eintrag, fällt das jetzt als Fehler auf. Zusätzlich wartet die Überschriftenprüfung bis 3 s auf nachgeladene Seiten. Zwei echte Abweichungen angeglichen: „Alle Projekte“, „Versammlungen“.
+- **Beleg:** gleicher Stand, vorher 426 Knöpfe / 104 Dialoge geklickt, nachher 796 / 150; 0 Fehler.
+- **Status:** behoben.

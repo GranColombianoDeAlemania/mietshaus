@@ -160,7 +160,7 @@ function Hinweis(props: { h: Row; oeffne: (seite: string, objektId?: number) => 
   const setzen = async (status: string, tage?: number) => { await call('hinweisSetzen', h.schluessel, status, tage); props.reload(); };
   return (
     <li className={`hinweis-${h.stufe}`}>
-      <span className="punkt" title={STUFE[h.stufe][1]} aria-label={STUFE[h.stufe][1]}>{STUFE[h.stufe][0]}</span>
+      <span className="punkt" title={STUFE[h.stufe][1]} aria-hidden="true">{STUFE[h.stufe][0]}</span><span className="sr-only">{STUFE[h.stufe][1]}: </span>
       <div className="inhalt">
         <div>{mitLinks(h.text, h.links)}</div>
         <div className="klein hinweis">{h.kategorie}{h.objekt ? <> · <L zu={{ objekt: h.objekt_id }}>{h.objekt}</L></> : ''}</div>
