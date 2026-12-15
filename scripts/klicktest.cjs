@@ -103,6 +103,11 @@ app.whenReady().then(async () => {
       const h1 = await titel();
       seitenZahl++;
       if (!h1 && !(await js(`!!document.querySelector('main .leerzustand')`))) meldeFehler(`Seite ohne Überschrift: ${modus} / ${eintrag}`);
+      // Every visible form field has a name a screen reader can say (WCAG 1.3.1 / 4.1.2, F-068).
+      const namenlos = await js(`[...document.querySelectorAll('main input:not([type=hidden]):not([type=checkbox]):not([type=radio]), main select, main textarea')]
+        .filter((e) => e.offsetParent !== null && !e.closest('.overlay') && !(e.labels && e.labels.length) && !e.getAttribute('aria-label') && !e.getAttribute('aria-labelledby') && !e.getAttribute('title'))
+        .map((e) => e.placeholder || e.type || e.tagName.toLowerCase())`);
+      if (namenlos?.length) meldeFehler(`Feld ohne Namen für Screenreader: ${modus} / ${eintrag}: ${namenlos.join(' | ')}`);
       if (!U.voll && !U.seiten.has(seitenIds?.[ei])) continue;
       await shot(`seite-${modus}-${String(ei).padStart(2, '0')}`);
       const knoepfe = await js(`[...document.querySelectorAll('main button')].filter((b) => !b.closest('.overlay')).map((b) => b.textContent.trim() || b.title || '')`);

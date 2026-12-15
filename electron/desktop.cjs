@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { VERSION, DESKTOP_SCHNITTSTELLE } = require('./version.cjs');
+const { oeffnenErlaubt } = require('./oeffnen.cjs');
 
 // Renders HTML to PDF bytes in a hidden window without JavaScript.
 async function htmlZuPdf(html) {
@@ -61,7 +62,8 @@ function einrichten(o) {
       fs.mkdirSync(ordner, { recursive: true });
       const datei = path.join(ordner, path.basename(String(name)));
       fs.writeFileSync(datei, Buffer.from(await r.arrayBuffer()));
-      await shell.openPath(datei);
+      // Only known document kinds go to their program; a script or an app is shown, never run (F-065).
+      if (oeffnenErlaubt(datei)) await shell.openPath(datei); else shell.showItemInFolder(datei);
       return datei;
     },
     extern: (_e, url) => { if (/^(mailto:|https:|webcal:)/.test(String(url))) return shell.openExternal(String(url)); },

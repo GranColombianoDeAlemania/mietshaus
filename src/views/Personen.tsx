@@ -74,7 +74,7 @@ export function Personen() {
     <section>
       <div className="toolbar">
         <h1>Adressbuch</h1>
-        <input className="suche" placeholder="Suchen…" value={suche} onChange={(e) => setSuche(e.target.value)} />
+        <input className="suche" aria-label="Adressbuch durchsuchen" placeholder="Suchen…" value={suche} onChange={(e) => setSuche(e.target.value)} />
         <span className="spacer" />
         <button className="primary" onClick={() => setEdit({ land: 'Deutschland' })}>Neue Person</button>
       </div>

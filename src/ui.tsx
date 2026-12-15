@@ -163,9 +163,9 @@ export function Zeitraum(props: { von: string; bis: string; onChange: (von: stri
   return (
     <span className="zeitraum">
       <button title="Vorjahr" onClick={() => props.onChange(`${jahr - 1}-01-01`, `${jahr - 1}-12-31`)}>‹</button>
-      <input type="date" value={props.von} onChange={(e) => props.onChange(e.target.value, props.bis)} />
+      <input type="date" aria-label="Zeitraum von" value={props.von} onChange={(e) => props.onChange(e.target.value, props.bis)} />
       <span>bis</span>
-      <input type="date" value={props.bis} onChange={(e) => props.onChange(props.von, e.target.value)} />
+      <input type="date" aria-label="Zeitraum bis" value={props.bis} onChange={(e) => props.onChange(props.von, e.target.value)} />
       <button title="Folgejahr" onClick={() => props.onChange(`${jahr + 1}-01-01`, `${jahr + 1}-12-31`)}>›</button>
     </span>
   );

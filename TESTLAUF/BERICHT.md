@@ -105,3 +105,10 @@ Zahlen: Rechentest 815, Testlauf 297, Server 234, Sicherung 31, Claude/Rückgän
 - **Archiv:** Endgültiges Löschen eines Hauses nach Ablauf der Aufbewahrungsfrist ist nicht gebaut; die Sperr-Trigger der Festschreibung verhindern das Löschen der Buchungen.
 - **F-008:** Wird eine Garage aus dem Vertrag gelöst, bucht die App vergangene Monate nicht von selbst um; sie fragt danach (Soll-Abgleich).
 - **F-056** bleibt offen (siehe FUNDE.md).
+
+## Skill-Prüfung 2026-12-15 (Sicherheit, Fachlogik, Datenbank, Code, Oberfläche)
+- **Behoben:** F-065 (Mac-App führte hochgeladene Skripte aus, hoch), F-066 (Claude: Dokumenttext ist keine Anweisung), F-067 (Mieterwechsel ohne Zwischenablesung wird gemeldet), F-068 (15 Feldarten ohne Namen für Screenreader, 32 Meldungen).
+- **Geprüft, ohne Fund:** Geheimnisse im Verlauf (Muster für AWS-, GitHub-, Anthropic-Schlüssel und private Schlüssel: 0 Treffer), gleiche Rechenzeit bei unbekanntem Login, keine Abrufe nutzergewählter Adressen (SSRF), Kündigungsfristen § 573c / § 580a, Kappungsgrenze § 558, tote Dateien (keine), englische Fehlermeldungen (keine).
+- **Gemessen, kein Handlungsbedarf:** 99 Fremdschlüssel ohne Index; Abfrage über 20.000 Dokumente 0,66 ms ohne, 0,13 ms mit Index.
+- **Aufgeräumt:** 8 ungenutzte Importe.
+- **Dem Eigentümer vorgelegt (Katalog):** GitHub Actions und Basis-Image fest anheften, Login-Bremse hinter Tailscale, Geheimnis-Scanner, Gradtagzahlen bei fehlender Zwischenablesung, Warnung zur Verwalterbestellung (§ 26 WEG), Datums-Hilfsfunktionen zusammenführen.

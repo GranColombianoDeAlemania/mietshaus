@@ -4,7 +4,7 @@ import { call, datum, diesesJahr, euro, fehler, heute, parseCent, parseZahl, zah
 import { useLoad } from '../useLoad';
 import { L, mitLinks } from '../navi';
 import { Tabs } from '../ui';
-import { absenderAus, zahlungsAbsender, alsPdf, empfaengerVon } from '../dokument';
+import { zahlungsAbsender, alsPdf, empfaengerVon } from '../dokument';
 import { nkBrief, nkUebersicht, nurHeizung } from '../abrechnungDocs';
 import { bestaetigen } from '../frage';
 

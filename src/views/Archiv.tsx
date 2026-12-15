@@ -501,12 +501,12 @@ export function Archiv(props: { objekte: Row[] }) {
     <section>
       <div className="toolbar">
         <h1>Archiv</h1>
-        <input className="suche gross" autoFocus placeholder="Volltext durchsuchen – z. B. „Heizung Wartung 2025“ oder eine Rechnungsnummer" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="suche gross" autoFocus aria-label="Volltextsuche im Archiv" placeholder="Volltext durchsuchen – z. B. „Heizung Wartung 2025“ oder eine Rechnungsnummer" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="toolbar">
         <HausFilter objekte={props.objekte} wert={haus} onChange={setHaus} />
-        <select value={typ} onChange={(e) => setTyp(e.target.value)}><option value="">alle Typen</option>{typen?.map((t) => <option key={t}>{t}</option>)}</select>
-        <select value={jahr} onChange={(e) => setJahr(e.target.value)}><option value="">alle Jahre</option>{Array.from({ length: 12 }, (_, i) => diesesJahr() - i).map((j) => <option key={j}>{j}</option>)}</select>
+        <select aria-label="Dokumenttyp" value={typ} onChange={(e) => setTyp(e.target.value)}><option value="">alle Typen</option>{typen?.map((t) => <option key={t}>{t}</option>)}</select>
+        <select aria-label="Jahr" value={jahr} onChange={(e) => setJahr(e.target.value)}><option value="">alle Jahre</option>{Array.from({ length: 12 }, (_, i) => diesesJahr() - i).map((j) => <option key={j}>{j}</option>)}</select>
         <span className="spacer" />
         <span className="hinweis klein">{liste?.length ?? 0} Treffer</span>
         <button onClick={() => window.hv.dateienImportieren({ status: 'abgelegt', objekt_id: hausId }, { dokument: true }).then(reload)}>Direkt ablegen…</button>
@@ -593,7 +593,7 @@ export function Rechnungen(props: { objekte: Row[] }) {
       <div className="toolbar">
         <h1>Rechnungen</h1>
         <HausFilter objekte={props.objekte} wert={haus} onChange={setHaus} />
-        <select value={jahr} onChange={(e) => setJahr(e.target.value)}><option value="">alle Jahre</option>{Array.from({ length: 8 }, (_, i) => diesesJahr() - i).map((j) => <option key={j}>{j}</option>)}</select>
+        <select aria-label="Jahr" value={jahr} onChange={(e) => setJahr(e.target.value)}><option value="">alle Jahre</option>{Array.from({ length: 8 }, (_, i) => diesesJahr() - i).map((j) => <option key={j}>{j}</option>)}</select>
         <span className="spacer" />
         <BelegFoto onFertig={reload} />
         <button disabled={!fuerSepa.length || !objekt} title={objekt ? 'Ausgewählte offene Rechnungen als SEPA-Überweisungsdatei' : 'Erst das Haus wählen, von dessen Konto überwiesen wird'} onClick={sepa}>Überweisen ({fuerSepa.length})</button>

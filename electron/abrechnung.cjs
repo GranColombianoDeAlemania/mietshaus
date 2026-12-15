@@ -500,6 +500,14 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
           if (!nah) add('warnung', `Zähler ${z.nummer ?? z.art} (${z.einheit}): kein Ablesewert zum ${wort} des Zeitraums – der Verbrauch wird zwischen den vorhandenen Ständen geschätzt.`,
             'Zum Stichtag ablesen (oder bei Mieterwechsel im Übergabeprotokoll festhalten).');
         }
+        // A tenant change inside the period needs a reading that day (§ 9b HeizkostenV); else the use is split by days (F-067).
+        const wechsel = all(`SELECT DISTINCT tag FROM (SELECT ende AS tag FROM mietverhaeltnisse WHERE einheit_id = ? AND ende >= ? AND ende < ?
+          UNION SELECT date(beginn, '-1 day') FROM mietverhaeltnisse WHERE einheit_id = ? AND beginn > ? AND beginn <= ?)`, z.einheit_id, von, bis, z.einheit_id, von, bis);
+        for (const { tag } of wechsel) {
+          if (!get(`SELECT 1 FROM zaehlerstaende WHERE zaehler_id = ? AND abs(julianday(datum) - julianday(?)) <= 7`, z.id, tag))
+            add('warnung', `Zähler ${z.nummer ?? z.art} (${z.einheit}): Mieterwechsel am ${datumDe(tag)} ohne Zwischenablesung – der Verbrauch wird nach Tagen geteilt.`,
+              'Den Stand vom Wechseltag nachtragen (Übergabeprotokoll). § 9b HeizkostenV verlangt die Zwischenablesung.');
+        }
       }
     }
     // Cost jumps against the previous year (economic efficiency, § 556 Abs. 3 Satz 1 BGB).

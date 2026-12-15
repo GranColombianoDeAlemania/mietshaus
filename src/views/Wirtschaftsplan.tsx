@@ -3,7 +3,7 @@ import { Tabs } from '../ui';
 import { call, datum, diesesJahr, euro, fehler, parseCent, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
-import { absenderAus, zahlungsAbsender, alsPdf, bericht, esc, tabelle, empfaengerVon } from '../dokument';
+import { zahlungsAbsender, alsPdf, bericht, esc, tabelle, empfaengerVon } from '../dokument';
 import { wiplEinzel } from '../abrechnungDocs';
 import { Gespeichert } from './NkAbrechnung';
 import { bestaetigen } from '../frage';
@@ -93,7 +93,7 @@ export function Wirtschaftsplan(props: { objekt: Row }) {
               {vorschlag?.map((v) => (
                 <tr key={v.konto_id}>
                   <td className="num">{v.nr}</td><td><L zu={{ konto: v.konto_id }}>{v.bezeichnung}</L></td><td className="num">{euro(v.vorjahr_ct)}</td>
-                  <td className="num"><input className="num zelle" value={plan[v.konto_id] ?? ''} onChange={(e) => setPlan({ ...plan, [v.konto_id]: e.target.value })} /></td>
+                  <td className="num"><input className="num zelle" aria-label={`Ansatz ${v.bezeichnung} (€)`} value={plan[v.konto_id] ?? ''} onChange={(e) => setPlan({ ...plan, [v.konto_id]: e.target.value })} /></td>
                 </tr>
               ))}
             </tbody>
@@ -114,8 +114,8 @@ export function Wirtschaftsplan(props: { objekt: Row }) {
           <h3>Erwartete Einnahmen (mindern das Hausgeld)</h3>
           {einnahmen.map((e, i) => (
             <div className="toolbar" key={i}>
-              <input value={e.bezeichnung} placeholder="z. B. Miete Stellplatz, Zinsen" onChange={(ev) => setEinnahmen(einnahmen.map((x, k) => (k === i ? { ...x, bezeichnung: ev.target.value } : x)))} />
-              <input className="kurz num" value={e.betrag} placeholder="€ im Jahr" onChange={(ev) => setEinnahmen(einnahmen.map((x, k) => (k === i ? { ...x, betrag: ev.target.value } : x)))} />
+              <input aria-label="Bezeichnung der Einnahme" value={e.bezeichnung} placeholder="z. B. Miete Stellplatz, Zinsen" onChange={(ev) => setEinnahmen(einnahmen.map((x, k) => (k === i ? { ...x, bezeichnung: ev.target.value } : x)))} />
+              <input className="kurz num" aria-label="Einnahme (€ im Jahr)" value={e.betrag} placeholder="€ im Jahr" onChange={(ev) => setEinnahmen(einnahmen.map((x, k) => (k === i ? { ...x, betrag: ev.target.value } : x)))} />
               <button onClick={() => setEinnahmen(einnahmen.filter((_, k) => k !== i))}>Entfernen</button>
             </div>
           ))}

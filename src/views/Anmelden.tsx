@@ -1,6 +1,5 @@
 // Start screen of the server: set up the first user, or log in. The Mac app in local mode never sees it.
 import { useEffect, useState, type ReactNode } from 'react';
-import * as I from 'lucide-react';
 import { anmelden, einrichten, passkeyAnmelden, passkeyMoeglich, passwortVergessen, status } from '../bruecke';
 
 type Status = Awaited<ReturnType<typeof status>>;

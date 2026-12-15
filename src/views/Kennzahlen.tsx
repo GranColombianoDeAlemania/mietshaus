@@ -1,12 +1,11 @@
 // Key figure tiles: cockpit (K1–K10), tenant profile (M1–M7), unit (E1–E4, M5), self-use (N1, N4) and the house view (E5).
 import { useState, type ReactNode } from 'react';
-import * as I from 'lucide-react';
-import { call, datum, euro, heute, zahl, type Modus, type Row } from '../api';
+import { call, datum, euro, heute, zahl, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { L, useNavi } from '../navi';
 import { FormDialog, type Field } from '../Form';
 import {
-  Balken, euro0, Kennzahl, KzListe, MiniRing, monatName, prozent, qm, Ring, Ringdiagramm, RingZeile, Skala, Sparkline, Stapel, Vorschau, Weiter,
+  Balken, euro0, Kennzahl, KzListe, MiniRing, prozent, qm, Ring, Ringdiagramm, RingZeile, Skala, Sparkline, Stapel, Vorschau, Weiter,
   Zahlungskalender, Zeitstrahl, ZONEN_KAUTION, ZONEN_QUOTE, ZONEN_SCORE, type Zonen,
 } from '../zeiger';
 

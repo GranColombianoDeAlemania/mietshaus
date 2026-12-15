@@ -2170,6 +2170,21 @@ Stadtsparkasse München | IBAN DE02 7015 0000 0000 1234 56 | BIC SSKMDEMMXXX`;
   gleich('§ 6a: Verbrauch je Mieter und Hausdurchschnitt', nk.ergebnisse.map((e) => e.vergleich && [Math.round(e.vergleich.jetzt), e.vergleich.haus_je_qm]), [[6000, 100], [4000, 100]]);
   const pr = t3.nkPruefung(ob, '2025-01-01', '2025-12-31', {}).punkte.map((x) => x.text);
   gleich('Prüfung: Eichung abgelaufen, fehlende Vorauszahlungen, nicht fernablesbar', [pr.some((x) => /Eichung abgelaufen/.test(x)), pr.some((x) => /keine Vorauszahlungen im Zeitraum/.test(x)), pr.some((x) => /nicht als fernablesbar/.test(x))], [true, true, true]);
+  // F-067: tenant change on 30.06./01.07. without a reading that day → warning with the date; with a reading → none.
+  {
+    const ow = t3.neuesObjekt({ bezeichnung: 'Wechselhaus', art: 'miete', strasse: 'Umzugsweg 2', plz: '10115', ort: 'Berlin' });
+    const we = t3.save('einheiten', { objekt_id: ow, nr: 1, bezeichnung: 'W', art: 'Wohnung', wohnflaeche: 50 });
+    t3.save('mietverhaeltnisse', { einheit_id: we, person_id: pe('Alt'), beginn: '2024-01-01', ende: '2025-06-30', kaltmiete_ct: 50000, personen_anzahl: 1 });
+    t3.save('mietverhaeltnisse', { einheit_id: we, person_id: pe('Neu'), beginn: '2025-07-01', kaltmiete_ct: 50000, personen_anzahl: 1 });
+    t3.save('umlageschluessel', { objekt_id: ow, bezeichnung: 'Wärme', einheit: 'kWh', typ: 'zaehler', zaehler_art: 'waerme' });
+    const zw = t3.save('zaehler', { objekt_id: ow, einheit_id: we, art: 'waerme', nummer: 'WX', einheit: 'kWh', faktor: 1 });
+    t3.ablesung('2024-12-31', { [zw]: 0 });
+    t3.ablesung('2025-12-31', { [zw]: 1000 });
+    const wechsel = () => t3.nkPruefung(ow, '2025-01-01', '2025-12-31', {}).punkte.map((x) => x.text).filter((x) => /Mieterwechsel/.test(x));
+    const ohne = wechsel();
+    t3.ablesung('2025-06-30', { [zw]: 600 });
+    gleich('F-067 Mieterwechsel ohne Zwischenablesung wird gemeldet, mit Ablesung nicht', [ohne.length, ohne.some((x) => x.includes('30.06.2025')), wechsel().length], [1, true, 0]);
+  }
   // CO2: a building of business premises only splits half and half; a listed building halves the landlord's share.
   const og = t3.neuesObjekt({ bezeichnung: 'Ladenhaus', art: 'miete', strasse: 'Markt 1', plz: '10115', ort: 'Berlin' });
   const lg = t3.save('einheiten', { objekt_id: og, nr: 1, bezeichnung: 'Laden', art: 'Gewerbe', wohnflaeche: 100 });

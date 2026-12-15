@@ -43,7 +43,7 @@ export function Buchen(props: { objekt: Row }) {
       </div>
       <div className="toolbar">
         <Zeitraum von={von} bis={bis} onChange={(a, b) => { setVon(a); setBis(b); }} />
-        <input className="suche" placeholder="Text, Beleg oder Konto suchen…" value={suche} onChange={(e) => setSuche(e.target.value)} />
+        <input className="suche" aria-label="Buchungen durchsuchen" placeholder="Text, Beleg oder Konto suchen…" value={suche} onChange={(e) => setSuche(e.target.value)} />
         <span className="spacer" />
         <span className="hinweis klein">{rows?.length ?? 0} Buchungen</span>
       </div>

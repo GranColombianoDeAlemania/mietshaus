@@ -6,7 +6,7 @@ import { useAktion } from '../aktion';
 import { Liste } from '../Liste';
 import { Tabs } from '../ui';
 import { FormDialog, type Field } from '../Form';
-import { absaetze, absenderAus, alsPdf, brief, briefAbsender, esc, empfaengerVon, zahlungsAbsender } from '../dokument';
+import { absaetze, alsPdf, brief, briefAbsender, esc, empfaengerVon, zahlungsAbsender } from '../dokument';
 import { girocode } from '../girocode';
 import { L } from '../navi';
 import { bestaetigen, hinweis } from '../frage';
@@ -204,7 +204,7 @@ function Schreiben(props: { objekt: Row; modus: Modus }) {
           </label>
           <label className="breit">Betreff<input value={betreff} onChange={(e) => setBetreff(e.target.value)} /></label>
         </div>
-        <textarea className="brieftext" rows={16} value={text} onChange={(e) => setText(e.target.value)} placeholder="Brieftext. Platzhalter wie {name}, {einheit} oder {kaltmiete} werden je Empfänger ersetzt." />
+        <textarea className="brieftext" rows={16} aria-label="Brieftext" value={text} onChange={(e) => setText(e.target.value)} placeholder="Brieftext. Platzhalter wie {name}, {einheit} oder {kaltmiete} werden je Empfänger ersetzt." />
         <details className="klein"><summary>Platzhalter</summary>{PLATZHALTER.map(([k, l]) => <div key={k}><code>{`{${k}}`}</code> {l}</div>)}</details>
       </div>
       <div className="panel">

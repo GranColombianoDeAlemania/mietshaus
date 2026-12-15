@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { call, datum, diesesJahr, euro, fehler, heute, zahl, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
-import { absenderAus, zahlungsAbsender, alsPdf, empfaengerVon } from '../dokument';
+import { zahlungsAbsender, alsPdf, empfaengerVon } from '../dokument';
 import { wegEinzel, wegGesamt } from '../abrechnungDocs';
 import { Gespeichert } from './NkAbrechnung';
 import { bestaetigen } from '../frage';

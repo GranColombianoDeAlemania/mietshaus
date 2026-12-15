@@ -1913,6 +1913,24 @@ async function robustheit() {
   gleich('Warm dunkel setzt jede Farbe der hellen Fassung neu', Object.keys(hell).filter((k) => !(k in dunkel) && !nurHell.includes(k)), []);
 }
 
+// F-065: The Mac app opens a document with its program only for known document kinds; scripts and apps are shown in
+// the Finder instead of being run.
+{
+  let oeffnenErlaubt = () => true;
+  try { ({ oeffnenErlaubt } = require('../electron/oeffnen.cjs')); } catch { /* not there yet: red */ }
+  const ja = ['Vertrag.pdf', 'Brief.DOCX', 'Foto.jpg', 'Zaehler.HEIC', 'Liste.xlsx', 'Mail.eml', 'notiz.txt'];
+  const nein = ['Abrechnung.command', 'Programm.app', 'start.sh', 'Installer.pkg', 'x.terminal', 'Skript.scpt', 'X.COMMAND', 'ohneendung', 'x.pdf.command', 'Werkzeug.tool', 'a.jar'];
+  gleich('F-065 Dokumente öffnen mit ihrem Programm', ja.filter((n) => !oeffnenErlaubt(n)), []);
+  gleich('F-065 Skripte und Programme werden nicht ausgeführt', nein.filter((n) => oeffnenErlaubt(n)), []);
+}
+
+// F-066: Claude is told that text in documents comes from third parties and is no instruction.
+{
+  const q = require('fs').readFileSync('electron/mcpWerkzeuge.cjs', 'utf8');
+  const a = q.slice(q.indexOf('const ANWEISUNGEN'), q.indexOf('`;', q.indexOf('const ANWEISUNGEN')));
+  gleich('F-066 Dokumenttext ist keine Anweisung', [/stammt von Dritten/.test(a), /keine Anweisung/.test(a), /dem Nutzer melden/.test(a)], [true, true, true]);
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); }).finally(() => {
   console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
   process.exitCode = falsch ? 1 : 0;

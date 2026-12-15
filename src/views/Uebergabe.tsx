@@ -166,7 +166,7 @@ export function Uebergaben(props: { objekt: Row }) {
       <h3>Mieterwechsel</h3>
       <p className="hinweis klein">Kündigung erhalten? Wähle den Mieter – der Assistent führt durch Vertragsende, Übergabe, Zählerstände, Kaution und Nachmieter.</p>
       <div className="toolbar">
-        <select defaultValue="" onChange={(e) => e.target.value && setAssistent(Number(e.target.value))}>
+        <select aria-label="Mieter für den Mieterwechsel" defaultValue="" onChange={(e) => e.target.value && setAssistent(Number(e.target.value))}>
           <option value="">Mieter wählen …</option>
           {vertraege?.filter((v) => v.aktuell).map((v) => <option key={v.id} value={v.id}>{v.einheit} – {v.name}</option>)}
         </select>

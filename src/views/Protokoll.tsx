@@ -58,10 +58,10 @@ export function Protokoll() {
     <section>
       <div className="toolbar">
         <h1>Änderungsprotokoll</h1>
-        <select value={tabelle} onChange={(e) => setTabelle(e.target.value)}><option value="">alle Bereiche</option>
+        <select aria-label="Bereich" value={tabelle} onChange={(e) => setTabelle(e.target.value)}><option value="">alle Bereiche</option>
           {Object.entries(TABELLEN).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        <select value={quelle} onChange={(e) => setQuelle(e.target.value)}><option value="">alle Quellen</option><option value="app">Programm</option><option value="claude">Claude</option></select>
-        <input className="suche" placeholder="Inhalt suchen…" value={suche} onChange={(e) => setSuche(e.target.value)} />
+        <select aria-label="Quelle" value={quelle} onChange={(e) => setQuelle(e.target.value)}><option value="">alle Quellen</option><option value="app">Programm</option><option value="claude">Claude</option></select>
+        <input className="suche" aria-label="Protokoll durchsuchen" placeholder="Inhalt suchen…" value={suche} onChange={(e) => setSuche(e.target.value)} />
       </div>
       <p className="hinweis klein">
         Jede Anlage, Änderung und Löschung wird mit Zeit und Quelle festgehalten (die letzten 500 werden angezeigt). Buchungen in festgeschriebenen
