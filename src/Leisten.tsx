@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { verbindungBeobachten, type status, type Update, type Verbindung } from './bruecke';
 import { fehler } from './api';
+import { keineVerbindung } from './verbindungslogik';
 
 export function Leisten(props: { status: Awaited<ReturnType<typeof status>> }) {
   const d = window.hvDesktop;
@@ -28,7 +29,7 @@ export function Leisten(props: { status: Awaited<ReturnType<typeof status>> }) {
       </div>
     );
   }
-  if (v?.offline || props.status.offline) {
+  if (keineVerbindung(v, !!props.status.offline)) {
     const stand = v?.offline ? new Date(v.offline).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null;
     return (
       <div className="leiste rot">

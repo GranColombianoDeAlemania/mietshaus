@@ -72,8 +72,9 @@ export type Verbindung = {
   puls: { zeit: string; version: string; analyse: number; letzte: { zeit: string; wer: string | null } | null } | null;
   pulsAm: number | null;
   offline: number | null;               // without a connection: time of the oldest kept answer shown
+  kontaktAm: number | null;             // last time the server answered (a request, not only the stream)
 };
-const zustand: Verbindung = { strom: 'verbindet', wegSeit: null, offen: 0, latenz: null, puls: null, pulsAm: null, offline: null };
+const zustand: Verbindung = { strom: 'verbindet', wegSeit: null, offen: 0, latenz: null, puls: null, pulsAm: null, offline: null, kontaktAm: null };
 const beobachter = new Set<(v: Verbindung) => void>();
 const melden = () => { for (const fn of beobachter) fn({ ...zustand }); };
 export function verbindungBeobachten(fn: (v: Verbindung) => void) {
@@ -90,7 +91,7 @@ export const farbe = (v: Verbindung, jetzt = Date.now()): 'gruen' | 'gelb' | 'ro
 export const istOffline = () => zustand.wegSeit != null || zustand.offline != null;
 export const neuVerbinden = () => { quelle?.close(); quelle = null; zustand.strom = 'verbindet'; melden(); ereignisse(); };
 
-export async function anfrage(pfad: string, opt: { methode?: string; json?: unknown; roh?: BodyInit; typ?: string; kopf?: Record<string, string> } = {}) {
+export async function anfrage(pfad: string, opt: { methode?: string; json?: unknown; roh?: BodyInit; typ?: string; kopf?: Record<string, string>; zeitlimit?: number } = {}) {
   const methode = opt.methode ?? (opt.json !== undefined || opt.roh !== undefined ? 'POST' : 'GET');
   const start = performance.now();
   zustand.offen++;
@@ -102,6 +103,8 @@ export async function anfrage(pfad: string, opt: { methode?: string; json?: unkn
     headers: { 'X-Mietshaus': '1', 'X-Client': CLIENT, 'X-Geraet': geraet().id, ...weltKopf(), ...opt.kopf,
       ...(opt.json !== undefined ? { 'Content-Type': 'application/json' } : opt.typ ? { 'Content-Type': opt.typ } : {}) },
     body: opt.json !== undefined ? JSON.stringify(opt.json) : opt.roh,
+    // A request on a dead connection (laptop asleep, network changed) can hang for minutes: with a limit it counts as „not reached“.
+    signal: opt.zeitlimit ? AbortSignal.timeout(opt.zeitlimit) : undefined,
     });
   } catch {
     // The server cannot be reached: the light turns red. If the connection broke after sending, the server may have
@@ -114,8 +117,10 @@ export async function anfrage(pfad: string, opt: { methode?: string; json?: unkn
     melden();
   }
   zustand.latenz = Math.round(performance.now() - start);
+  // The server has answered: the network is there, whatever the event stream does (it reconnects on its own).
   zustand.offline = null;
-  if (zustand.strom === 'offen') zustand.wegSeit = null;
+  zustand.wegSeit = null;
+  zustand.kontaktAm = Date.now();
   melden();
   if (!r.ok) {
     let text = `Fehler ${r.status}`;
@@ -312,7 +317,8 @@ export function brueckeEinrichten() {
     benutzer: offline.aktuellerBenutzer,
     // Sending from the outbox goes straight to the server with the entry's key (no second queueing).
     rufen: async (fn, args, kopf, schluessel) => {
-      const r = await anfrage('/api/call', { json: { fn, args }, kopf: { ...kopf, 'X-Vorgang': schluessel } });
+      // With a time limit: an answer that never comes must not block the outbox for good (the key makes a second try safe).
+      const r = await anfrage('/api/call', { json: { fn, args }, kopf: { ...kopf, 'X-Vorgang': schluessel }, zeitlimit: 60_000 });
       return (await r.json()).wert;
     },
     hochladen: async (blob, name, opt, kopf) => {
@@ -470,6 +476,7 @@ type Status = { modus: 'server' | 'lokal'; version: string; desktop_schnittstell
 export async function status(): Promise<Status> {
   try {
     const s: Status = await fetch('/api/status', { credentials: 'same-origin' }).then((r) => r.json());
+    zustand.kontaktAm = Date.now();
     if (s.modus === 'server' && s.angemeldet) await offline.benutzerSetzen(String(s.benutzer?.id), s);
     return s;
   } catch (e) {

@@ -788,3 +788,15 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Ist das Ziel das Skript selbst oder eine .js/.cjs/.mjs-Datei, bricht es mit einem Hinweis zum Aufruf ab (Code 2). Geprüft durch Aufruf ohne Argument.
 - **Status:** behoben.
 
+
+## F-064 · Hinweis „Keine Verbindung“ bleibt nach dem Wiederverbinden stehen, Ausgangskorb kann hängen
+- **Schwere:** mittel · **Typ:** BUG (Offline-Arbeit). Gemeldet vom Eigentümer am 2026-12-15 mit Bildschirmfoto: Die Leiste geht nicht weg, Bearbeiten geht, Übertragen nicht.
+- **Ort:** src/Leisten.tsx (Bedingung der Leiste), src/bruecke.tsx (`anfrage`, Sendeweg des Ausgangskorbs).
+- **Ursache 1 (belegt):** Startet die App ohne Verbindung, kommt der Status vom Gerät (`offline: true`). `Start` lädt ihn nur einmal, die Leiste fragte `props.status.offline` ab und blieb deshalb bis zum Neuladen stehen, auch wenn der Server längst wieder antwortete.
+- **Ursache 2 (Code-Analyse, auf dem Gerät des Eigentümers nicht nachgestellt):** `wegSeit` wurde nach einer erfolgreichen Antwort nur gelöscht, wenn der Ereignisstrom offen war. Bleibt der Strom beim Wiederverbinden hängen, blieb die Ampel rot. Dann fehlt „Jetzt übertragen“, und jede neue Änderung reiht sich hinter die wartenden. Außerdem hatte der Sendeweg des Ausgangskorbs keine Zeitgrenze: Eine Anfrage, die auf einer toten Verbindung hängt (Mac im Ruhezustand, Netzwechsel), hielt `senden()` dauerhaft belegt (`laeuft`), sodass auch der 20-Sekunden-Takt nichts mehr übertrug.
+- **Fix:**
+  - Die Leiste zeigt den Status vom Gerät nur, bis der Server einmal geantwortet hat (`kontaktAm`, `src/verbindungslogik.ts`).
+  - Jede Antwort des Servers löscht `wegSeit`.
+  - Der Sendeweg des Ausgangskorbs bricht nach 60 s ab und zählt das als „nicht erreicht“. Der nächste Versuch nutzt denselben Vorgangsschlüssel und legt nichts doppelt an.
+- **Test:** testlauf F-064 (Handwerte, Gegenprobe mit der alten Regel).
+- **Status:** behoben (Ursache 1 durch Test belegt). Ursache 2 ist abgesichert, aber nicht am Gerät nachgestellt: Bitte nach dem Update prüfen, ob wartende Änderungen übertragen werden. Steht in der Ampel ein Eintrag mit „abgelehnt“ oder „Rückfrage“, warten die übrigen absichtlich dahinter.

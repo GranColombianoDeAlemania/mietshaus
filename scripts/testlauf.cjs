@@ -1843,6 +1843,24 @@ async function robustheit() {
     ablauf.map((x) => x.replace(/ \(40000.*$/, '')), ['abgebrochen', 'beginnt 7', 'fertig 7 Testnotiz', 'beginnt 8', 'fehler 8 Bild zu groß zum Lesen']);
 }
 
+// F-064: The note „Keine Verbindung“ stayed after the connection was back (the status taken at the start, from this
+// device, never changed). Expected by hand: it shows while kept answers are shown, or while the start status came from the
+// device and the server has not answered yet – and goes after the first real answer.
+{
+  const { keineVerbindung } = oberflaechenModul('src/verbindungslogik.ts', ['keineVerbindung']);
+  const alteRegel = (v, vomGeraet) => !!(v?.offline || vomGeraet); // before the fix
+  const faelle = [
+    // [Verbindung, Start-Status vom Gerät, Erwartung]
+    [{ offline: null, kontaktAm: null }, true, true],        // started without a connection, nothing answered yet
+    [{ offline: null, kontaktAm: 1700000000000 }, true, false], // connection back, the server answered
+    [{ offline: 1699999000000, kontaktAm: null }, false, true], // kept answers are shown now
+    [{ offline: null, kontaktAm: null }, false, false],      // normal start, online
+    [null, false, false],
+  ];
+  gleich('F-064 Hinweis „Keine Verbindung“ geht nach der ersten Antwort des Servers', faelle.map(([v, g]) => keineVerbindung(v, g)), faelle.map((f) => f[2]));
+  gleich('F-064 Gegenprobe: die alte Regel ließ den Hinweis nach dem Wiederverbinden stehen', alteRegel(faelle[1][0], true), true);
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); }).finally(() => {
   console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
   process.exitCode = falsch ? 1 : 0;
