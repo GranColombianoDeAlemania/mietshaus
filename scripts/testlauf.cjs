@@ -2087,7 +2087,106 @@ async function robustheit() {
   gleich('E-18 neue Kaution getrennt von der alten', [t.kautionen(ob).find((x) => x.vertrag_id === v2).ist_ct, zeile().ist_ct], [0, 0]);
 }
 
-robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); }).finally(() => {
+// E-18 (ALTLASTEN: eingang.cjs 4 of 12 functions run): the document intake – watched folder and mailbox. Real files in
+// a temporary folder, a clock moved on by hand, the mail server as a mock (no real mailbox, no real password).
+async function belegeingang() {
+  const fs = require('fs'), os = require('os'), path = require('path'), Module = require('module');
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'hv-eingang-test-'));
+  const meldungen = [], importiert = [], gespeichert = [], einst = {};
+  const db = { einstellungen: () => ({ ...einst }), setzeEinstellungen: (o) => Object.assign(einst, o), dokumentSpeichern: (d) => gespeichert.push(d) };
+  const wirft = new Set(), doppelt = new Set();
+  const importieren = (dateien, opt) => dateien.map((p) => {
+    const name = path.basename(p);
+    if (wirft.has(name)) throw new Error('Datei nicht lesbar');
+    importiert.push(`${opt.quelle}:${name}`);
+    return { id: importiert.length, name, doppelt: doppelt.has(name) };
+  });
+
+  // The mail server: imapflow replaced by a mock before eingang.cjs loads it.
+  let postfach = { uidValidity: 7, mails: [] }, verbindungsfehler = null;
+  class ImapMock {
+    constructor(o) { this.o = o; }
+    async connect() { if (verbindungsfehler) throw new Error(verbindungsfehler); this.mailbox = { uidValidity: postfach.uidValidity }; }
+    async status() { return { messages: postfach.mails.length, unseen: 0 }; }
+    async getMailboxLock() { return { release() {} }; }
+    async search(q) { return postfach.mails.map((m) => m.uid).filter((u) => !q.uid || u >= Number(q.uid.split(':')[0])); }
+    async fetchOne(uid) { return postfach.mails.find((m) => String(m.uid) === uid); }
+    async download(uid, teil) { const m = postfach.mails.find((x) => String(x.uid) === uid); return { content: [Buffer.from(m.inhalt[teil])] }; }
+    async logout() {}
+  }
+  const ladeAlt = Module._load;
+  Module._load = function (anfrage, ...rest) { return anfrage === 'imapflow' ? { ImapFlow: ImapMock } : ladeAlt.call(this, anfrage, ...rest); };
+  const e = require('../electron/eingang.cjs')({ db, importieren, melden: (m) => meldungen.push(m), passwort: { lesen: () => 'nur-ein-test' } });
+
+  const echtJetzt = Date.now; let jetzt = echtJetzt();
+  Date.now = () => jetzt;
+  const datei = (name, inhalt = 'x') => { const p = path.join(ordner, name); fs.writeFileSync(p, inhalt); fs.utimesSync(p, new Date(jetzt - 60_000), new Date(jetzt - 60_000)); return p; };
+  const scan = (ms) => { jetzt += ms; e.ordnerScan(); };
+  try {
+    // ---- folder ----
+    scan(0);
+    gleich('E-18 Eingang: ohne Ordner nichts', [importiert.length, meldungen.length], [0, 0]);
+    e.ordnerSetzen(ordner);
+    datei('rechnung.pdf', 'PDF'); datei('.versteckt.pdf'); datei('programm.exe'); datei('foto.JPG', 'JPG');
+    scan(0);
+    gleich('E-18 Eingang: beim ersten Sehen nur Größe merken', importiert, []);
+    scan(2000);
+    gleich('E-18 Eingang: nach 2 s noch nicht (4 s Ruhe)', importiert, []);
+    scan(2500);
+    gleich('E-18 Eingang: nach 4,5 s gleicher Größe übernommen, versteckte und .exe nicht', importiert.sort(), ['ordner:foto.JPG', 'ordner:rechnung.pdf']);
+    const monat = require('../electron/zeit.cjs').monatJetzt();
+    gleich('E-18 Eingang: übernommene Dateien nach eingelesen/Monat verschoben', [fs.readdirSync(ordner).sort(), fs.readdirSync(path.join(ordner, 'eingelesen', monat)).sort()],
+      [['.versteckt.pdf', 'eingelesen', 'programm.exe'], ['foto.JPG', 'rechnung.pdf']]);
+    gleich('E-18 Eingang: Meldung zählt die Übernahmen', meldungen.at(-1), '2 Dokument(e) aus dem Eingangsordner ins Postfach übernommen.');
+
+    // A file still being copied (size changes) waits; one that cannot be read is reported once, the others still come.
+    importiert.length = 0; meldungen.length = 0;
+    const wachsend = datei('scan.pdf', 'a'); datei('kaputt.pdf', 'k'); datei('rechnung.pdf', 'PDF 2');
+    wirft.add('kaputt.pdf'); doppelt.add('rechnung.pdf');
+    scan(0); fs.writeFileSync(wachsend, 'ab'); fs.utimesSync(wachsend, new Date(jetzt - 60_000), new Date(jetzt - 60_000));
+    scan(5000);
+    gleich('E-18 Eingang: wachsende Datei wartet, kaputte gemeldet, doppelte nicht gezählt', [importiert, meldungen.length, /„kaputt\.pdf“.*nicht übernommen.*Datei nicht lesbar/.test(meldungen[0])],
+      [['ordner:rechnung.pdf'], 1, true]);
+    gleich('E-18 Eingang: gleichnamige Datei im Ziel wird nicht überschrieben', fs.readdirSync(path.join(ordner, 'eingelesen', monat)).filter((n) => n.endsWith('rechnung.pdf')).length, 2);
+    scan(5000); scan(5000);
+    gleich('E-18 Eingang: kaputte Datei bei gleicher Größe nicht erneut versucht, wachsende jetzt übernommen', [importiert, meldungen.filter((m) => m.includes('kaputt')).length],
+      [['ordner:rechnung.pdf', 'ordner:scan.pdf'], 1]);
+    e.ordnerSetzen(null);
+
+    // ---- mailbox ----
+    importiert.length = 0; meldungen.length = 0;
+    Object.assign(einst, { mail_server: 'imap.example.invalid', mail_benutzer: 'test', mail_texte: '1', mail_ab: '2026-12-01' });
+    gleich('E-18 Mail: Verbindungstest', await e.mailTesten(), 'Verbindung erfolgreich: 0 Nachrichten in „INBOX“.');
+    const umschlag = (betreff) => ({ from: [{ name: 'Erika Erfunden', address: 'erika@example.invalid' }], date: '2026-12-10T09:00:00Z', subject: betreff });
+    postfach.mails = [
+      { uid: 5, envelope: umschlag('Rechnung 12/2026'), inhalt: { 2: 'PDF', 3: 'LOGO' },
+        bodyStructure: { childNodes: [{ type: 'text/plain', part: '1' }, { type: 'application/pdf', part: '2', disposition: 'attachment', dispositionParameters: { filename: 'rechnung-12.pdf' } },
+          { type: 'image/png', part: '3', disposition: 'inline', size: 2000, parameters: { name: 'logo.png' } }] } },
+      { uid: 6, envelope: umschlag('Zählerstand: 4711'), inhalt: { 1: 'Stand heute 4711' }, bodyStructure: { type: 'text/plain', part: '1' } },
+    ];
+    gleich('E-18 Mail: zwei Mails abgerufen', await e.mailAbrufen(), { neu: 2, mails: 2 });
+    gleich('E-18 Mail: Anhang übernommen, Signaturlogo nicht, Text-Mail als Datei', importiert.map((x) => x.replace(/[0-9a-f-]{36}-/, '')),
+      ['email:rechnung-12.pdf', 'email:E-Mail Zählerstand_ 4711.txt']);
+    gleich('E-18 Mail: Absender und Betreff als Zusammenfassung, Titel ohne Kennung', gespeichert.map((d) => [d.titel, d.zusammenfassung]),
+      [['rechnung-12', 'E-Mail von Erika Erfunden <erika@example.invalid> vom 10.12.2026: Rechnung 12/2026'], ['E-Mail Zählerstand_ 4711', 'E-Mail von Erika Erfunden <erika@example.invalid> vom 10.12.2026: Zählerstand: 4711']]);
+    gleich('E-18 Mail: letzte UID gemerkt, kein Fehler', [einst.mail_letzte_uid, einst.mail_uidvalidity, einst.mail_letzter_fehler], ['6', '7', '']);
+    importiert.length = 0;
+    gleich('E-18 Mail: zweiter Abruf holt nichts doppelt', [await e.mailAbrufen(), importiert], [{ neu: 0, mails: 0 }, []]);
+    postfach.uidValidity = 8;
+    gleich('E-18 Mail: neue UIDVALIDITY → von vorn ab dem eingestellten Datum', (await e.mailAbrufen()).mails, 2);
+    verbindungsfehler = 'Anmeldung abgelehnt';
+    gleich('E-18 Mail: Fehler wird gemerkt und weitergegeben', [await e.mailAbrufen().then(() => 'kein Fehler', (x) => x.message), einst.mail_letzter_fehler],
+      ['Anmeldung abgelehnt', 'Anmeldung abgelehnt']);
+    e.mailPlanen(); // inactive mailbox: no timer
+  } finally {
+    Date.now = echtJetzt;
+    Module._load = ladeAlt;
+    fs.rmSync(ordner, { recursive: true, force: true });
+  }
+}
+
+robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); })
+  .then(belegeingang).catch((e) => { falsch++; console.log('FEHLER E-18 Belegeingang:', e); }).finally(() => {
   console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
   process.exitCode = falsch ? 1 : 0;
 });
