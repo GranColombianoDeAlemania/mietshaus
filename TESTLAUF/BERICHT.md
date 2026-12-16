@@ -141,3 +141,9 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
   - Im Browser geprüft: Rückfrage, Kartenhinweis, Schalter, hell und dunkel, Handy.
 - **Schrift:** Grundschrift 15 px. Die sieben Textgrößen 11–14 px sind jetzt drei Stufen (12/13/14 px). Gemessen über acht Seiten: 96 % des Textes in 12–15 px, nichts läuft seitlich über (Mac und 375 px).
 - **Klicktest (Auswahl, Version 0.35.0):** 149 Seiten, 895 Knöpfe, 165 Dialoge, 0 Fehler. `npm test` grün (Testlauf 374 Prüfungen). Der volle Klicktest mit Handy-Durchgang folgt mit dem Release 0.36.0.
+
+## Release 0.36.0 (2026-12-16)
+- **Neu ab diesem Release (E-19):** Jedes Release trägt seine Neuerungen in `electron/neuerungen.cjs`. Nach dem Update sieht jeder Benutzer sie als Mitteilung in der Glocke; derselbe Text steht im GitHub-Release.
+- **Tests:** `npm test` grün (Rechentest 816, Sicherung 31, Claude 37, Server 247, FinTS 23, Testlauf 381).
+- **Voller Klicktest:** 149 Seiten, 1.106 Knöpfe, 219 Dialoge, Handy-Runde 13 Menüseiten, 0 Fehler.
+- **Im Browser geprüft:** Nach einem simulierten Update von 0.35.0 zeigt die Glocke „Neu in Mietshaus 0.36.0“ mit vier Punkten und dem Hinweis auf „Was ist neu?“.
