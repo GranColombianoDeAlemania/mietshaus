@@ -2135,6 +2135,24 @@ async function robustheit() {
   gleich('E-16 Start wird bei neuer Datenbank gemerkt', !!open(':memory:').prepare(`SELECT wert FROM einstellungen WHERE schluessel = 'lean_seit'`).get()?.wert, true);
 }
 
+// Neuerungen nach einem Update (Wunsch vom 2026-12-16): Punkte aller Versionen zwischen vorher und jetzt, neueste
+// zuerst; nur ganze Punkte, höchstens 500 Zeichen, sonst Hinweis auf „Was ist neu?“.
+{
+  const { neuerungenMitteilung, releaseNotizen, NEUERUNGEN } = require('../electron/neuerungen.cjs');
+  const liste = [{ version: '1.2.0', punkte: ['C'] }, { version: '1.1.0', punkte: ['A', 'B'] }, { version: '1.0.0', punkte: ['alt'] }];
+  gleich('Neuerungen: zwei Versionen übersprungen', neuerungenMitteilung('1.0.0', '1.2.0', liste), { titel: 'Neu in Mietshaus 1.2.0', text: '• C\n• A\n• B' });
+  gleich('Neuerungen: nur die eigene Version', neuerungenMitteilung('1.1.0', '1.2.0', liste).text, '• C');
+  gleich('Neuerungen: ohne Eintrag keine', neuerungenMitteilung('1.2.0', '1.2.1', liste), null);
+  // 6 Punkte zu je 100 Zeichen: „• “ + 100 = 102 je Zeile. 4 Zeilen + Hinweis (56) + 4 Umbrüche = 408 + 56 + 4 = 468 ≤ 500;
+  // 5 Zeilen + Hinweis = 510 + 56 + 5 > 500. Also vier Punkte und der Hinweis.
+  const lang = [{ version: '2.0.0', punkte: Array.from({ length: 6 }, (_, i) => String(i).repeat(100)) }];
+  const m = neuerungenMitteilung('1.9.0', '2.0.0', lang);
+  gleich('Neuerungen: gekürzt auf ganze Punkte', [m.text.split('\n').length, m.text.length <= 500, m.text.endsWith('„Was ist neu?“')], [5, true, true]);
+  gleich('Release-Text aus derselben Quelle', releaseNotizen('v1.1.0', liste), '## Neu in Mietshaus 1.1.0\n\n- A\n- B\n');
+  gleich('Neuerungen: die aktuelle Version hat einen Eintrag', !!releaseNotizen(require('../package.json').version), true);
+  gleich('Neuerungen: jede Mitteilung der echten Liste passt', NEUERUNGEN.every((e) => neuerungenMitteilung('0.0.0', e.version).text.length <= 500), true);
+}
+
 // E-18 (ALTLASTEN: eingang.cjs 4 of 12 functions run): the document intake – watched folder and mailbox. Real files in
 // a temporary folder, a clock moved on by hand, the mail server as a mock (no real mailbox, no real password).
 async function belegeingang() {

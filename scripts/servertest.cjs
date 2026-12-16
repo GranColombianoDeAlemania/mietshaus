@@ -725,7 +725,14 @@ function client(adresse) {
     pruefe('Nur einmal am Tag', !(await s.serverWarnungen({ frei: 1, gesamt: 100 })).some((w) => w.art === 'platz'));
     pruefe('Genug Platz: keine Warnung', !(await s.serverWarnungen({ frei: 500 * 1024 ** 3, gesamt: 1000 * 1024 ** 3 })).length);
     s.dbSystem.setzeEinstellungen({ letzte_version: '0.0.1', server_warnungen: '{}' });
-    pruefe('Neue Version gemeldet', (await s.serverWarnungen({ frei: 500 * 1024 ** 3, gesamt: 1000 * 1024 ** 3 })).some((w) => w.art === 'version' && w.text.includes('0.0.1')));
+    // After an update the bell carries what is new (electron/neuerungen.cjs), newest version first.
+    const { VERSION } = require('../electron/version.cjs');
+    const { NEUERUNGEN } = require('../electron/neuerungen.cjs');
+    const vw = (await s.serverWarnungen({ frei: 500 * 1024 ** 3, gesamt: 1000 * 1024 ** 3 })).find((w) => w.art === 'version');
+    pruefe('Neue Version gemeldet, mit den Neuerungen', vw?.titel === `Neu in Mietshaus ${VERSION}` && vw.text.startsWith(`• ${NEUERUNGEN[0].punkte[0]}`));
+    pruefe('Neuerungen stehen in der Glocke jedes aktiven Benutzers', s.raw().prepare('SELECT count(*) AS n FROM mitteilungen WHERE titel = ?').get(`Neu in Mietshaus ${VERSION}`).n
+      === s.raw().prepare('SELECT count(*) AS n FROM benutzer WHERE aktiv = 1').get().n);
+    pruefe('Neue Version nur einmal gemeldet', !(await s.serverWarnungen({ frei: 500 * 1024 ** 3, gesamt: 1000 * 1024 ** 3 })).some((w) => w.art === 'version'));
   }
 
   // ---------- 5b. status page ----------

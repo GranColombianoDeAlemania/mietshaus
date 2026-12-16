@@ -1,0 +1,56 @@
+// What is new in each version, written for the people who use Mietshaus (everyday words, most important first).
+// One source for two places: the notification every user gets after an update (server.cjs) and the text of the
+// GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
+const NEUERUNGEN = [
+  {
+    version: '0.36.0',
+    punkte: [
+      'Aufgaben: Wer eine Aufgabe auf „Wartet“ stellt, wählt, worauf sie wartet. Die Karte zeigt, seit wie vielen Tagen.',
+      'Über dem Aufgaben-Board stehen die durchschnittliche Erledigungszeit und die älteste offene Aufgabe, dazu Wochenziel und Serie (abschaltbar unter Einstellungen → Darstellung).',
+      'Etwas größere, einheitlichere Schrift.',
+      'Objekt: Verwalterbestellung mit Beginn und Ende; der Prüfbericht warnt vor dem Ablauf.',
+      'Betriebskosten-Prüfung: meldet einen Mieterwechsel ohne Zwischenablesung.',
+      'Zähler, Extras und Bankeinträge werden erst nach einer Rückfrage gelöscht.',
+      'Nach dem Buchen des Kontoauszugs geht es direkt weiter zu offenen Posten und Mahnungen.',
+      'Listen und Tabellen lassen sich mit der Tastatur bedienen; Seitennamen und Überschriften passen jetzt zusammen.',
+      'Fehler beim Speichern werden auf Deutsch erklärt; Hinweise und Prüfbericht laden schneller.',
+    ],
+  },
+];
+
+const { vergleichen } = require('./version.cjs');
+const GRENZE = 500; // length of a notification text (mitteilungen.cjs)
+
+// The notification after an update from `vorher` to `jetzt`: the points of every version in between, newest first,
+// as many whole points as fit. null when no entry covers the update (then the old general notice is used).
+function neuerungenMitteilung(vorher, jetzt, liste = NEUERUNGEN) {
+  const neu = liste.filter((e) => vergleichen(e.version, vorher) > 0 && vergleichen(e.version, jetzt) <= 0)
+    .sort((a, b) => vergleichen(b.version, a.version));
+  if (!neu.length) return null;
+  const punkte = neu.flatMap((e) => e.punkte);
+  const mehr = '… und mehr unter Einstellungen → Status → „Was ist neu?“';
+  const zeilen = [];
+  for (const p of punkte) {
+    const kandidat = [...zeilen, `• ${p}`];
+    const rest = punkte.length > kandidat.length ? [mehr] : [];
+    if ([...kandidat, ...rest].join('\n').length > GRENZE) break;
+    zeilen.push(`• ${p}`);
+  }
+  if (zeilen.length < punkte.length) zeilen.push(mehr);
+  return { titel: `Neu in Mietshaus ${jetzt}`, text: zeilen.join('\n') };
+}
+
+// The text of the GitHub release for one version (Markdown), or null when it has no entry.
+function releaseNotizen(version, liste = NEUERUNGEN) {
+  const e = liste.find((x) => x.version === String(version).replace(/^v/, ''));
+  return e ? `## Neu in Mietshaus ${e.version}\n\n${e.punkte.map((p) => `- ${p}`).join('\n')}\n` : null;
+}
+
+module.exports = { NEUERUNGEN, neuerungenMitteilung, releaseNotizen };
+
+// In the release workflow: `node electron/neuerungen.cjs v1.2.3` prints the notes, and fails when there are none.
+if (require.main === module) {
+  const text = releaseNotizen(process.argv[2] ?? '');
+  if (!text) { console.error(`Keine Neuerungen für ${process.argv[2]} in electron/neuerungen.cjs.`); process.exit(1); }
+  process.stdout.write(text);
+}

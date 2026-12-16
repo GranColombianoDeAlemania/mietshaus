@@ -118,3 +118,13 @@ Umsetzung (Stand 2026-12-16):
 - Grundschrift: 14,5 → 15 px. Die sieben Textgrößen 11–14 px sind jetzt drei Stufen (`--klein-1` 14, `--klein-2` 13, `--klein-3` 12 px).
   - Abzeichen, Zähler, Diagrammachsen und Großbuchstaben-Marken (9,5–10,5 px) behalten ihre Größe; sie sitzen in Kästchen fester Höhe.
   - Messung über acht Seiten: 96 % des Textes in 12–15 px (vorher 37 % allein in 12,5 px). Am Mac und bei 375 px Breite läuft nichts seitlich über.
+
+## E-19 · Push ist Release, mit Neuerungen für alle Benutzer (2026-12-16)
+Der Eigentümer: „push = release; ab jetzt schreiben wir immer die neuen Features oder wichtigen Änderungen mit rein, damit die anderen Benutzer das in ihren Mitteilungen sehen, wenn sie eine neue Version erhalten.“
+
+Umsetzung:
+- **Eine Quelle:** `electron/neuerungen.cjs`, je Version die Punkte in Alltagssprache, die wichtigsten zuerst.
+- **Mitteilung:** Nach dem Update erhält jeder aktive Benutzer „Neu in Mietshaus X“. Sie gilt in jedem Betrieb (NAS und Mac allein), nicht mehr nur auf dem NAS.
+  - Wurden Versionen übersprungen, erscheinen die Punkte aller Versionen dazwischen, die neueste zuerst.
+  - Die Mitteilung zeigt nur ganze Punkte, bis zur Grenze von 500 Zeichen. Danach folgt ein Hinweis auf „Was ist neu?“.
+- **GitHub-Release:** Sein Text kommt aus derselben Datei. Ein Tag ohne Eintrag lässt den Build scheitern, und der Testlauf prüft, dass die Version in package.json einen Eintrag hat.

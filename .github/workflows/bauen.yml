@@ -37,6 +37,9 @@ jobs:
       # A tag must carry the version of package.json, so app, server and release agree.
       - if: startsWith(github.ref, 'refs/tags/v')
         run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      # Every release says what is new (electron/neuerungen.cjs): users see it in their notifications after the update.
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: node electron/neuerungen.cjs "${GITHUB_REF_NAME}" > /dev/null
 
   image:
     needs: tests
@@ -101,5 +104,6 @@ jobs:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --title "Mietshaus ${GITHUB_REF_NAME#v}" --generate-notes \
+          node electron/neuerungen.cjs "$GITHUB_REF_NAME" > neuerungen.md
+          gh release create "$GITHUB_REF_NAME" --title "Mietshaus ${GITHUB_REF_NAME#v}" --notes-file neuerungen.md --generate-notes \
             release/Mietshaus-mac-arm64.zip release/Mietshaus-mac-arm64.zip.sha256

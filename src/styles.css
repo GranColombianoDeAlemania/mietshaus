@@ -1558,3 +1558,4 @@ dl.kv dd { margin: 0; }
 .flusszahlen .wochenziel { display: inline-flex; align-items: center; gap: 8px; }
 .flusszahlen .wochenziel .fortschritt { display: inline-block; width: 90px; margin: 0; }
 .karte-fuss .wartet-hinweis { flex-basis: 100%; color: var(--muted); }
+.glocke-text .klein { white-space: pre-line; }

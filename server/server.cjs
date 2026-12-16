@@ -25,6 +25,7 @@ const passkeyModul = require('./passkey.cjs');
 const zustaendige = require('../electron/zustaendig.cjs');
 
 const { VERSION, DESKTOP_SCHNITTSTELLE, vergleichen, neuesteVersion } = require('../electron/version.cjs');
+const { neuerungenMitteilung } = require('../electron/neuerungen.cjs');
 const TYPEN = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.json': 'application/json',
   '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.xml': 'application/xml', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.tif': 'image/tiff', '.tiff': 'image/tiff',
@@ -213,28 +214,32 @@ async function starten(o) {
       if (teile.length) await benachrichtigen({ art: 'morgen', benutzer: b.id, titel: 'Guten Morgen – Mietshaus', text: `${teile.join(', ')}.` });
     }
   };
-  // Warnings about the server itself, at most once a day each: little space left, no backup for two days, and after a
-  // start with a new version that it was installed. Returns the warnings sent (for the test).
+  // After an update, what is new (every mode). On the NAS also warnings about the server itself, at most once a day each:
+  // little space left, no backup for two days. Returns the notifications sent (for the test).
   const serverWarnungen = async (platz = null) => {
-    if (o.modus !== 'server') return [];
     const e = dbSystem.einstellungen();
-    const heute = ortszeit.heute();
-    const gesendet = JSON.parse(e.server_warnungen ?? '{}');
     const warnungen = [];
-    const warnen = (art, titel, text) => { if (gesendet[art] !== heute) { gesendet[art] = heute; warnungen.push({ art, titel, text }); } };
-    try {
-      const p = platz ?? (() => { const s = fs.statfsSync(daten); return { frei: s.bavail * s.bsize, gesamt: s.blocks * s.bsize }; })();
-      if (p.frei < 2 * 1024 ** 3 || p.frei < p.gesamt * 0.1)
-        warnen('platz', 'Speicher auf der Synology wird knapp', `Noch ${(p.frei / 1024 ** 3).toLocaleString('de-DE', { maximumFractionDigits: 1 })} GB frei (${Math.round(p.frei / p.gesamt * 100)} %). Sicherungen und Dokumente brauchen Platz.`);
-    } catch {}
-    const letzte = e.letzte_auto_sicherung ? Date.parse(e.letzte_auto_sicherung) : null;
-    if (e.auto_sicherung !== '0' && letzte && Date.now() - letzte > 2 * 864e5)
-      warnen('sicherung', 'Keine Sicherung seit zwei Tagen', `Die letzte automatische Sicherung war am ${new Date(letzte).toLocaleString('de-DE')}. Bitte unter Einstellungen → Status nachsehen.`);
+    // After an update (in every mode): what is new, for everybody's bell – from electron/neuerungen.cjs.
     if (e.letzte_version !== VERSION) {
-      if (e.letzte_version) warnungen.push({ art: 'version', titel: `Mietshaus ${VERSION} wurde installiert`, text: `Vorher lief ${e.letzte_version}. Was neu ist, steht auf GitHub unter Releases.` });
+      if (e.letzte_version) warnungen.push({ art: 'version', ...(neuerungenMitteilung(e.letzte_version, VERSION)
+        ?? { titel: `Mietshaus ${VERSION} wurde installiert`, text: `Vorher lief ${e.letzte_version}. Was neu ist, steht unter Einstellungen → Status → „Was ist neu?“.` }) });
       dbSystem.setzeEinstellungen({ letzte_version: VERSION });
     }
-    dbSystem.setzeEinstellungen({ server_warnungen: JSON.stringify(gesendet) });
+    // The rest concerns the server on the NAS only.
+    if (o.modus === 'server') {
+      const heute = ortszeit.heute();
+      const gesendet = JSON.parse(e.server_warnungen ?? '{}');
+      const warnen = (art, titel, text) => { if (gesendet[art] !== heute) { gesendet[art] = heute; warnungen.push({ art, titel, text }); } };
+      try {
+        const p = platz ?? (() => { const s = fs.statfsSync(daten); return { frei: s.bavail * s.bsize, gesamt: s.blocks * s.bsize }; })();
+        if (p.frei < 2 * 1024 ** 3 || p.frei < p.gesamt * 0.1)
+          warnen('platz', 'Speicher auf der Synology wird knapp', `Noch ${(p.frei / 1024 ** 3).toLocaleString('de-DE', { maximumFractionDigits: 1 })} GB frei (${Math.round(p.frei / p.gesamt * 100)} %). Sicherungen und Dokumente brauchen Platz.`);
+      } catch {}
+      const letzte = e.letzte_auto_sicherung ? Date.parse(e.letzte_auto_sicherung) : null;
+      if (e.auto_sicherung !== '0' && letzte && Date.now() - letzte > 2 * 864e5)
+        warnen('sicherung', 'Keine Sicherung seit zwei Tagen', `Die letzte automatische Sicherung war am ${new Date(letzte).toLocaleString('de-DE')}. Bitte unter Einstellungen → Status nachsehen.`);
+      dbSystem.setzeEinstellungen({ server_warnungen: JSON.stringify(gesendet) });
+    }
     for (const w of warnungen) await benachrichtigen({ art: 'server', ziel: { seite: 'status' }, titel: w.titel, text: w.text });
     return warnungen;
   };
