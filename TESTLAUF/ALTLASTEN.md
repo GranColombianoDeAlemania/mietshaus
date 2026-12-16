@@ -23,3 +23,14 @@ Belege: `npm outdated`, `npm audit`, offene Dependabot-PRs (`gh pr list`), Abdec
 3. Tests für den Posteingang mit erfundenen Mails und Dateien.
 4. Soll-Abgleich begrenzen – nur nach Entscheidung (ändert, was der Prüfbericht zeigt).
 5. db.cjs aufteilen – eigene Umstellung, wenn Ruhe ist.
+
+## Stand 2026-12-16 (Umsetzung nach E-18)
+| Altlast | Stand | Beleg |
+|---|---|---|
+| Kautionen ohne Test | erledigt | f42845b: Ende-zu-Ende Mieterwechsel mit Kaution (Raten, Soll/Ist, Einbehalt, Auszahlung, Kündigungsende, Nachfolger ohne/mit Überlappung). Zwei Mutationen werden rot. |
+| Mieterwechsel ohne Test | erledigt bis auf `kuendigungDokument`, `uebergabenListe`, `interessentenListe` | f42845b |
+| Posteingang kaum getestet | erledigt | 036cfe7: Ordner (Ruhezeit, versteckte/.exe-Dateien, wachsende Datei, kaputte Datei, Dublette, Namenskonflikt) und Mail (Anhang, Inline-Logo, Textmail, UID, neue UIDVALIDITY, Fehler) mit Attrappe statt echtem Postfach. eingang.cjs: 12 von 12 Funktionen. |
+| Offene Updates, `npm audit` | erledigt bis auf Electron 45 | 139494a: Inhalt von Dependabot #12 übernommen, `npm audit` 0 Lücken; #10 geschlossen. Electron 45 (#3) bleibt eine eigene Umstellung. |
+| Soll-Abgleich | bleibt (E-18: so lassen) | – |
+| db.cjs 2.558 Zeilen | erledigt | 914febe: db.cjs (open + api, 1.141 Zeilen), migrationen.cjs, aenderungen.cjs, tabellen.cjs. Mengenvergleich der Zeilen: nur Kopf-, require- und export-Zeilen neu. |
+| Helfer `schreiben` | erledigt | 914febe: src/speicher.ts ersetzt acht Kopien (beim Zählen fanden sich mehr als die drei angenommenen). |

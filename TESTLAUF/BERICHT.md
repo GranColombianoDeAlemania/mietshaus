@@ -124,3 +124,20 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Ablauf (process-optimization):** F-077 nach dem Kontoauszug führt ein Verweis zu offenen Posten und Mahnungen.
 - **Klicktest selbst (F-078):** klickte die Seitenleiste über die Position und verwechselte so Seiten; jetzt über die Seiten-ID – 796 statt 426 Knöpfe geprüft, 0 Fehler.
 - **Nicht umgesetzt, weil Entscheidung des Eigentümers nötig:** siehe Katalog am Ende der Sitzung (Soll-Abgleich begrenzen, db.cjs aufteilen, Abhängigkeiten, Tests für Kaution/Mieterwechsel/Eingang, Lean-Elemente aus E-16, Schriftgrößen).
+
+## Umsetzung E-18 (2026-12-15/16)
+- **Abhängigkeiten:** Inhalt von Dependabot #12 übernommen, dann `npm audit fix`. Ergebnis: 0 Lücken. #10 (Node 25) ist geschlossen. #12 bleibt offen, weil es auf master zielt. Electron 45 kommt später als eigene Umstellung.
+- **Tests, die vorher fehlten:**
+  - Mieterwechsel mit Kaution, Ende zu Ende: Raten, Soll/Ist, Kündigungsende an vier Stichtagen, Einbehalt, Auszahlung, Nachfolger mit und ohne Überlappung.
+  - Belegeingang aus Ordner und Mail: mit Attrappe statt echtem Postfach, Uhr gestellt.
+  - Beide Tests wurden mit absichtlich eingebauten Fehlern (Mutationen) geprüft und schlagen dabei an.
+- **db.cjs aufgeteilt** in vier Dateien. Das Verhalten ist unverändert, belegt durch einen Mengenvergleich der Zeilen. Der localStorage-Helfer stand achtmal im Code und ist jetzt einer.
+- **Lean (E-16):**
+  - „Wartet“ fragt nach dem Grund und zählt die Tage.
+  - Über dem Board stehen Ø Durchlaufzeit und die älteste offene Aufgabe.
+  - Wochenziel und Serie „Wochen ohne Überfälliges“ lassen sich je Gerät abschalten.
+  - Die Tage setzen Datenbank-Trigger, damit Board, Formular, Claude und Server gleich zählen.
+  - Kennzahlen-Test mit handgerechneten Werten; drei Mutationen schlagen an.
+  - Im Browser geprüft: Rückfrage, Kartenhinweis, Schalter, hell und dunkel, Handy.
+- **Schrift:** Grundschrift 15 px. Die sieben Textgrößen 11–14 px sind jetzt drei Stufen (12/13/14 px). Gemessen über acht Seiten: 96 % des Textes in 12–15 px, nichts läuft seitlich über (Mac und 375 px).
+- **Klicktest (Auswahl, Version 0.35.0):** 149 Seiten, 895 Knöpfe, 165 Dialoge, 0 Fehler. `npm test` grün (Testlauf 374 Prüfungen). Der volle Klicktest mit Handy-Durchgang folgt mit dem Release 0.36.0.
