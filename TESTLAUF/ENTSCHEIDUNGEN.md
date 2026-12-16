@@ -115,4 +115,6 @@ Umsetzung (Stand 2026-12-16):
   - Einkäufe zählen nicht mit. Kennzahlen gelten je Welt (Privat/WEG) wie das Board.
   - Wochenziel (Vorgabe 5) und Serie sind eine Anzeige je Gerät, abschaltbar unter Einstellungen → Darstellung. Es gibt keine Punkte und keine Ranglisten.
   - Durchlaufzeit und älteste Aufgabe bleiben immer sichtbar; sie sind Kennzahlen, kein Spiel.
-- Grundschrift: offen.
+- Grundschrift: 14,5 → 15 px. Die sieben Textgrößen 11–14 px sind jetzt drei Stufen (`--klein-1` 14, `--klein-2` 13, `--klein-3` 12 px).
+  - Abzeichen, Zähler, Diagrammachsen und Großbuchstaben-Marken (9,5–10,5 px) behalten ihre Größe; sie sitzen in Kästchen fester Höhe.
+  - Messung über acht Seiten: 96 % des Textes in 12–15 px (vorher 37 % allein in 12,5 px). Am Mac und bei 375 px Breite läuft nichts seitlich über.
