@@ -1287,6 +1287,20 @@ const MIGRATIONS = [
   `ALTER TABLE objekte ADD COLUMN verwalter_bestellt_ab TEXT;
    ALTER TABLE objekte ADD COLUMN verwalter_bestellt_bis TEXT;
    ALTER TABLE objekte ADD COLUMN verwalter_erstbestellung INTEGER NOT NULL DEFAULT 0;`,
+  // Lean board (E-16, E-18): since when and for whom a task waits, and when it was done (lead time). Set by the database on
+  // every status change, whichever way it comes; leaving a status clears its date. Tasks done before this have no date.
+  `ALTER TABLE vorgaenge ADD COLUMN wartet_seit TEXT;
+   ALTER TABLE vorgaenge ADD COLUMN wartet_auf TEXT;
+   ALTER TABLE vorgaenge ADD COLUMN erledigt_am TEXT;
+   UPDATE vorgaenge SET wartet_seit = date('now', 'localtime') WHERE status = 'wartet';
+   CREATE TRIGGER vorgaenge_status_zeit AFTER UPDATE OF status ON vorgaenge WHEN NEW.status IS NOT OLD.status BEGIN
+     UPDATE vorgaenge SET wartet_seit = CASE WHEN NEW.status = 'wartet' THEN date('now', 'localtime') END,
+       wartet_auf = CASE WHEN NEW.status = 'wartet' THEN NEW.wartet_auf END,
+       erledigt_am = CASE WHEN NEW.status = 'erledigt' THEN date('now', 'localtime') END WHERE id = NEW.id; END;
+   CREATE TRIGGER vorgaenge_status_neu AFTER INSERT ON vorgaenge WHEN NEW.status IN ('wartet', 'erledigt') BEGIN
+     UPDATE vorgaenge SET wartet_seit = CASE WHEN NEW.status = 'wartet' THEN date('now', 'localtime') END,
+       erledigt_am = CASE WHEN NEW.status = 'erledigt' THEN date('now', 'localtime') END WHERE id = NEW.id; END;
+   INSERT INTO einstellungen (schluessel, wert) VALUES ('lean_seit', date('now', 'localtime')) ON CONFLICT (schluessel) DO NOTHING;`,
 ];
 
 module.exports = { MIGRATIONS };

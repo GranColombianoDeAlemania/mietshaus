@@ -28,14 +28,40 @@ module.exports = function aufgaben({ db, all, get, tx, PERSON_NAME, wl }) {
       ORDER BY v.prioritaet, coalesce(v.faellig, '9999'), v.id DESC`,
     new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), nur_meine && benutzerId ? 1 : 0, benutzerId ?? null, objekt_id ?? null, zustaendig ?? null),
 
+    // Figures above the board (E-16), without the shopping list and in the world of the request: average lead time of the
+    // tasks done in the last 90 days, done this week (from Monday), the oldest open task, and the run of whole weeks back
+    // from last week in which no task was overdue at the week's end (Sunday) – at most since the dates are kept (lean_seit).
+    aufgabenKennzahlen: (benutzerId, { heute = ortszeit.heute() } = {}) => {
+      const tag = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+      const tage = (von, bis) => Math.round((Date.parse(`${bis}T12:00:00Z`) - Date.parse(`${von}T12:00:00Z`)) / 864e5);
+      const basis = `FROM vorgaenge v LEFT JOIN objekte o ON o.id = v.objekt_id LEFT JOIN projekte pr ON pr.id = v.projekt_id
+        WHERE coalesce(v.kategorie, '') <> 'Einkauf' AND ${zeileSql('v')}`;
+      const fertig = all(`SELECT substr(v.erstellt, 1, 10) AS erstellt, v.erledigt_am ${basis} AND v.status = 'erledigt' AND v.erledigt_am >= ? AND v.erledigt_am <= ?`, tag(heute, -90), heute);
+      const montag = tag(heute, -((new Date(`${heute}T12:00:00Z`).getUTCDay() + 6) % 7));
+      const alt = get(`SELECT v.id, v.titel, substr(v.erstellt, 1, 10) AS erstellt ${basis} AND v.status <> 'erledigt' ORDER BY v.erstellt, v.id LIMIT 1`);
+      const seit = get(`SELECT wert FROM einstellungen WHERE schluessel = 'lean_seit'`)?.wert ?? heute;
+      const ueberfaellig = db.prepare(`SELECT 1 ${basis} AND v.faellig IS NOT NULL AND v.faellig <> '' AND v.faellig < ?1 AND substr(v.erstellt, 1, 10) <= ?1
+        AND (v.status <> 'erledigt' OR v.erledigt_am > ?1) LIMIT 1`);
+      let serie = 0;
+      for (let mo = tag(montag, -7); mo >= seit; mo = tag(mo, -7)) { if (ueberfaellig.get(tag(mo, 6))) break; serie++; }
+      const summe = fertig.reduce((s, x) => s + tage(x.erstellt, x.erledigt_am), 0);
+      return {
+        durchlauf_tage: fertig.length ? Math.round(summe / fertig.length * 10) / 10 : null, durchlauf_n: fertig.length,
+        woche_erledigt: fertig.filter((x) => x.erledigt_am >= montag).length,
+        aelteste: alt ? { id: alt.id, titel: alt.titel, tage: tage(alt.erstellt, heute) } : null,
+        serie_wochen: serie,
+      };
+    },
+
     // Moves a task to another column; the history says who and when.
-    vorgangStatus: (benutzerId, id, status) => tx(() => {
+    // wartetAuf: for whom it waits (craftsman, owner, tenant …), only with the status 'wartet'.
+    vorgangStatus: (benutzerId, id, status, wartetAuf = null) => tx(() => {
       if (!STATUS[status]) throw new Error('Unbekannter Status.');
       wl.zugriff('vorgang', id);
       const v = get('SELECT status FROM vorgaenge WHERE id = ?', id);
       if (!v) throw new Error('Vorgang nicht gefunden');
       if (v.status === status) return false;
-      db.prepare('UPDATE vorgaenge SET status = ? WHERE id = ?').run(status, id);
+      db.prepare('UPDATE vorgaenge SET status = ?, wartet_auf = ? WHERE id = ?').run(status, status === 'wartet' ? (String(wartetAuf ?? '').trim() || null) : null, id);
       eintrag(id, 'status', `${STATUS[v.status] ?? v.status} → ${STATUS[status]}`, name(benutzerId));
       return true;
     }),

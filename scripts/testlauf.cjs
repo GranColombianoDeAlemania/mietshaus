@@ -2087,6 +2087,54 @@ async function robustheit() {
   gleich('E-18 neue Kaution getrennt von der alten', [t.kautionen(ob).find((x) => x.vertrag_id === v2).ist_ct, zeile().ist_ct], [0, 0]);
 }
 
+// E-18 / E-16 (Lean): a task knows since when it waits, for whom, and when it was done – set by the database on every
+// status change, whichever way it comes (board, form, Claude, server).
+{
+  const r = open(':memory:'); const t = api(r);
+  const tag = r.prepare("SELECT date('now', 'localtime') AS d").get().d;
+  const v = t.save('vorgaenge', { titel: 'Heizung entlüften', status: 'offen' });
+  const stand = () => { const x = r.prepare('SELECT status, wartet_seit, wartet_auf, erledigt_am FROM vorgaenge WHERE id = ?').get(v); return [x.status, x.wartet_seit, x.wartet_auf, x.erledigt_am]; };
+  gleich('E-16 neue Aufgabe: nichts gesetzt', stand(), ['offen', null, null, null]);
+  t.vorgangStatus(null, v, 'wartet', 'Handwerker');
+  gleich('E-16 wartet: seit heute, auf Handwerker', stand(), ['wartet', tag, 'Handwerker', null]);
+  t.save('vorgaenge', { id: v, wartet_auf: 'Eigentümer' });
+  gleich('E-16 Grund änderbar, Datum bleibt', stand(), ['wartet', tag, 'Eigentümer', null]);
+  t.save('vorgaenge', { id: v, status: 'erledigt' });
+  gleich('E-16 erledigt (über save): Datum, Warten vorbei', stand(), ['erledigt', null, null, tag]);
+  t.vorgangStatus(null, v, 'offen');
+  gleich('E-16 wieder offen: Erledigt-Datum weg', stand(), ['offen', null, null, null]);
+  const w = t.save('vorgaenge', { titel: 'Schlüssel abholen', status: 'erledigt' });
+  gleich('E-16 gleich erledigt angelegt: Datum gesetzt', r.prepare('SELECT erledigt_am FROM vorgaenge WHERE id = ?').get(w).erledigt_am, tag);
+}
+
+// E-16: figures above the board, worked out by hand. Today Wed 16.12.2026; this week Mon 14.–Sun 20.12.
+// Lead time over the last 90 days without the shopping list: A 1.→11.12. = 10, B 10.→15.12. = 5, C 14.→16.12. = 2 days;
+// Ø 17 / 3 = 5.67 → 5.7. Done this week: B and C = 2. Oldest open (not shopping): „Dachrinne“ since 20.11. = 26 days.
+// Run of weeks without an overdue task since the start (Mon 23.11.), counted back from last week: week to Sun 13.12.
+// clean (A done 11.12.), week to Sun 6.12. not (A due 3.12., still open then) → 1. Without A's due date: all 3 weeks.
+{
+  const r = open(':memory:'); const t = api(r);
+  r.prepare(`UPDATE einstellungen SET wert = '2026-11-23' WHERE schluessel = 'lean_seit'`).run();
+  const neu = (titel, x) => { const id = t.save('vorgaenge', { titel, status: 'offen', kategorie: x.kat ?? null, faellig: x.faellig ?? null });
+    // Status first (the trigger then stamps today), the made-up dates after it.
+    if (x.erledigt) r.prepare(`UPDATE vorgaenge SET status = 'erledigt' WHERE id = ?`).run(id);
+    r.prepare('UPDATE vorgaenge SET erstellt = ?, erledigt_am = ? WHERE id = ?').run(x.erstellt, x.erledigt ?? null, id); return id; };
+  const a = neu('A', { erstellt: '2026-12-01', erledigt: '2026-12-11', faellig: '2026-12-03' });
+  neu('B', { erstellt: '2026-12-10', erledigt: '2026-12-15' });
+  neu('C', { erstellt: '2026-12-14', erledigt: '2026-12-16' });
+  neu('Milch', { erstellt: '2026-11-01', erledigt: '2026-12-02', kat: 'Einkauf' });
+  neu('Alt', { erstellt: '2025-01-01', erledigt: '2026-08-01' });
+  const f = neu('Dachrinne', { erstellt: '2026-11-20', faellig: '2026-12-31' });
+  neu('Brot', { erstellt: '2026-10-01', kat: 'Einkauf' });
+  neu('H', { erstellt: '2026-12-01' });
+  const k = t.aufgabenKennzahlen(null, { heute: '2026-12-16' });
+  gleich('E-16 Kennzahlen: Durchlaufzeit, Woche, älteste, Serie', [k.durchlauf_tage, k.durchlauf_n, k.woche_erledigt, k.aelteste?.id, k.aelteste?.tage, k.serie_wochen],
+    [5.7, 3, 2, f, 26, 1]);
+  r.prepare('UPDATE vorgaenge SET faellig = NULL WHERE id = ?').run(a);
+  gleich('E-16 Serie höchstens seit dem Start', t.aufgabenKennzahlen(null, { heute: '2026-12-16' }).serie_wochen, 3);
+  gleich('E-16 Start wird bei neuer Datenbank gemerkt', !!open(':memory:').prepare(`SELECT wert FROM einstellungen WHERE schluessel = 'lean_seit'`).get()?.wert, true);
+}
+
 // E-18 (ALTLASTEN: eingang.cjs 4 of 12 functions run): the document intake – watched folder and mailbox. Real files in
 // a temporary folder, a clock moved on by hand, the mail server as a mock (no real mailbox, no real password).
 async function belegeingang() {

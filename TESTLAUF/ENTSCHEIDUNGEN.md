@@ -105,4 +105,14 @@ Umgesetzt: der Stil-Umschalter. Lean und Spiel-Elemente noch nicht; Umsetzung er
 | Lean und Spiel (E-16) | jetzt umsetzen, alles: Spalte „Wartet“ mit Grund und Tageszähler, Durchlaufzeit und älteste Aufgabe über dem Board, dezentes Wochenziel und Serie „Wochen ohne überfällige Frist“, abschaltbar. |
 | Abhängigkeiten | `npm audit fix` ohne Major-Sprünge; Inhalt von Dependabot #12 auf dem Testlauf-Branch übernehmen (master bleibt unangetastet); #10 (Node 25, keine LTS) schließen; Electron 45 (#3) später separat. |
 | Altlasten | alle vier: Ende-zu-Ende-Tests Kaution und Mieterwechsel, Test Belegeingang, db.cjs aufteilen (mit gemeinsamem Schreib-Helfer, ohne Verhaltenswechsel), Grundschrift 14,5 → 15 px mit drei Kleinstufen (Handy-Klicktest). |
-Umsetzung: noch nicht begonnen.
+Umsetzung (Stand 2026-12-16):
+- Abhängigkeiten: 139494a (npm audit 0 Lücken; #10 geschlossen, #12 offen, weil es auf master zielt).
+- Altlasten Kaution/Mieterwechsel f42845b, Belegeingang 036cfe7, db.cjs-Aufteilung und Schreib-Helfer 914febe.
+- Lean (E-16), technische Festlegungen dazu:
+  - Die Tage `wartet_seit` und `erledigt_am` setzen Datenbank-Trigger beim Statuswechsel. So stimmen sie auf jedem Weg (Board, Formular, Claude, Server), nicht nur über die Oberfläche.
+  - Alte erledigte Aufgaben bekommen kein nachgetragenes Datum. Die Durchlaufzeit zählt ab der Einführung; wartende Aufgaben zählen ab dem Tag der Migration.
+  - Der Startpunkt der Serie wird gemerkt (`einstellungen.lean_seit`), damit sie nicht rückwirkend Wochen ohne Daten mitzählt.
+  - Einkäufe zählen nicht mit. Kennzahlen gelten je Welt (Privat/WEG) wie das Board.
+  - Wochenziel (Vorgabe 5) und Serie sind eine Anzeige je Gerät, abschaltbar unter Einstellungen → Darstellung. Es gibt keine Punkte und keine Ranglisten.
+  - Durchlaufzeit und älteste Aufgabe bleiben immer sichtbar; sie sind Kennzahlen, kein Spiel.
+- Grundschrift: offen.

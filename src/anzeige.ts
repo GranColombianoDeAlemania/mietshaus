@@ -41,8 +41,15 @@ export const anzeige = {
   setzeGlas: (g: Glas) => { schreiben('glas', g); anzeigeAnwenden(); },
   setzeStil: (s: Stil) => { schreiben('stil', s); anzeigeAnwenden(); },
   setzeSymbole: (s: SymbolStil) => { schreiben('symbole', s); anzeigeAnwenden(); },
+  // Playful touches on the task board (E-16): weekly goal bar and the run of weeks without overdue tasks. On unless switched off.
+  spielerisch: () => lesen('spielerisch') !== 'aus',
+  wochenziel: () => Math.max(1, Number(lesen('wochenziel')) || 5),
+  setzeSpielerisch: (an: boolean) => { schreiben('spielerisch', an ? 'an' : 'aus'); anzeigeAnwenden(); },
+  setzeWochenziel: (n: number) => { schreiben('wochenziel', String(Math.max(1, Math.round(n) || 5))); anzeigeAnwenden(); },
 };
 
 const abonnieren = (fn: () => void) => { window.addEventListener('hv-anzeige', fn); return () => window.removeEventListener('hv-anzeige', fn); };
 // The symbol kind in effect, re-rendering when it changes.
 export const useSymbolStil = () => useSyncExternalStore(abonnieren, () => document.documentElement.dataset.symbole ?? 'illustriert');
+// The board's playful touches and weekly goal in effect, re-rendering when they change.
+export const useSpielerisch = () => useSyncExternalStore(abonnieren, () => `${anzeige.spielerisch() ? 'an' : 'aus'}:${anzeige.wochenziel()}`);

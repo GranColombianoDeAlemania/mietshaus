@@ -399,6 +399,8 @@ function Darstellung() {
   const [glas, setGlas] = useState<Glas>(anzeige.glas());
   const [symbole, setSymbole] = useState<SymbolStil>(anzeige.symbole());
   const [stil, setStil] = useState<Stil>(anzeige.stil());
+  const [spiel, setSpiel] = useState(anzeige.spielerisch());
+  const [ziel, setZiel] = useState(anzeige.wochenziel());
   return (
     <div className="block">
       <h3>Darstellung</h3>
@@ -419,9 +421,15 @@ function Darstellung() {
         <span style={{ marginLeft: 20 }}>Symbole</span>
         <Tabs tabs={[['illustriert', 'Illustriert'], ['schlicht', 'Schlicht']]} value={symbole} onChange={(x) => { anzeige.setzeSymbole(x); setSymbole(x); }} />
       </div>
+      <div className="toolbar">
+        <span>Aufgaben: Wochenziel und Serie</span>
+        <Tabs tabs={[['an', 'An'], ['aus', 'Aus']]} value={spiel ? 'an' : 'aus'} onChange={(x) => { anzeige.setzeSpielerisch(x === 'an'); setSpiel(x === 'an'); }} />
+        {spiel && <label style={{ marginLeft: 20 }}>Ziel je Woche <input className="kurz num" type="number" min={1} value={ziel}
+          onChange={(e) => { const n = Number(e.target.value); setZiel(n); if (n >= 1) anzeige.setzeWochenziel(n); }} /> erledigte Aufgaben</label>}
+      </div>
       <p className="klein hinweis">Gilt für dieses Gerät. „Warm (Claude)“: warme Töne, helle Seitenleiste, Überschriften und große Zahlen mit Serifen;
         mit Hell und Dunkel kombinierbar. Die Schrift lässt sich auch jederzeit mit ⌘+ und ⌘− anpassen. „Automatisch“ verzichtet auf das Glas,
-        wenn am Gerät „Transparenz reduzieren“ eingeschaltet ist.</p>
+        wenn am Gerät „Transparenz reduzieren“ eingeschaltet ist. Wochenziel und Serie (Wochen ohne überfällige Aufgabe) stehen über dem Aufgaben-Board; keine Punkte, keine Ranglisten.</p>
     </div>
   );
 }

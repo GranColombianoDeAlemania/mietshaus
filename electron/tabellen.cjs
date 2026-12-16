@@ -46,7 +46,7 @@ const TABLES = Object.assign(Object.create(null), {
     'status', 'typ', 'betrag_ct', 'absender', 'rechnungsnr', 'iban', 'faellig', 'zusammenfassung', 'buchung_id', 'quelle', 'netto_ct', 'ust_ct',
     'steller', 'steuer', 'positionen', 'lohn_ct'],
   erhaltungsverteilung: ['objekt_id', 'jahr', 'betrag_ct', 'jahre', 'text'],
-  vorgaenge: ['objekt_id', 'person_id', 'einheit_id', 'titel', 'kategorie', 'status', 'prioritaet', 'faellig', 'beschreibung', 'projekt_id', 'zustaendig', 'mit_zustaendig', 'pflicht_id', 'eltern_id', 'menge', 'laden', 'preis_ct', 'projektaufgabe_id'],
+  vorgaenge: ['objekt_id', 'person_id', 'einheit_id', 'titel', 'kategorie', 'status', 'prioritaet', 'faellig', 'beschreibung', 'projekt_id', 'zustaendig', 'mit_zustaendig', 'pflicht_id', 'eltern_id', 'menge', 'laden', 'preis_ct', 'projektaufgabe_id', 'wartet_auf'],
   vorgangseintraege: ['vorgang_id', 'datum', 'art', 'text', 'von'],
   termine: ['objekt_id', 'person_id', 'vorgang_id', 'titel', 'datum', 'uhrzeit', 'dauer_min', 'ort', 'erledigt', 'notiz', 'projekt_id'],
   projekte: ['titel', 'beschreibung', 'status', 'objekt_id', 'einheit_id', 'kosten_konto_id', 'budget_ct', 'beginn', 'ende', 'notiz'],

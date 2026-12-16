@@ -36,7 +36,7 @@ const SKRIPTFAEHIG = new Set(['.html', '.htm', '.xhtml', '.xml', '.svg', '.xsl',
 const ABGESCHOTTET = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
 const MAX_UPLOAD = 300 * 1024 * 1024;
 // Functions answered by the server itself, not by the database API.
-const MEINE = new Set(['mitteilungen', 'mitteilungenUngelesen', 'mitteilungGelesen', 'alleMitteilungenGelesen', 'aufgabenListe', 'vorgangStatus', 'vorgangKommentieren']);
+const MEINE = new Set(['mitteilungen', 'mitteilungenUngelesen', 'mitteilungGelesen', 'alleMitteilungenGelesen', 'aufgabenListe', 'aufgabenKennzahlen', 'vorgangStatus', 'vorgangKommentieren']);
 const NUR_SERVER = new Set(['bildsucheStatus', 'bildsucheEinschalten', 'bildsucheAusschalten', 'benutzerListe', 'benutzerAnlegen', 'benutzerAendern', 'claudeToken', 'meineAufgaben', 'passkeyListe', 'passkeyLoeschen', 'personEinladen', 'einladungErneuern', 'kalenderAbo', 'passwortAendern', 'emailSetzen']);
 
 class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }

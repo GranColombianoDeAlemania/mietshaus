@@ -13,11 +13,12 @@ import { Auswahl } from '../ui';
 import { AblaufStarten, AblaufVorlagen } from './Ablaeufe';
 import { DiktatKnopf, diktatMoeglich } from '../Diktat';
 import { aktuellerBenutzer } from '../offline';
-import { Aufgabenblatt, STATUS_KURZ, useErledigen, wannText } from './Aufgabenblatt';
+import { Aufgabenblatt, STATUS_KURZ, useErledigen, wannText, wartetText } from './Aufgabenblatt';
 import { EinkaufListe } from './Einkauf';
 import { useNavi } from '../navi';
 import { aktuelleWelt, fuerZeile, inBeidenWelten, WELT_NAME } from '../welt';
 import { schreiben } from '../speicher';
+import { Flusszahlen } from './Flusszahlen';
 
 type Sicht = 'meine' | 'alle' | 'wartet' | 'einkauf' | 'erledigt';
 const GRUPPEN: [string, string][] = [['ueber', 'Überfällig'], ['heute', 'Heute'], ['bald', 'Nächste 7 Tage'], ['spaeter', 'Später'], ['ohne', 'Ohne Datum']];
@@ -210,6 +211,7 @@ export function Aufgaben(props: { objekte: Row[] }) {
         </div>
       )}
 
+      {sicht !== 'einkauf' && <Flusszahlen stand={rows} oeffnen={(id) => { const v = (rows ?? []).find((x) => x.id === id); if (v) oeffnen(v); }} />}
       {sicht === 'einkauf' ? <EinkaufListe onGeaendert={reload} /> : (
         <div className={`aufgaben-raster${breit && offenesBlatt ? ' mit-blatt' : ''}`}>
           <div className="aufgaben-haupt">
@@ -456,7 +458,7 @@ function Zeile(props: { v: Row; aktiv: boolean; mehrere: boolean; sicht: Sicht; 
             {v.prioritaet === 1 && <I.Flag size={13} className="dringend-symbol" aria-label="dringend" />}
             {v.kategorie === 'Einkauf' && <I.ShoppingCart size={13} className="karte-symbol" aria-label="Einkauf" />}
             {v.menge ? `${v.menge} ` : ''}{v.titel}
-            {v.status === 'wartet' && props.sicht !== 'wartet' && <span className="tag">wartet</span>}
+            {v.status === 'wartet' && <span className="tag">{wartetText(v)}</span>}
             {v.status === 'in_arbeit' && <span className="tag">in Arbeit</span>}
           </span>
           {hatMeta && <span className="az-meta">{meta}</span>}
@@ -538,6 +540,7 @@ function Board(props: { liste: Row[]; aktiv: number | null; mehrere: boolean; on
                     {v.eltern_titel && <span className="klein hinweis">↳ {v.eltern_titel}</span>}
                     <span className="klein hinweis"><Meta v={v} /></span>
                     <span className="karte-fuss klein">
+                      {v.status === 'wartet' && <span className="wartet-hinweis"><I.Hourglass size={13} aria-hidden="true" /> {wartetText(v)}</span>}
                       {v.faellig && <span className={`faellig ${faelligKlasse(v)}`}><I.CalendarClock size={13} aria-hidden="true" /> {wannText(v.faellig)}</span>}
                       {!!v.schritte && <span title="Schritte">{v.schritte_erledigt}/{v.schritte}</span>}
                       {!!v.eintraege && <span title="Kommentare und Einträge"><I.MessageSquare size={13} aria-hidden="true" /> {v.eintraege}</span>}

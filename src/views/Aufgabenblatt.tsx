@@ -11,10 +11,17 @@ import { useLoad } from '../useLoad';
 import { Auswahl, Fenster, FensterTitel } from '../ui';
 import { Galerie } from '../Galerie';
 import { DiktatKnopf } from '../Diktat';
-import { bestaetigen } from '../frage';
+import { bestaetigen, frage } from '../frage';
 import { PflichtErledigen } from './Pflichten';
 import { Kassenbon } from './Einkauf';
 
+// For whom a waiting task waits (E-16); „Anderes“ leaves the reason empty.
+const WARTET_AUF = ['Handwerker', 'Eigentümer', 'Mieter'];
+// „wartet auf Handwerker · 5 Tage“ (E-16): for whom and how long a task has been waiting.
+export const wartetText = (v: Row) => {
+  const tage = v.wartet_seit ? Math.round((Date.parse(`${heute()}T12:00:00Z`) - Date.parse(`${v.wartet_seit}T12:00:00Z`)) / 864e5) : null;
+  return `wartet${v.wartet_auf ? ` auf ${v.wartet_auf}` : ''}${tage == null ? '' : tage === 0 ? ' · seit heute' : ` · ${tage} ${tage === 1 ? 'Tag' : 'Tage'}`}`;
+};
 export const STATUS_KURZ: [string, string][] = [['offen', 'Offen'], ['in_arbeit', 'In Arbeit'], ['wartet', 'Wartet'], ['erledigt', 'Erledigt']];
 // The kinds offered as buttons; the stored names stay those of earlier versions.
 export const ARTEN: { k: string; l: string; S: I.LucideIcon }[] = [
@@ -58,7 +65,10 @@ export function useErledigen(fertig: () => void) {
         const p = await rufen<Row>('get', 'pflichten', v.pflicht_id);
         if (p) { setPflicht(p); return false; }
       }
-      await rufen('vorgangStatus', v.id, status);
+      // Waiting (E-16): for whom – closing the question keeps the task waiting, just without a reason.
+      const grund = status === 'wartet' ? await frage({ titel: `Worauf wartet „${v.titel}“?`, text: <p className="hinweis">Der Grund steht dann auf der Karte, mit den Tagen seitdem.</p>,
+        optionen: [...WARTET_AUF.map((g) => ({ id: g, label: g })), { id: '', label: 'Anderes' }] }) : null;
+      await rufen('vorgangStatus', v.id, status, grund || null);
       if (status === 'erledigt' && v.eltern_id) {
         const offen = (await rufen<Row[]>('ablaufSchritte', v.eltern_id)).filter((x) => x.status !== 'erledigt' && x.id !== v.id);
         if (!offen.length && await bestaetigen(`Alle Schritte von „${v.eltern_titel ?? 'diesem Ablauf'}“ sind erledigt. Den Ablauf abschließen?`, { titel: 'Ablauf fertig', ja: 'Abschließen' }))
@@ -522,7 +532,7 @@ export function Aufgabenblatt(props: {
     <>
       <div className="blatt-kopf">
         <span className="chip">{artName(d.kategorie) || 'ohne Art'}</span>
-        <span className={`chip blatt-statuschip ${d.status ?? 'offen'}`}>{STATUS_KURZ.find(([k]) => k === d.status)?.[1] ?? 'Offen'}</span>
+        <span className={`chip blatt-statuschip ${d.status ?? 'offen'}`}>{d.status === 'wartet' ? wartetText(d) : STATUS_KURZ.find(([k]) => k === d.status)?.[1] ?? 'Offen'}</span>
         <span className="spacer" />
         <button type="button" className="primary" onClick={() => setBearbeiten(true)}><I.Pencil size={14} aria-hidden="true" /> Bearbeiten</button>
         <button type="button" className="icon blatt-zu" aria-label="Schließen" title="Schließen" onClick={props.onClose}><I.X size={16} /></button>
