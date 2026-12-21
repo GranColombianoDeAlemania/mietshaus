@@ -50,7 +50,7 @@
     "onnxruntime-node": "1.31.1",
     "pdfjs-dist": "6.5.438",
     "tesseract.js": "7.0.0",
-    "web-push": "3.6.7",
+    "web-push": "4.0.0",
     "zod": "4.6.7"
   },
   "allowScripts": {
