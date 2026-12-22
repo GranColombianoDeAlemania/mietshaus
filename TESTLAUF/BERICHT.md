@@ -154,9 +154,11 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Tests:** `npm test` grün (Rechentest 816, Sicherung 31, Claude 37, Server 247, FinTS 23, Testlauf 386).
 - **Klicktest (Auswahl):** 149 Seiten geöffnet, Kalender und Einstellungen durchgeklickt (83 Knöpfe, 7 Dialoge), 0 Fehler. Der volle Lauf folgt mit 0.38.0 nach der Regel „jedes zweite Release“.
 
-## Nach 0.36.1, noch nicht veröffentlicht (2026-12-22)
+## Release 0.36.2 (2026-12-22)
 - **Mutationsprüfung, zweite Welle:** 110 eingebaute Fehler in Buchhaltung, Offenen Posten, WEG-Abrechnung und Wirtschaftsplan, 43 blieben unbemerkt. Neue Tests mit handgerechneten Werten decken 30 davon ab. Unter den 13 übrigen sind vor allem gleichwertige Änderungen und Meldungstexte; für einen kam danach ein Test hinzu (ohne erneute Gegenprobe). Kein Rechenfehler gefunden.
 - **Eingaben und Server:** F-056, F-081, F-082, F-083 behoben.
 - **Große Paket-Updates:** E-21; dabei F-084 gefunden und behoben.
 - **Tests:** Rechentest 816, Sicherung 31, Claude 37, Server 262, FinTS 23, Testlauf 434, alle grün.
 - **Klicktest (Auswahl, Electron 45):** 149 Seiten, 414 Knöpfe, 42 Dialoge, 0 Fehler. Die Änderung F-083 kam während des Laufs dazu und ist nur durch den Servertest belegt.
+- **Klicktest für das Release (Version 0.36.2, Auswahl):** 149 Seiten, 414 Knöpfe, 42 Dialoge, 0 Fehler; enthält auch F-083.
+- **0.36.1 ohne Mac-App:** GitHub teilte keinen Mac-Rechner zu. Das Docker-Image 0.36.1 gibt es, ein GitHub-Release nicht; 0.36.2 ersetzt es.

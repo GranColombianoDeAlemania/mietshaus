@@ -3,6 +3,15 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.36.2',
+    punkte: [
+      'Ungültige Beträge und Daten, zum Beispiel der 31.02., werden beim Speichern abgelehnt und verständlich erklärt.',
+      'Dokumente mit sehr langen oder ungewöhnlichen Dateinamen lassen sich jetzt hochladen.',
+      'Änderungsprotokoll: Einträge zu gelöschten Datensätzen führen nicht mehr zu einem falschen neuen Datensatz.',
+      'Die technischen Grundlagen der App sind auf dem neuesten Stand.',
+    ],
+  },
+  {
     version: '0.36.1',
     punkte: [
       'Benutzer: „Passwort-Link“ kopiert den Link jetzt sofort und zeigt ihn direkt bei der Person an.',
