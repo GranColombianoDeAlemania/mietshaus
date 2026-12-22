@@ -4,6 +4,7 @@ const { DatabaseSync } = require('node:sqlite');
 const fs = require('node:fs');
 const path = require('node:path');
 const buchhaltung = require('./buchhaltung.cjs');
+const { zeilePruefen } = require('./eingaben.cjs');
 const ortszeit = require('./zeit.cjs');
 const { selbstSql } = buchhaltung;
 const abrechnung = require('./abrechnung.cjs');
@@ -142,6 +143,7 @@ function api(db) {
     if (!cols) throw new Error(`Unbekannte Tabelle: ${table}`);
     const row = vertragNormalisieren(table, row0);
     const keys = cols.filter((c) => c in row);
+    zeilePruefen(table, row, keys, row.id ? get(`SELECT * FROM ${table} WHERE id = ?`, row.id) : null);
     const vals = keys.map((k) => (row[k] === '' || row[k] === undefined ? null : row[k]));
     if (row.id) {
       if (keys.length) db.prepare(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...vals, row.id);

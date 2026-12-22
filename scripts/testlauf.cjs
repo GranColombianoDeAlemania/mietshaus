@@ -2270,6 +2270,56 @@ async function belegeingang() {
   }
 }
 
+// Runde 2 · input checks at the one place every record is written (F-081), the three functions of a tenant change that had
+// no test yet, and the change log after a number was given out again (F-056). Invented data, expected values by hand.
+{
+  const r = open(':memory:'); const t = api(r);
+  const { ob, bank, kat } = mietshaus(t, { bezeichnung: 'Eingabehaus' });
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', wohnflaeche: 50 });
+  const e2 = t.save('einheiten', { objekt_id: ob, nr: 2, bezeichnung: 'W2', wohnflaeche: 60 });
+  const p = t.save('personen', { vorname: 'Paula', nachname: 'Probe' });
+  const vertrag = (x) => t.save('mietverhaeltnisse', { einheit_id: e, person_id: p, beginn: '2026-01-01', ende: '2026-01-31', kaltmiete_ct: 50000, ...x });
+  for (const w of ['abc', 1.5, 1e20, true]) gleich(`F-081 Miete ${JSON.stringify(w)} abgelehnt`, /Kein gültiger Betrag/.test(fehlerVon(() => vertrag({ kaltmiete_ct: w }))), true);
+  for (const d of ['2026-02-30', 'morgen', '01.02.2026', 20260101, '2026-13-01']) gleich(`F-081 Beginn ${JSON.stringify(d)} abgelehnt`, /Kein gültiges Datum/.test(fehlerVon(() => vertrag({ beginn: d }))), true);
+  const buche = (x, datum = '2026-03-01') => t.buchen({ objekt_id: ob, datum, text: 'T', positionen: [{ soll_id: kat('instandhaltung'), haben_id: bank, betrag_ct: x }] });
+  for (const w of ['abc', 1.5, 1e20, true]) gleich(`F-081 Buchung über ${JSON.stringify(w)} abgelehnt`, /Kein gültiger Betrag/.test(fehlerVon(() => buche(w))), true);
+  for (const d of ['2026-02-30', 'morgen']) gleich(`F-081 Buchung am ${d} abgelehnt`, /Kein gültiges Datum/.test(fehlerVon(() => buche(100, d))), true);
+  gleich('F-081 nichts davon gespeichert', [r.prepare('SELECT count(*) AS n FROM buchungen').get().n, r.prepare('SELECT count(*) AS n FROM mietverhaeltnisse').get().n], [0, 0]);
+  gleich('F-081 Schalttag geht, 29.02.2026 nicht', [fehlerVon(() => buche(100, '2028-02-29')), /Kein gültiges Datum/.test(fehlerVon(() => buche(100, '2026-02-29')))], ['kein Fehler', true]);
+  const v = vertrag({});
+  gleich('F-081 leeres Ende heißt offen', [fehlerVon(() => t.save('mietverhaeltnisse', { id: v, ende: '' })), t.get('mietverhaeltnisse', v).ende], ['kein Fehler', null]);
+  // A record that already holds such a value stays editable: only a changed value is checked.
+  r.prepare("UPDATE mietverhaeltnisse SET sepa_mandat_datum = 'früher' WHERE id = ?").run(v);
+  gleich('F-081 alter Wert bleibt, anderes ist änderbar', fehlerVon(() => t.save('mietverhaeltnisse', { ...t.get('mietverhaeltnisse', v), kaltmiete_ct: 51000 })), 'kein Fehler');
+
+  // kuendigungDokument: the notice letter is attached to this contract's change only.
+  const v2 = vertrag({ einheit_id: e2 });
+  for (const x of [v, v2]) t.mieterwechselSpeichern(x, { kuendigung_eingang: '2026-01-02', kuendigung_durch: 'mieter', schritte: {} });
+  const dok = Number(r.prepare("INSERT INTO dokumente (objekt_id, datei, titel, status) VALUES (?, 'k.pdf', 'Kündigung', 'abgelegt')").run(ob).lastInsertRowid);
+  t.kuendigungDokument(v, dok);
+  gleich('Kündigungsschreiben am richtigen Vertrag', r.prepare('SELECT vertrag_id, dokument_id FROM mieterwechsel ORDER BY vertrag_id').all().map((x) => [x.vertrag_id, x.dokument_id]), [[v, dok], [v2, null]]);
+
+  // uebergabenListe: this house only, newest first, with unit and tenant; a handover without contract stays in the list.
+  const ob2 = t.neuesObjekt({ bezeichnung: 'Nachbarhaus', art: 'miete', strasse: 'Teststraße 2', plz: '10115', ort: 'Berlin' });
+  const fremd = t.save('einheiten', { objekt_id: ob2, nr: 1, bezeichnung: 'Fremd', wohnflaeche: 40 });
+  t.uebergabeNeu({ einheit_id: e, vertrag_id: v, art: 'einzug', datum: '2026-01-01' });
+  t.uebergabeNeu({ einheit_id: e2, vertrag_id: null, art: 'auszug', datum: '2026-02-01' });
+  t.uebergabeNeu({ einheit_id: fremd, vertrag_id: null, art: 'einzug', datum: '2026-03-01' });
+  gleich('Übergabenliste: Haus, Reihenfolge, Einheit, Mieter', t.uebergabenListe(ob).map((x) => [x.datum, x.art, x.einheit, /Probe/.test(x.name ?? ''), x.person_id]),
+    [['2026-02-01', 'auszug', 'W2', false, null], ['2026-01-01', 'einzug', 'W1', true, p]]);
+
+  // interessentenListe: this unit only, best rating first, same rating in the order of entry, not rated last.
+  for (const [name, einheit_id, bewertung] of [['Ohne', e, null], ['Drei', e, 3], ['Fünf A', e, 5], ['Fünf B', e, 5], ['Andere', e2, 5]]) t.save('interessenten', { name, einheit_id, bewertung });
+  gleich('Interessentenliste: Einheit und Reihenfolge', t.interessentenListe(e).map((x) => x.name), ['Fünf A', 'Fünf B', 'Drei', 'Ohne']);
+
+  // F-056: SQLite gives the number of a deleted person out again; the log's old entries must not lead to the new person.
+  const a = t.save('personen', { nachname: 'Alt' }); t.remove('personen', a);
+  const b = t.save('personen', { nachname: 'Neu' });
+  gleich('F-056 Nummer wird neu vergeben', b, a);
+  gleich('F-056 nur Einträge des jetzigen Datensatzes sind verlinkbar', t.protokoll({ tabelle: 'personen' }).filter((x) => Number(x.datensatz) === a).map((x) => [x.aktion, x.spaeter_geloescht]),
+    [['angelegt', 0], ['gelöscht', 0], ['angelegt', 1]]);
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); })
   .then(belegeingang).catch((e) => { falsch++; console.log('FEHLER E-18 Belegeingang:', e); })
   .then(kopierenPruefen).catch((e) => { falsch++; console.log('FEHLER F-079 Kopieren:', e); }).finally(() => {

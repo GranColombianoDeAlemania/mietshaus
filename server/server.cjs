@@ -283,8 +283,17 @@ async function starten(o) {
     req.on('end', () => ok(Buffer.concat(teile)));
     req.on('error', nein);
   });
-  const jsonLesen = async (req) => { const b = await lesen(req, 20 * 1024 * 1024); return b.length ? JSON.parse(b.toString('utf8')) : {}; };
-  const cookies = (req) => Object.fromEntries((req.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).filter((x) => x[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
+  // A broken request is the sender's mistake (400), not a server fault.
+  const objektAus = (text) => {
+    let w;
+    try { w = JSON.parse(text); } catch { throw new Fehler(400, 'Die Anfrage ist unvollständig oder beschädigt.'); }
+    if (!w || typeof w !== 'object' || Array.isArray(w)) throw new Fehler(400, 'Die Anfrage hat ein unbekanntes Format.');
+    return w;
+  };
+  const jsonLesen = async (req) => { const b = await lesen(req, 20 * 1024 * 1024); return b.length ? objektAus(b.toString('utf8')) : {}; };
+  // A broken cookie of another program on the same host is left as it is instead of failing the request.
+  const klartext = (t) => { try { return decodeURIComponent(t); } catch { return t; } };
+  const cookies = (req) => Object.fromEntries((req.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).filter((x) => x[0]).map(([k, ...v]) => [k, klartext(v.join('='))]));
   const sicher = (req) => req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted;
   const cookie = (req, name, wert, tage) => `${name}=${encodeURIComponent(wert)}; Path=/; HttpOnly; SameSite=Strict${sicher(req) ? '; Secure' : ''}; Max-Age=${tage * 86400}`;
   const ip = (req) => req.socket.remoteAddress ?? '?';
@@ -324,7 +333,9 @@ async function starten(o) {
   function statisch(req, res, pfad) {
     // Jago's little films: with byte ranges, which Safari needs to play a video.
     if (/^\/jago\/[a-z0-9-]+\.mp4$/.test(pfad)) return datei(req, res, path.join(dist, 'jago'), path.basename(pfad));
-    let ziel = path.join(dist, path.normalize(decodeURIComponent(pfad)).replace(/^(\.\.[/\\])+/, ''));
+    let klar;
+    try { klar = decodeURIComponent(pfad); } catch { throw new Fehler(400, 'Ungültige Adresse.'); }
+    let ziel = path.join(dist, path.normalize(klar).replace(/^(\.\.[/\\])+/, ''));
     if (!ziel.startsWith(dist) || !fs.existsSync(ziel) || fs.statSync(ziel).isDirectory()) {
       // A missing file (logo, script) is a 404 – the page itself only for addresses inside the app.
       if (path.extname(pfad)) return json(res, 404, { fehler: 'Datei nicht gefunden.' });
@@ -402,6 +413,7 @@ async function starten(o) {
 
   // One call of the business logic for /api/call: returns the value and the extra response headers.
   async function aufrufen({ fn, args: argumente = [] }, req, w) {
+    if (!Array.isArray(argumente)) throw new Fehler(400, 'Die Anfrage hat ein unbekanntes Format.');
     // The calendar marks the cases of the signed-in user (filter "nur meine").
     const args = fn === 'kalender' ? [argumente[0], argumente[1], w.benutzer?.id ?? null]
       // The bell shows only the signed-in user's notifications, and creating them is the server's business.
@@ -423,7 +435,7 @@ async function starten(o) {
       throw new Fehler(403, 'Zu diesem Haus gibt es eine Beschluss-Sammlung; ein solches Haus darf nur ein Verwalter löschen.');
     // The server's own functions (e.g. „Meine Aufgaben“) see this request's user and world too.
     if (NUR_SERVER.has(fn)) { kontext(req, w); return [await fachlich(() => serverFunktion(fn, args, w)), {}]; }
-    if (typeof fn !== 'string' || typeof roh[fn] !== 'function') throw new Fehler(400, `Unbekannte Funktion: ${fn}`);
+    if (typeof fn !== 'string' || !Object.hasOwn(roh, fn) || typeof roh[fn] !== 'function') throw new Fehler(400, `Unbekannte Funktion: ${fn}`);
     // Setting the context writes to temp.kontext: counted before, every read would look like a change (and
     // other windows would reload, which made them reload each other).
     kontext(req, w);
@@ -688,7 +700,7 @@ async function starten(o) {
     if (p.startsWith('/dateien/dokument/')) return datei(req, res, dokumentOrdner(), p.slice('/dateien/dokument/'.length), u.searchParams.get('name'));
     if (p.startsWith('/dateien/vorschau/')) return datei(req, res, vorschauOrdner(), p.slice('/dateien/vorschau/'.length));
     if (post && p === '/api/hochladen') {
-      const { standort, ...opt } = JSON.parse(u.searchParams.get('opt') ?? '{}');
+      const { standort, ...opt } = objektAus(u.searchParams.get('opt') ?? '{}');
       const t = temporaer(u.searchParams.get('name'), await lesen(req));
       try {
         kontext(req, w);
@@ -768,7 +780,7 @@ async function starten(o) {
     }
     // A finished letter or protocol (PDF from the Mac app, HTML from a browser) filed in the archive.
     if (post && p === '/api/ablegen') {
-      const meta = JSON.parse(u.searchParams.get('meta') ?? '{}');
+      const meta = objektAus(u.searchParams.get('meta') ?? '{}');
       const name = u.searchParams.get('name') ?? 'Dokument.pdf';
       const t = temporaer(name, await lesen(req));
       try {

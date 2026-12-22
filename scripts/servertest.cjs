@@ -85,6 +85,18 @@ function client(adresse) {
     if (aus !== undefined) process.env.MIETSHAUS_UPDATE_PRUEFEN = aus;
     quelle.close();
   }
+  // Broken requests are the sender's mistake (400), never a server fault (500), and only the app's own functions can be called (F-082).
+  for (const [name, roh] of [['abgeschnitten', '{"fn":'], ['null', 'null'], ['Zahl', '5'], ['Liste', '[]'], ['args Text', '{"fn":"objekte","args":"miete"}'], ['args null', '{"fn":"objekte","args":null}'],
+    ['constructor', '{"fn":"constructor","args":[]}'], ['toString', '{"fn":"toString","args":[]}'], ['__proto__', '{"fn":"__proto__","args":[]}']]) {
+    const r = await anna.anfrage('/api/call', { methode: 'POST', roh });
+    pruefe(`F-082 kaputte Anfrage (${name}) wird 400`, r.status === 400, r.status);
+  }
+  for (const roh of ['null', '{']) pruefe(`F-082 Anmeldung mit ${roh} wird 400`, (await fremd.anfrage('/api/anmelden', { methode: 'POST', roh })).status === 400);
+  // Cookies are shared by all programs on one host (other ports of the same NAS): a foreign broken one must not lock anybody out.
+  pruefe('F-082 fremdes kaputtes Cookie stört nicht', (await fetch(`${s.url}/api/status`, { headers: { Cookie: 'fremd=%E0%A4%A; x=%' } })).status === 200);
+  pruefe('F-082 kaputte Adresse wird 400', (await anna.anfrage('/%')).status === 400);
+  pruefe('F-082 kaputte Angaben beim Hochladen werden 400', (await anna.anfrage('/api/hochladen?name=a.txt&opt=%7B', { methode: 'POST', roh: 'x' })).status === 400
+    && (await anna.anfrage('/api/ablegen?name=a.txt&meta=%7B', { methode: 'POST', roh: 'x' })).status === 400);
   pruefe('Benutzer nicht über save/get erreichbar', await anna.call('get', 'benutzer', 1).then(() => false, (e) => /Unbekannte Tabelle/.test(e.message)));
   pruefe('Ben meldet sich an', (await ben.anfrage('/api/anmelden', { methode: 'POST', json: { login: 'BEN', passwort: 'auch-geheim-22' } })).ok);
   for (let i = 0; i < 5; i++) await fremd.anfrage('/api/anmelden', { methode: 'POST', json: { login: 'anna', passwort: 'falsch' } });

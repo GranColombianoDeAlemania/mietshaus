@@ -139,7 +139,8 @@ module.exports = function akten({ db, all, get, PERSON_NAME, bh }) {
   }
 
   return {
-    protokoll: ({ tabelle = null, quelle = null, suche = '', von = null, limit = 500 } = {}) => all(`SELECT p.*, g.name AS geraet_name
+    protokoll: ({ tabelle = null, quelle = null, suche = '', von = null, limit = 500 } = {}) => all(`SELECT p.*, g.name AS geraet_name,
+        EXISTS (SELECT 1 FROM protokoll x WHERE x.tabelle = p.tabelle AND x.datensatz = p.datensatz AND x.aktion = 'gelöscht' AND x.id > p.id) AS spaeter_geloescht
       FROM protokoll p LEFT JOIN geraete g ON g.id = p.geraet
       WHERE (?1 IS NULL OR p.tabelle = ?1) AND (?2 IS NULL OR p.quelle = ?2) AND (?3 IS NULL OR p.zeit >= ?3)
         AND (?4 = '' OR coalesce(p.alt, '') LIKE '%' || ?4 || '%' OR coalesce(p.neu, '') LIKE '%' || ?4 || '%')

@@ -1,5 +1,6 @@
 // Bookkeeping: chart of accounts, postings, charges (Sollstellung), open items, dunning, meters and bank import.
 const kalender = require('./kalender.cjs');
+const { betragPruefen, tagPruefen } = require('./eingaben.cjs');
 const ortszeit = require('./zeit.cjs');
 const bz = require('./basiszins.cjs');
 const { weiter: dauerWeiter } = require('./dauerausgaben.cjs');
@@ -243,6 +244,8 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
   // einheit_id: the unit the costs concern (also per position); p35a_ct: the labour share of a position (§ 35a).
   function buchen({ objekt_id, datum, beleg, text, art = 'manuell', monat = null, import_ref = null, einheit_id = null, positionen }, ohneTx = false) {
     if (!datum) throw new Error('Bitte ein Buchungsdatum angeben.');
+    tagPruefen(datum, 'Buchungsdatum');
+    for (const p of positionen) betragPruefen(p.betrag_ct);
     const pos = positionen.filter((p) => p.betrag_ct);
     if (!pos.length) throw new Error('Bitte einen Betrag angeben.');
     for (const p of pos) {

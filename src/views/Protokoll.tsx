@@ -5,9 +5,10 @@ import { bestaetigen, hinweis } from '../frage';
 import { useLoad } from '../useLoad';
 import { L, type Ziel } from '../navi';
 
-// Records that have their own page get a link (deleted ones are not checked; the page then shows nothing).
+// Records that have their own page get a link – but not one that was deleted later: its number may belong to another
+// record by now (F-056).
 const protokollZiel = (r: Row): Ziel | null => {
-  if (r.aktion === 'gelöscht') return null;
+  if (r.aktion === 'gelöscht' || r.spaeter_geloescht) return null;
   const id = Number(r.datensatz);
   switch (r.tabelle) {
     case 'personen': return { person: id };
