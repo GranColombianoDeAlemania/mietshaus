@@ -10,6 +10,7 @@ import { CockpitFruehwarnung, CockpitKpis, CockpitRadar, CockpitVorschau } from 
 import { Kennzahl } from '../zeiger';
 import { BelegFoto } from '../Foto';
 import { SYMBOL } from '../icons';
+import { Einstieg } from './Einstieg';
 import { PflichtErledigen, PFLICHT_ZUSTAND } from './Pflichten';
 
 const STUFE: Record<string, [string, string]> = { rot: ['●', 'Jetzt handeln'], orange: ['●', 'Bald / prüfen'], gelb: ['●', 'Chance / Hinweis'] };
@@ -53,6 +54,7 @@ export function Uebersicht(props: { modus: Modus; objekte: Row[]; oeffne: (seite
         {f.termine.length + offeneVorgaenge.length > 0 && ` Diese Woche: ${f.termine.length} Termin(e), ${offeneVorgaenge.length} fällige Vorgänge.`}
       </p>
 
+      <Einstieg />
       {start && !start.fertig && !start.ausgeblendet && (
         <div className="panel nur-gross">
           <div className="panelkopf"><h3>Erste Schritte</h3>

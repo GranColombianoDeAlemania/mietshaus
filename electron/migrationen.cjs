@@ -1301,6 +1301,14 @@ const MIGRATIONS = [
      UPDATE vorgaenge SET wartet_seit = CASE WHEN NEW.status = 'wartet' THEN date('now', 'localtime') END,
        erledigt_am = CASE WHEN NEW.status = 'erledigt' THEN date('now', 'localtime') END WHERE id = NEW.id; END;
    INSERT INTO einstellungen (schluessel, wert) VALUES ('lean_seit', date('now', 'localtime')) ON CONFLICT (schluessel) DO NOTHING;`,
+  // Getting back in (E-22): a short code from the Verwalter (hash, end, wrong tries) and one's own emergency codes (JSON
+  // list of hashes). The first steps after an invitation are kept per user; who is here already does not get the list.
+  `ALTER TABLE benutzer ADD COLUMN code_hash TEXT;
+   ALTER TABLE benutzer ADD COLUMN code_bis TEXT;
+   ALTER TABLE benutzer ADD COLUMN code_versuche INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE benutzer ADD COLUMN notfallcodes TEXT;
+   ALTER TABLE benutzer ADD COLUMN erste_schritte TEXT;
+   UPDATE benutzer SET erste_schritte = '{"weg":true}' WHERE passwort_hash <> '!';`,
 ];
 
 module.exports = { MIGRATIONS };

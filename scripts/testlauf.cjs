@@ -2422,6 +2422,40 @@ async function belegeingang() {
   gleich('R2-M2 verschobenes Zahlungsziel: Text', op(a, '2026-04-10').vorrat.text, 'Zahlungsziel verschoben bis 15.04.2026');
 }
 
+// E-22: rules for new passwords, codes as people type them, user name suggestions, the QR address and the first steps.
+{
+  const pw = require('../server/passwort.cjs');
+  const urteil = (p, eigenes) => { const f = fehlerVon(() => pw.passwortPruefen(p, eigenes)); return f === 'kein Fehler' ? 'gut' : /12 Zeichen/.test(f) ? 'kurz' : /leicht zu erraten/.test(f) ? 'leicht' : f; };
+  gleich('E-22 Länge: 11 zu kurz, 12 genügt, Umlaute und Emoji zählen als ein Zeichen', ['gartenzaun-', 'gartenzaun-7', 'äöüäöü-zwölf', '🙂🙂🙂🙂🙂🙂abcde', undefined, ''].map((p) => urteil(p)), ['kurz', 'gut', 'gut', 'kurz', 'kurz', 'kurz']);
+  gleich('E-22 leicht zu erratende Passwörter', ['Passwort1234', '123456789012', '210987654321', 'qwertzuiopas', 'aaaaaaaaaaaa', 'abcabcabcabc', 'Mietshaus2026', '!!Hausverwaltung!!', 'abcdefghijkl'].map((p) => urteil(p)), Array(9).fill('leicht'));
+  gleich('E-22 eigener Name mit Zahlen ist zu leicht, fremder nicht', [urteil('annameier2026', ['anna', 'Anna Meier']), urteil('Mustermann2026', ['erika', 'Erika Mustermann']), urteil('Mustermann2026', ['anna', 'Anna Meier'])], ['leicht', 'leicht', 'gut']);
+  gleich('E-22 lange Passwörter aus Wörtern sind erlaubt', ['blaue leiter im keller', 'passwort vom blauen garten', 'x'.repeat(5) + 'y7' + 'z'.repeat(60)].map((p) => urteil(p)), ['gut', 'gut', 'gut']);
+  gleich('E-22 Code wie getippt', ['k7mp-4xqt', ' K7MP 4XQT ', 'O1IL-o1il', null].map(pw.codeNormal), ['K7MP4XQT', 'K7MP4XQT', '01110111', '']);
+  const viele = Array.from({ length: 400 }, () => pw.code(8)).join('');
+  gleich('E-22 Codes nutzen alle 32 Zeichen und keine verwechselbaren', [new Set(viele).size, /[ILOU]/.test(viele)], [32, false]);
+
+  const fs = require('fs');
+  gleich('E-22 Oberfläche und Server verlangen dieselbe Länge', Number(/MIN_ZEICHEN = (\d+)/.exec(fs.readFileSync(require('path').join(__dirname, '../src/views/PasswortFeld.tsx'), 'utf8'))?.[1]), pw.MIN_ZEICHEN);
+  const ei = oberflaechenModul('src/einladung.ts', ['benutzernameVorschlag', 'codeLink', 'codeAusAdresse', 'nachricht', 'anleitungHtml']);
+  gleich('E-22 Benutzername aus dem Namen', [['Jörg Müller-Lüdenscheidt', []], ['Erika Mustermann', ['ERIKA']], ['Erika Mustermann', ['erika', 'erika.m']], ['Erika Mustermann', ['erika', 'erika.m', 'erika.mustermann']], ['René', ['rene']], ['  ', []], ['李', []]]
+    .map(([n, v]) => ei.benutzernameVorschlag(n, v)), ['joerg', 'erika.m', 'erika.mustermann', 'erika2', 'rene2', '', '']);
+  const link = ei.codeLink('https://haus.example', 'erika.m', 'K7MP-4XQT');
+  gleich('E-22 QR-Adresse: Code steht hinter #, kommt also nie beim Server an', [new URL(link).search, ei.codeAusAdresse(new URL(link).hash)], ['', { login: 'erika.m', code: 'K7MP-4XQT' }]);
+  gleich('E-22 fremde oder kaputte Adresse ergibt keinen Code', ['', '#haus', '#zugang=', '#zugang=a:%E0%A4%A', '#zugang=a:b:c'].map(ei.codeAusAdresse), [null, null, null, null, null]);
+  const e = { name: 'Erika <b>', login: 'erika', adresse: 'https://haus.example', token: 'abc', bis: '2027-01-05T10:00:00.000Z', von: 'Anna', mitApp: false };
+  gleich('E-22 Nachricht und Anleitung enthalten den Link, die Anleitung maskiert den Namen', [ei.nachricht(e).includes('https://haus.example/?einladung=abc'), ei.anleitungHtml(e).includes('https://haus.example/?einladung=abc'), ei.anleitungHtml(e).includes('Erika <b>')], [true, true, false]);
+
+  const { einstiegSchritte } = oberflaechenModul('src/einstieg.ts', ['einstiegSchritte']);
+  const leer = { rolle: 'hausmeister', verwalter: false, email: false, notfallcodes: 0, passkeys: 0, push: false, erledigt: {}, geraet: { passkey: true, push: true } };
+  const kurz = (s) => einstiegSchritte(s).map((x) => `${x.id}${x.fertig ? '+' : ''}`);
+  gleich('E-22 erste Schritte: neu, alles offen', kurz(leer), ['rolle', 'passkey', 'notfallcodes', 'email', 'mitteilungen']);
+  gleich('E-22 erste Schritte: was die App sieht, zählt von selbst', kurz({ ...leer, email: true, notfallcodes: 8, passkeys: 1, push: true, erledigt: { rolle: true } }), ['rolle+', 'passkey+', 'notfallcodes+', 'email+', 'mitteilungen+']);
+  gleich('E-22 erste Schritte: in der Mac-App weder Passkey noch Push', kurz({ ...leer, geraet: { passkey: false, push: false } }), ['rolle', 'notfallcodes', 'email']);
+  const { ROLLEN, sichtbareBereiche, seiteErlaubt } = oberflaechenModul('src/rollen.ts', ['ROLLEN', 'sichtbareBereiche', 'seiteErlaubt']);
+  const gruppe = { aufgaben: 'Start', buchen: 'Buchhaltung', objekte: 'Stammdaten' };
+  gleich('E-22 erste Schritte führen jede Rolle auf eine Seite, die sie sieht', Object.keys(ROLLEN).filter((r) => { const s = einstiegSchritte({ ...leer, rolle: r })[0].seite; return !seiteErlaubt({ id: s, gruppe: gruppe[s] }, sichtbareBereiche({ rolle: r })); }), []);
+}
+
 // The GiroCode with the build of the QR library that the screens get (the one for `import`, not for `require`): version 2
 // lacks a function there that the other build has, which would have stopped the app while loading.
 async function girocodeWieImBrowser() {

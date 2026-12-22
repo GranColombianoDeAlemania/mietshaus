@@ -43,7 +43,7 @@ Mac-App / Browser ──Tailscale (verschlüsselt)──▶ Synology: tailscale 
 ## 4. Benutzer
 - Den ersten Benutzer legst du beim ersten Aufruf an, weitere unter **Einstellungen → Benutzer** (alle haben dieselben
   Rechte, das Änderungsprotokoll zeigt, wer was geändert hat).
-- Passwort mindestens 10 Zeichen; nach fünf falschen Versuchen wartet der Login eine Minute (danach länger).
+- Neue Passwörter haben mindestens 12 Zeichen (bisherige gelten weiter); nach fünf falschen Versuchen wartet der Login eine Minute (danach länger).
 
 ## 5. Geräte
 - **Tailscale** auf jedem Mac, iPhone und iPad installieren und mit demselben Konto anmelden (bzw. die Personen in dein
@@ -73,19 +73,24 @@ arbeiten“ zeigt sie weiter, aber ohne Abgleich).
    (der kostenlose Tarif erlaubt bis zu 3 Personen).
 3. **Paket mit Mac-App speichern…** – eine ZIP-Datei mit Mietshaus, einer persönlichen Anleitung und einem
    „Mit Mietshaus verbinden“-Link. Weitergeben z. B. per AirDrop. Die Person legt ihr Passwort selbst fest; der Link gilt
-   14 Tage und nur einmal. Ohne Mac: **Nur Anleitung speichern** oder **Link kopieren**.
-4. Passwort vergessen? Auf der Anmeldeseite **Passwort vergessen?**: Mit einer E-Mail-Adresse unter
-   **Einstellungen → Benutzer → Mein Zugang** (und eingerichtetem E-Mail-Versand, 7b) kommt ein Link, der zwei Stunden gilt;
-   sonst bekommen die Verwalter eine Nachricht und erstellen in der Liste einen **Passwort-Link**.
+   14 Tage und nur einmal. Ohne Mac genügt **Nachricht kopieren** oder **Per E-Mail senden**:
+   Darin stehen die drei Schritte und der Link. **Anleitung speichern** legt dasselbe als Datei ab.
+4. Passwort vergessen? Auf der Anmeldeseite **Passwort vergessen?** gibt es drei Wege:
+   - **Notfallcode:** Jeder kann sich unter **Einstellungen → Benutzer → Meine Notfallcodes** acht Codes ausdrucken. Einer
+     davon genügt für ein neues Passwort.
+   - **Code vom Verwalter:** In der Benutzerliste **Passwort zurücksetzen** drücken und den Code (z. B. `K7MP-4XQT`)
+     persönlich oder am Telefon weitergeben. Er gilt 24 Stunden und einmal; nach fünf falschen Versuchen ist er ungültig.
+   - **E-Mail:** Mit einer Adresse unter **Mein Zugang** (und eingerichtetem E-Mail-Versand, 7b) kommt ein Link, der zwei
+     Stunden gilt. Ohne Adresse bekommen die Verwalter eine Nachricht.
+
    Das eigene Passwort ändert jeder unter **Mein Zugang → Passwort ändern** (mit dem bisherigen Passwort).
-5. Notfall – du bist der einzige Verwalter, hast keine E-Mail hinterlegt und keinen Passkey: auf dem NAS
+5. Notfall – du bist der einzige Verwalter und hast weder Notfallcode noch E-Mail noch Passkey: auf dem NAS
 
    ```
-   sudo /usr/local/bin/docker exec mietshaus node server/server.cjs passwort-link <benutzername>
+   sudo /usr/local/bin/docker exec mietshaus node server/server.cjs zugangscode <benutzername>
    ```
 
-   Das zeigt einen Link `https://<Adresse des Servers>/?einladung=…`; den Platzhalter durch die Adresse ersetzen,
-   unter der du Mietshaus öffnest (z. B. die Tailscale-Adresse), im Browser öffnen und ein neues Passwort festlegen.
+   Das zeigt einen Code für **Passwort vergessen? → Ich habe einen Code**.
 
 ## 7. Claude
 In der Mac-App (mit Server verbunden): **Einstellungen → Claude Desktop → Verbindung erneuern**. Die App holt für

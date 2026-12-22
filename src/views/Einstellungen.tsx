@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { call, fehler, type Row } from '../api';
 import { abmelden, anfrage, dateienWaehlen, passkeyHinzufuegen, passkeyMoeglich } from '../bruecke';
-import { einladungsLink, type Einladung } from '../einladung';
+import { nachricht, type Einladung } from '../einladung';
 import { kopieren } from '../kopieren';
 import { ARTEN, homeBildschirmNoetig, pushAbo, pushAusschalten, pushEinschalten, pushMoeglich } from '../mitteilungen';
 import { useLoad } from '../useLoad';
@@ -12,8 +12,11 @@ import { orteZurPlz } from '../plz';
 import { Tabs } from '../ui';
 import { bestaetigen, frage, hinweis } from '../frage';
 import { SYMBOL } from '../icons';
-import { BEREICHE, ROLLEN, sichtbareBereiche, type Bereich } from '../rollen';
-import { EinladungFertig, PasswortLink } from './ZugangsLink';
+import { BEREICHE, ROLLEN } from '../rollen';
+import { PasswortFeld } from './PasswortFeld';
+import { PersonEinladen, type NeuePerson } from './PersonEinladen';
+import { RechteBearbeiten } from './Rechte';
+import { CodePanel, EinladungFertig, Notfallcodes, type Zugangscode } from './ZugangsLink';
 
 const FELDER: [string, string][] = [
   ['verwalter_name', 'Name / Firma'],
@@ -614,9 +617,9 @@ function MeinZugang(props: { selbst: Row; neu: () => void }) {
         <form className="maske" onSubmit={(e) => { e.preventDefault(); aendern(); }}>
           <input type="text" autoComplete="username" value={props.selbst.login} readOnly hidden />
           <label className="breit">Bisheriges Passwort<input type="password" autoComplete="current-password" value={alt} onChange={(e) => setAlt(e.target.value)} /></label>
-          <label>Neues Passwort<input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
+          <PasswortFeld label="Neues Passwort" wert={pw} setzen={setPw} neu />
           <label>Neues Passwort wiederholen<input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></label>
-          <p className="klein hinweis breit">Mindestens 10 Zeichen. Danach bleibst du hier angemeldet; andere Geräte melden sich neu an.</p>
+          <p className="klein hinweis breit">Danach bleibst du hier angemeldet; andere Geräte melden sich neu an.</p>
           {fehlertext && <p className="fehlertext breit">{fehlertext}</p>}
           <div className="buttons breit"><span className="spacer" />
             <button type="button" onClick={() => { setOffen(false); setFehlertext(''); }}>Abbrechen</button>
@@ -627,36 +630,38 @@ function MeinZugang(props: { selbst: Row; neu: () => void }) {
   );
 }
 
-// Users of the server: all see and edit the same data; a Verwalter invites, locks and makes password links, everyone else
-// only a password link for themselves. A new password ends that user's sessions.
+// Users of the server: all see and edit the same data; a Verwalter invites, locks and makes codes to get back in, everyone
+// else only a code for themselves. A new password ends that user's sessions.
 function Benutzer() {
   const [liste, reload] = useLoad<Row[]>(() => call('benutzerListe'), []);
   const [ich] = useLoad(() => window.hv.info(), []);
   const selbst = (ich as Row | null)?.benutzer as Row | undefined;
   const verwalter = !!selbst?.verwalter;
   const verwalterNamen = (liste ?? []).filter((b) => b.verwalter && b.aktiv).map((b) => b.name).join(', ');
-  const [neu, setNeu] = useState({ login: '', name: '' });
-  // What is open below one person's row: the link just made, or role and areas.
-  const [offen, setOffen] = useState<{ id: number; link?: Einladung; neu?: boolean; kopiert?: boolean } | null>(null);
+  // What is open below one person's row: an invitation or code just made, or role and areas.
+  const [offen, setOffen] = useState<{ id: number; einladung?: Einladung; email?: string | null; kopiert?: boolean; code?: Zugangscode } | null>(null);
   const [meldung, setMeldung] = useState('');
   const tun = async (fn: () => Promise<unknown>, text: string) => {
-    try { await fn(); setMeldung(text); reload(); } catch (err) { fehler(err); }
+    try { await fn(); setMeldung(text); reload(); return true; } catch (err) { fehler(err); return false; }
   };
-  // Makes the link and copies it in the same click (see kopieren); then shows it below the person.
-  const linkErstellen = async (b: { name: string; login: string }, anfrage: Promise<Row>, neuePerson: boolean) => {
-    const link = anfrage.then((r): Einladung => ({ name: b.name, login: b.login, token: r.token, bis: r.bis, adresse: location.origin, von: selbst?.name ?? 'Dein Verwalter', mitApp: !!window.hvDesktop }));
-    const kopiert = kopieren(link.then(einladungsLink));
+  // Makes the invitation and copies the message in the same click (see kopieren); then shows it below the person.
+  const einladen = async (b: { name: string; login: string; email?: string | null }, anfrage: Promise<Row>) => {
+    const e = anfrage.then((r): Einladung => ({ name: b.name, login: b.login, token: r.token, bis: r.bis, adresse: location.origin, von: selbst?.name ?? 'Dein Verwalter', mitApp: !!window.hvDesktop }));
+    const kopiert = kopieren(e.then(nachricht));
     kopiert.catch(() => {}); // the same error comes from `anfrage` below
     const { id } = await anfrage;
-    setOffen({ id, link: await link, neu: neuePerson, kopiert: await kopiert });
+    setOffen({ id, einladung: await e, email: b.email || null, kopiert: await kopiert });
+  };
+  const codeErstellen = async (b: Row) => {
+    const c = await call<{ login: string; code: string; bis: string }>('zugangscode', b.id);
+    setOffen({ id: b.id, code: { ...c, name: b.name, adresse: location.origin } });
   };
   return (
     <div className="block">
       <h3>Benutzer</h3>
       <p className="hinweis">Alle Benutzer sehen und bearbeiten dieselben Daten; im Änderungsprotokoll steht, wer was geändert hat.
-        {verwalter ? <> Personen einladen, Zugänge sperren und Passwort-Links erstellen dürfen nur Verwalter. Neue Personen bekommen ein Paket mit Anleitung
-          und legen ihr Passwort selbst fest – kein Passwort muss weitergegeben werden.</>
-          : <> Personen einladen und sperren dürfen nur Verwalter{verwalterNamen ? ` (${verwalterNamen})` : ''}. Einen neuen Passwort-Link für dich selbst erstellst du hier.</>}</p>
+        {verwalter ? <> Personen einladen, sperren und wieder hineinlassen dürfen nur Verwalter. Ihr Passwort legen alle selbst fest.</>
+          : <> Personen einladen und sperren dürfen nur Verwalter{verwalterNamen ? ` (${verwalterNamen})` : ''}.</>}</p>
       <table className="klein benutzer-tabelle">
         <thead><tr><th>Name</th><th>Benutzername</th><th>Status</th><th /></tr></thead>
         <tbody>{liste?.map((b) => (
@@ -665,8 +670,9 @@ function Benutzer() {
             <td>{!b.aktiv ? 'gesperrt' : b.eingeladen ? `eingeladen${b.einladung_bis ? ` (bis ${new Date(b.einladung_bis).toLocaleDateString('de-DE')})` : ''}` : 'aktiv'}{b.verwalter ? ' · Verwalter' : ` · ${rollenText(b)}`}{b.claude ? ' · Claude verbunden' : ''}
               {b.passwort_anfrage && b.aktiv && <> <span className="chip gelb" title={`angefragt am ${new Date(b.passwort_anfrage).toLocaleString('de-DE')}`}>bittet um neues Passwort</span></>}</td>
             <td className="aktionen">
-              {(verwalter || b.id === selbst?.id) && <button title="Erstellt einen neuen Link zum Festlegen des Passworts und kopiert ihn" onClick={() => tun(() => linkErstellen({ name: b.name, login: b.login }, call<Row>('einladungErneuern', b.id).then((r) => ({ ...r, id: b.id })), !!b.eingeladen), '')}>{b.eingeladen ? 'Einladung erneuern' : 'Passwort-Link'}</button>}
-              {verwalter && !b.verwalter && <button aria-expanded={!!offen && offen.id === b.id && !offen.link} onClick={() => setOffen(offen && offen.id === b.id && !offen.link ? null : { id: b.id })}>Rolle & Bereiche…</button>}
+              {b.aktiv && b.eingeladen && verwalter && <button title="Erstellt eine neue Einladung und kopiert die Nachricht; die alte gilt dann nicht mehr" onClick={() => tun(() => einladen({ name: b.name, login: b.login, email: b.email }, call<Row>('einladungErneuern', b.id).then((r) => ({ ...r, id: b.id }))), '')}>Neu einladen</button>}
+              {b.aktiv && !b.eingeladen && (verwalter || b.id === selbst?.id) && <button title="Zeigt einen Code, mit dem auf der Anmeldeseite ein neues Passwort gesetzt wird" onClick={() => tun(() => codeErstellen(b), '')}>Passwort zurücksetzen</button>}
+              {verwalter && !b.verwalter && <button aria-expanded={!!offen && offen.id === b.id && !offen.einladung && !offen.code} onClick={() => setOffen(offen && offen.id === b.id && !offen.einladung && !offen.code ? null : { id: b.id })}>Rolle & Bereiche…</button>}
               {verwalter && <button onClick={() => tun(() => call('benutzerAendern', b.id, { aktiv: !b.aktiv }), b.aktiv ? 'Gesperrt.' : 'Wieder aktiv.')}>{b.aktiv ? 'Sperren' : 'Entsperren'}</button>}
               {verwalter && b.aktiv && <button onClick={async () => {
                 if (!b.verwalter && !await bestaetigen(`${b.name} zum Verwalter machen? Verwalter können Personen einladen, sperren und für jeden ein neues Passwort setzen lassen.`)) return;
@@ -674,30 +680,17 @@ function Benutzer() {
               }}>{b.verwalter ? 'Verwalter-Recht entziehen' : 'Zum Verwalter machen'}</button>}
             </td></tr>
           {offen && offen.id === b.id && <tr className="aufgeklappt"><td colSpan={4}>
-            {!offen.link ? <RechteBearbeiten b={b} fertig={(text) => { setOffen(null); if (text) { setMeldung(text); reload(); } }} />
-              : offen.neu ? <EinladungFertig key={offen.link.token} e={offen.link} kopiert={!!offen.kopiert} schliessen={() => setOffen(null)} />
-              : <PasswortLink key={offen.link.token} e={offen.link} kopiert={!!offen.kopiert} eigener={b.id === selbst?.id} schliessen={() => setOffen(null)} />}
+            {offen.code ? <CodePanel key={offen.code.code} c={offen.code} eigener={b.id === selbst?.id} schliessen={() => setOffen(null)} />
+              : offen.einladung ? <EinladungFertig key={offen.einladung.token} e={offen.einladung} id={b.id} email={offen.email ?? null} kopiert={!!offen.kopiert} schliessen={() => setOffen(null)} />
+              : <RechteBearbeiten b={b} fertig={(text) => { setOffen(null); if (text) { setMeldung(text); reload(); } }} />}
           </td></tr>}
           </Fragment>
         ))}</tbody>
       </table>
       {meldung && <p className="meldung" role="status">{meldung}</p>}
-      {verwalter && (
-        <div className="panel">
-          <b>Person einladen</b>
-          <div className="maske">
-            <label>Benutzername<input value={neu.login} placeholder="z. B. erika" onChange={(ev) => setNeu({ ...neu, login: ev.target.value.trim() })} /></label>
-            <label>Name<input value={neu.name} placeholder="z. B. Erika Mustermann" onChange={(ev) => setNeu({ ...neu, name: ev.target.value })} /></label>
-          </div>
-          <div className="buttons"><span className="spacer" />
-            <button className="primary" disabled={!neu.login} onClick={() => tun(async () => {
-              await linkErstellen({ name: neu.name || neu.login, login: neu.login }, call<Row>('personEinladen', neu), true);
-              setNeu({ login: '', name: '' });
-            }, '')}>Einladen…</button>
-          </div>
-        </div>
-      )}
+      {verwalter && liste && <PersonEinladen liste={liste} einladen={(p: NeuePerson) => tun(() => einladen(p, call<Row>('personEinladen', p)), '')} />}
       {selbst && <MeinZugang selbst={(liste ?? []).find((b) => b.id === selbst.id) ?? selbst} neu={reload} />}
+      {selbst && <Notfallcodes selbst={(liste ?? []).find((b) => b.id === selbst.id) ?? selbst} neu={reload} />}
       <Passkeys />
       <div className="buttons">
         <button onClick={() => abmelden().then(() => location.reload())}>Abmelden</button>
@@ -713,51 +706,6 @@ function rollenText(b: Row) {
   const name = (k: string) => BEREICHE.find(([x]) => x === k)?.[1] ?? k;
   const extra = [...ab.filter(([, v]) => v).map(([k]) => `+ ${name(k)}`), ...ab.filter(([, v]) => !v).map(([k]) => `ohne ${name(k)}`)];
   return [r.name, ...extra, b.welten ? `nur ${b.welten === 'weg' ? 'WEG' : 'Privat'}` : ''].filter(Boolean).join(' · ');
-}
-
-// Role, areas and world of one user (E-14). The template ticks its areas; a tick changed by hand is kept as the user's
-// own switch, so a later change of the template still applies to the rest.
-function RechteBearbeiten(props: { b: Row; fertig: (text?: string) => void }) {
-  const [rolle, setRolle] = useState<string>(props.b.rolle ?? 'voll');
-  const [eigene, setEigene] = useState<Partial<Record<Bereich, boolean>>>(props.b.bereiche ?? {});
-  const [welten, setWelten] = useState<string | null>(props.b.welten ?? null);
-  const sichtbar = sichtbareBereiche({ rolle, bereiche: eigene });
-  const vorlage = new Set(ROLLEN[rolle]?.bereiche ?? []);
-  const umschalten = (k: Bereich, an: boolean) => {
-    const neu = { ...eigene };
-    // Back to what the template says: no own switch any more.
-    if (an === vorlage.has(k)) delete neu[k]; else neu[k] = an;
-    setEigene(neu);
-  };
-  return (
-    <div className="panel">
-      <b>Rolle und Bereiche für {props.b.name}</b>
-      <p className="hinweis klein"><b>Bereiche</b> blendet die App nur aus. Wer einen Bereich nicht sieht, erreicht dieselben Daten noch über Claude oder Verknüpfungen.
-        <br /><b>Welt</b> sperrt der Server: Bei „nur Privat“ zeigt und ändert der Zugang nichts aus der WEG – keine Häuser, Konten, Verträge, Projekte, Finanzen oder Dokumente.</p>
-      <div className="maske">
-        <label>Rolle<select className="rollen-wahl" value={rolle} onChange={(e) => { setRolle(e.target.value); setEigene({}); }}>
-          {Object.entries(ROLLEN).map(([k, r]) => <option key={k} value={k}>{r.name}</option>)}
-        </select></label>
-        <label>Welt<select value={welten ?? ''} onChange={(e) => setWelten(e.target.value || null)}>
-          <option value="">Privat und WEG</option><option value="privat">nur Privat</option><option value="weg">nur WEG</option>
-        </select></label>
-      </div>
-      <fieldset className="bereiche-wahl">
-        <legend>Sichtbare Bereiche</legend>
-        {BEREICHE.map(([k, name, was]) => (
-          <label key={k} className="check"><input type="checkbox" checked={sichtbar.has(k)} onChange={(e) => umschalten(k, e.target.checked)} />
-            <span>{name}{k in eigene && <span className="chip klein">{eigene[k] ? 'zusätzlich' : 'abgewählt'}</span>}<br /><span className="hinweis klein">{was}</span></span></label>
-        ))}
-        <p className="hinweis klein">Immer sichtbar: Cockpit, Aufgaben, Status, Ideen & Fehler und die Einstellungen (eigener Zugang, Passkeys, Abmelden).</p>
-      </fieldset>
-      <div className="buttons"><span className="spacer" />
-        <button onClick={() => props.fertig()}>Abbrechen</button>
-        <button className="primary" onClick={async () => {
-          try { await call('benutzerAendern', props.b.id, { rolle, bereiche: eigene, welten }); props.fertig('Rolle gespeichert. Sie gilt nach dem nächsten Laden der Seite des Benutzers.'); } catch (err) { fehler(err); }
-        }}>Speichern</button>
-      </div>
-    </div>
-  );
 }
 
 // Mac app only: work on this Mac (local) or with the Mietshaus server on the NAS.

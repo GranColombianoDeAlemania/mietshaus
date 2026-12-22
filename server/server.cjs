@@ -38,7 +38,7 @@ const ABGESCHOTTET = "sandbox; default-src 'none'; style-src 'unsafe-inline'; im
 const MAX_UPLOAD = 300 * 1024 * 1024;
 // Functions answered by the server itself, not by the database API.
 const MEINE = new Set(['mitteilungen', 'mitteilungenUngelesen', 'mitteilungGelesen', 'alleMitteilungenGelesen', 'aufgabenListe', 'aufgabenKennzahlen', 'vorgangStatus', 'vorgangKommentieren']);
-const NUR_SERVER = new Set(['bildsucheStatus', 'bildsucheEinschalten', 'bildsucheAusschalten', 'benutzerListe', 'benutzerAnlegen', 'benutzerAendern', 'claudeToken', 'meineAufgaben', 'passkeyListe', 'passkeyLoeschen', 'personEinladen', 'einladungErneuern', 'kalenderAbo', 'passwortAendern', 'emailSetzen']);
+const NUR_SERVER = new Set(['bildsucheStatus', 'bildsucheEinschalten', 'bildsucheAusschalten', 'benutzerListe', 'benutzerAnlegen', 'benutzerAendern', 'claudeToken', 'meineAufgaben', 'passkeyListe', 'passkeyLoeschen', 'personEinladen', 'einladungErneuern', 'zugangscode', 'notfallcodes', 'einladungMailen', 'schrittErledigt', 'kalenderAbo', 'passwortAendern', 'emailSetzen']);
 
 class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
 // Settings that decide where stored credentials go (mail and SMTP server, account, port, encryption) and where password
@@ -432,7 +432,7 @@ async function starten(o) {
         : /^rueckmeldung/.test(String(fn)) ? [w.benutzer ? { id: w.benutzer.id, verwalter: !!w.benutzer.verwalter } : null, ...argumente] : argumente;
     if (fn === 'mitteilungAnlegen') throw new Fehler(403, 'Nicht erlaubt.');
     if (fn === 'setzeEinstellungen' && o.modus === 'server' && !w.benutzer?.verwalter && zugangGeaendert(argumente[0]))
-      throw new Fehler(403, 'Mail-Server, Zugangsdaten und die Adresse für Passwort-Links darf nur ein Verwalter ändern.');
+      throw new Fehler(403, 'Mail-Server, Zugangsdaten und die Adresse für Links in E-Mails darf nur ein Verwalter ändern.');
     // The resolution register is a record (§ 24 Abs. 7 WEG): only a Verwalter may delete an entry – also by undoing its
     // creation in the change log (F-020).
     if (o.modus === 'server' && !w.benutzer?.verwalter && ((fn === 'remove' && argumente[0] === 'beschluesse') || (fn === 'protokollRueckgaengig'
@@ -566,7 +566,7 @@ async function starten(o) {
         }
       }
       if (r && !r.token) for (const id of auth.verwalterIds()) benachrichtigen({ art: 'zugang', benutzer: id, titel: 'Passwort vergessen',
-        text: `${r.benutzer.name} (${r.benutzer.login}) bittet um einen neuen Passwort-Link: Einstellungen → Benutzer → „Passwort-Link“.`, ziel: { seite: 'einstellungen' } });
+        text: `${r.benutzer.name} (${r.benutzer.login}) kommt nicht mehr hinein: Einstellungen → Benutzer → „Passwort zurücksetzen“.`, ziel: { seite: 'einstellungen' } });
       return json(res, 200, { ok: true });
     }
     if (o.modus === 'server' && post && p === '/api/anmelden') {
@@ -596,6 +596,24 @@ async function starten(o) {
       try { b = auth.einladungEinloesen(token, pw); } catch (e) { if (/abgelaufen/.test(e.message)) auth.bremse.fehler(schluessel); throw new Fehler(400, e.message); }
       auth.bremse.erfolg(schluessel);
       return json(res, 200, { benutzer: b }, { 'Set-Cookie': cookie(req, 'mietshaus', auth.sitzungAnlegen(b.id, req.headers['user-agent']), 30) });
+    }
+    // A new password with a code (E-22): from the Verwalter or an emergency code. No session: the person signs in with the
+    // new password (OWASP). They are told about it in the bell and, where possible, by e-mail (NIST 800-63B, 4.6).
+    if (o.modus === 'server' && post && p === '/api/zugang-zuruecksetzen') {
+      const { login, code, passwort: pw } = await jsonLesen(req);
+      const schluessel = `${ip(req)}|zugang`;
+      const warten = auth.bremse.gesperrt(schluessel);
+      if (warten) throw new Fehler(429, `Zu viele Versuche. Bitte in ${warten} Sekunden noch einmal.`);
+      let r;
+      try { r = auth.mitCodeSetzen(login, code, pw); } catch (e) { if (e.falscherCode) auth.bremse.fehler(schluessel); throw new Fehler(400, e.message); }
+      auth.bremse.erfolg(schluessel);
+      auth.bremse.erfolg(`${ip(req)}|${r.benutzer.login.toLowerCase()}`);
+      const wie = r.notfall ? `mit einem Notfallcode (noch ${r.uebrig} übrig)` : 'mit einem Code vom Verwalter';
+      const text = `Dein Passwort wurde ${wie} zurückgesetzt. Warst du das nicht, sag sofort einem Verwalter Bescheid.`;
+      benachrichtigen({ art: 'zugang', benutzer: r.benutzer.id, titel: 'Passwort zurückgesetzt', text, ziel: { seite: 'einstellungen' } });
+      if (r.benutzer.email && dbSystem.einstellungen().smtp_server)
+        versand.systemMail({ an: r.benutzer.email, betreff: 'Mietshaus: Passwort zurückgesetzt', text: `Hallo ${r.benutzer.name},\n\n${text}` }).catch((e) => console.error('Passwort-Mail', e?.message ?? e));
+      return json(res, 200, { ok: true });
     }
     // Login with a passkey: options (challenge), then the signed answer of the device.
     if (o.modus === 'server' && post && p === '/api/passkey/anmelden/optionen') return json(res, 200, await passkeys.anmeldenOptionen(req));
@@ -937,6 +955,18 @@ async function starten(o) {
     if (fn === 'passkeyListe') return passkeys.liste(w.benutzer.id);
     if (fn === 'personEinladen') { nurVerwalter(); return auth.einladen(args[0] ?? {}); }
     if (fn === 'einladungErneuern') { nurVerwalter(args[0]); return auth.einladungErneuern(Number(args[0])); }
+    if (fn === 'schrittErledigt') return auth.schrittErledigt(w.benutzer.id, args[0], !!args[1]);
+    // The invitation by e-mail: only by a Verwalter and only to the address kept for that person.
+    if (fn === 'einladungMailen') {
+      nurVerwalter();
+      const b = auth.benutzer(Number(args[0]));
+      if (!b?.email) throw new Fehler(400, 'Für diese Person ist keine E-Mail-Adresse hinterlegt.');
+      if (!dbSystem.einstellungen().smtp_server) throw new Fehler(400, 'Der E-Mail-Versand ist noch nicht eingerichtet (Einstellungen → E-Mail). Kopiere die Nachricht und verschicke sie selbst.');
+      return versand.systemMail({ an: b.email, betreff: 'Einladung zu Mietshaus', text: String(args[1] ?? '').slice(0, 5000) }).then(() => true,
+        (e) => { console.error('Einladung', e?.message ?? e); throw new Fehler(502, 'Die E-Mail konnte nicht verschickt werden. Kopiere die Nachricht und verschicke sie selbst.'); });
+    }
+    if (fn === 'zugangscode') { nurVerwalter(args[0]); return auth.zugangscode(Number(args[0])); }
+    if (fn === 'notfallcodes') return auth.notfallcodes(w.benutzer.id);
     if (fn === 'passkeyLoeschen') return passkeys.loeschen(w.benutzer.id, args[0]);
     if (fn === 'kalenderAbo') return { token: auth.kalenderToken(w.benutzer.id) };
     throw new Fehler(400, `Unbekannte Funktion: ${fn}`);
@@ -981,15 +1011,23 @@ module.exports = { starten, VERSION };
 
 // Started directly (container): node server/server.cjs  – settings from the environment.
 // Emergency, e.g. the only Verwalter forgot the password and has no passkey:
-//   sudo /usr/local/bin/docker exec mietshaus node server/server.cjs passwort-link <login>
-// prints a one-time link to set a new password (as „Passwort-Link“ in the settings does).
+//   sudo /usr/local/bin/docker exec mietshaus node server/server.cjs zugangscode <login>
+// prints a one-time code for the login page (as „Passwort zurücksetzen“ in the settings does); passwort-link <login>
+// prints a one-time link instead.
 if (require.main === module) {
   const daten = process.env.MIETSHAUS_DATEN ?? '/daten';
-  if (process.argv[2] === 'passwort-link') {
+  // zugangscode <login>: the short code for the login page („Ich habe einen Code“), easier to type than the link.
+  if (process.argv[2] === 'passwort-link' || process.argv[2] === 'zugangscode') {
     const db = open(dbDatei(daten));
     const b = db.prepare('SELECT id, name FROM benutzer WHERE login = ? AND aktiv = 1').get(String(process.argv[3] ?? ''));
     if (!b) { console.error('Kein aktiver Benutzer mit diesem Login.'); process.exit(1); }
-    const { token, bis } = authModul(() => db).einladungErneuern(b.id);
+    const zugang = authModul(() => db);
+    if (process.argv[2] === 'zugangscode') {
+      const { code, bis } = zugang.zugangscode(b.id);
+      console.log(`Code für ${b.name}, gilt einmal bis ${new Date(bis).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' })}: ${code}\nAuf der Anmeldeseite: „Passwort vergessen?“ → „Ich habe einen Code“.`);
+      return void db.close();
+    }
+    const { token, bis } = zugang.einladungErneuern(b.id);
     console.log(`Link für ${b.name}, gilt einmal bis ${bis.slice(0, 10)}:\nhttps://<Adresse des Servers>/?einladung=${encodeURIComponent(token)}`);
     db.close();
   } else {

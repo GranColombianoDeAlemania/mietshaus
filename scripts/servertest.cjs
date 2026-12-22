@@ -229,6 +229,106 @@ function client(adresse) {
     await anna.call('setzeEinstellungen', { smtp_server: null, smtp_port: null, smtp_ssl: null });
     await vergessen('clara'); await vergessen('clara');
     pruefe('Passwort vergessen: nach fünf Anfragen Pause', (await vergessen('clara')).status === 429);
+    // ---------- E-22: a short code from the Verwalter, emergency codes of one's own, 12 characters ----------
+    {
+      const benListe = () => anna.call('benutzerListe').then((l) => l.find((b) => b.login === 'clara'));
+      const zurueck = (json, c = client(s.url)) => c.anfrage('/api/zugang-zuruecksetzen', { methode: 'POST', json });
+      const anmelden = (passwort) => client(s.url).anfrage('/api/anmelden', { methode: 'POST', json: { login: 'clara', passwort } });
+      const frei = () => { for (const k of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) for (const a of ['zugang', 'clara', 'vergessen']) s.auth.bremse.erfolg(`${k}|${a}`); };
+      frei();
+      pruefe('Ben erstellt keinen Zugangscode für Clara', await ben.call('zugangscode', e1.id).then(() => false, (e) => e.status === 403));
+      const c1 = await anna.call('zugangscode', e1.id);
+      pruefe('Zugangscode: 8 Zeichen ohne verwechselbare, höchstens 24 Stunden', /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/.test(c1.code)
+        && Date.parse(c1.bis) > Date.now() + 23.9 * 3600e3 && Date.parse(c1.bis) <= Date.now() + 24 * 3600e3, JSON.stringify(c1));
+      pruefe('Zugangscode erledigt die Bitte', !(await benListe()).passwort_anfrage);
+      pruefe('Code steht nicht in der Datenbank', !JSON.stringify(s.raw().prepare('SELECT * FROM benutzer').all()).includes(c1.code.replace('-', '')) && !JSON.stringify(await anna.call('benutzerListe')).includes('scrypt'));
+      const falsch = await zurueck({ login: 'clara', code: '0000-0000', passwort: 'mein-gartenhaus-7' });
+      const unbekannt = await zurueck({ login: 'gibt-es-nicht', code: c1.code, passwort: 'mein-gartenhaus-7' });
+      pruefe('Falscher Code und unbekannter Benutzername: gleiche Antwort', falsch.status === 400 && unbekannt.status === 400 && JSON.stringify(await falsch.json()) === JSON.stringify(await unbekannt.json()));
+      frei();
+      const kurz = await zurueck({ login: 'clara', code: c1.code, passwort: 'nur-elf-zei' });
+      pruefe('Elf Zeichen sind zu wenig, der Code bleibt gültig', kurz.status === 400 && /12 Zeichen/.test((await kurz.json()).fehler));
+      const haeufig = await zurueck({ login: 'clara', code: c1.code, passwort: 'Passwort12345' });
+      pruefe('Häufiges Passwort abgelehnt', haeufig.status === 400 && /leicht zu erraten/.test((await haeufig.json()).fehler));
+      const vorher = client(s.url);
+      await vorher.anfrage('/api/anmelden', { methode: 'POST', json: { login: 'clara', passwort: 'ganz-neues-pw-33' } });
+      const neu = client(s.url);
+      // Typed as people type: small letters, spaces, O for 0.
+      const ok = await zurueck({ login: ' Clara ', code: ` ${c1.code.toLowerCase().replace('-', ' ').replace(/0/g, 'o')} `, passwort: 'mein-gartenhaus-7' }, neu);
+      pruefe('Passwort mit Code gesetzt, ohne automatisch anzumelden', ok.status === 200 && !ok.headers.get('set-cookie'), ok.status);
+      pruefe('Alte Sitzung beendet', (await vorher.anfrage('/api/call', { methode: 'POST', json: { fn: 'objekte', args: ['miete'] } })).status === 401);
+      pruefe('Neues Passwort gilt, das alte nicht', (await anmelden('mein-gartenhaus-7')).ok && (await anmelden('ganz-neues-pw-33')).status === 401);
+      pruefe('Code nur einmal', (await zurueck({ login: 'clara', code: c1.code, passwort: 'noch-ein-anderes-8' })).status === 400);
+      const clara2 = client(s.url);
+      await clara2.anfrage('/api/anmelden', { methode: 'POST', json: { login: 'clara', passwort: 'mein-gartenhaus-7' } });
+      pruefe('Mitteilung an die Person nach dem Zurücksetzen', (await clara2.call('mitteilungen')).some((m) => /Passwort/.test(m.titel) && /zurückgesetzt/.test(m.titel + m.text)));
+
+      // Five wrong tries end the code, whatever address they come from.
+      frei();
+      const c2 = await anna.call('zugangscode', e1.id);
+      for (let i = 0; i < 5; i++) { await zurueck({ login: 'clara', code: '0000-0000', passwort: 'mein-gartenhaus-8' }); frei(); }
+      pruefe('Nach fünf falschen Versuchen gilt der Code nicht mehr', (await zurueck({ login: 'clara', code: c2.code, passwort: 'mein-gartenhaus-8' })).status === 400);
+      frei();
+      for (let i = 0; i < 5; i++) await zurueck({ login: 'clara', code: '0000-0000', passwort: 'mein-gartenhaus-8' });
+      pruefe('Zu viele falsche Codes: Pause', (await zurueck({ login: 'clara', code: '0000-0000', passwort: 'mein-gartenhaus-8' })).status === 429);
+      frei();
+      const c3 = await anna.call('zugangscode', e1.id);
+      s.raw().prepare('UPDATE benutzer SET code_bis = ? WHERE id = ?').run(new Date(Date.now() - 1000).toISOString(), e1.id);
+      pruefe('Abgelaufener Code gilt nicht', (await zurueck({ login: 'clara', code: c3.code, passwort: 'mein-gartenhaus-8' })).status === 400);
+
+      // Emergency codes: shown once, each good once, a new set replaces the old one.
+      frei();
+      pruefe('Keine Notfallcodes für andere', (await anna.call('notfallcodes')).codes.length === 8 && (await benListe()).notfallcodes === 0);
+      const n1 = (await clara2.call('notfallcodes')).codes;
+      pruefe('Acht verschiedene Notfallcodes zu 16 Zeichen', n1.length === 8 && new Set(n1).size === 8 && n1.every((c) => /^([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}$/.test(c)));
+      pruefe('Notfallcodes stehen nur als Hash in der Datenbank', !n1.some((c) => JSON.stringify(s.raw().prepare('SELECT * FROM benutzer').all()).includes(c.replaceAll('-', ''))) && (await benListe()).notfallcodes === 8);
+      pruefe('Notfallcode setzt das Passwort', (await zurueck({ login: 'clara', code: n1[2], passwort: 'mein-gartenhaus-9' })).status === 200 && (await anmelden('mein-gartenhaus-9')).ok);
+      pruefe('Notfallcode nur einmal, sieben bleiben', (await zurueck({ login: 'clara', code: n1[2], passwort: 'mein-gartenhaus-10' })).status === 400 && (await benListe()).notfallcodes === 7);
+      const clara3 = client(s.url);
+      await clara3.anfrage('/api/anmelden', { methode: 'POST', json: { login: 'clara', passwort: 'mein-gartenhaus-9' } });
+      await clara3.call('notfallcodes');
+      pruefe('Neuer Satz ersetzt den alten', (await zurueck({ login: 'clara', code: n1[3], passwort: 'mein-gartenhaus-10' })).status === 400);
+      frei();
+      // A locked user gets in with neither.
+      const c4 = await anna.call('zugangscode', e1.id);
+      await anna.call('benutzerAendern', e1.id, { aktiv: false });
+      pruefe('Gesperrter Zugang: Code gilt nicht', (await zurueck({ login: 'clara', code: c4.code, passwort: 'mein-gartenhaus-10' })).status === 400);
+      await anna.call('benutzerAendern', e1.id, { aktiv: true });
+      // The own new password ends an open code.
+      await clara3.anfrage('/api/anmelden', { methode: 'POST', json: { login: 'clara', passwort: 'mein-gartenhaus-9' } });
+      const c5 = await anna.call('zugangscode', e1.id);
+      await clara3.call('passwortAendern', 'mein-gartenhaus-9', 'mein-gartenhaus-11');
+      pruefe('Eigene Änderung beendet einen offenen Code', (await zurueck({ login: 'clara', code: c5.code, passwort: 'mein-gartenhaus-12' })).status === 400);
+      frei();
+      pruefe('Bestehendes kürzeres Passwort gilt weiter', await (async () => {
+        const alt = require('node:crypto').randomBytes(16);
+        const h = require('node:crypto').scryptSync('zehn-zeich', alt, 32, { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+        s.raw().prepare('UPDATE benutzer SET passwort_hash = ? WHERE id = ?').run(`scrypt$15$${alt.toString('base64')}$${h.toString('base64')}`, e1.id);
+        return (await anmelden('zehn-zeich')).ok;
+      })());
+    }
+    // ---------- E-22: inviting in one go, and the first steps afterwards ----------
+    {
+      pruefe('Einladen mit unbekannter Rolle legt niemanden an', await anna.call('personEinladen', { login: 'emil', name: 'Emil Test', rolle: 'chef' }).then(() => false, (e) => /Unbekannte Rolle/.test(e.message))
+        && !(await anna.call('benutzerListe')).some((b) => b.login === 'emil'));
+      pruefe('Einladen mit ungültiger E-Mail legt niemanden an', await anna.call('personEinladen', { login: 'emil', name: 'Emil Test', email: 'keine-mail' }).then(() => false, (e) => /gültige/.test(e.message))
+        && !(await anna.call('benutzerListe')).some((b) => b.login === 'emil'));
+      const e = await anna.call('personEinladen', { login: 'emil', name: 'Emil Test', email: 'emil@example.de', rolle: 'hausmeister', bereiche: { dokumente: true }, welten: 'privat' });
+      const zeile = (await anna.call('benutzerListe')).find((b) => b.login === 'emil');
+      pruefe('Rolle, Bereiche, Welt und E-Mail gleich beim Einladen', zeile.rolle === 'hausmeister' && zeile.bereiche.dokumente === true && zeile.welten === 'privat' && zeile.email === 'emil@example.de' && !zeile.verwalter, JSON.stringify(zeile));
+      const emil = client(s.url);
+      await emil.anfrage('/api/einladung', { methode: 'POST', json: { token: e.token, passwort: 'emils-blaue-leiter' } });
+      const ich = async (c) => (await (await c.anfrage('/api/status')).json()).benutzer ?? (await c.call('benutzerListe')).find((b) => b.login === 'emil');
+      pruefe('Neue Person sieht die ersten Schritte', !(await ich(emil)).erste_schritte?.weg);
+      await emil.call('schrittErledigt', 'mitteilungen', true);
+      pruefe('Schritt gemerkt', (await emil.call('benutzerListe')).find((b) => b.login === 'emil').erste_schritte.mitteilungen === true);
+      pruefe('Unbekannter Schritt abgelehnt', await emil.call('schrittErledigt', '__proto__', true).then(() => false, () => true));
+      await emil.call('schrittErledigt', 'weg', true);
+      pruefe('Liste ausgeblendet, nur bei der eigenen Person', (await anna.call('benutzerListe')).find((b) => b.login === 'emil').erste_schritte.weg === true && !(await anna.call('benutzerListe')).find((b) => b.login === 'ben').erste_schritte.mitteilungen);
+      pruefe('Einladung mailen darf nur ein Verwalter', await emil.call('einladungMailen', e.id, 'x').then(() => false, (x) => x.status === 403));
+      pruefe('Einladung mailen ohne eingerichteten Versand: klare Meldung', await anna.call('einladungMailen', e.id, 'Hallo').then(() => false, (x) => /E-Mail-Versand/.test(x.message)));
+      await anna.call('benutzerAendern', e.id, { aktiv: false });
+    }
     // The address for links comes from a Verwalter's login (the browser's Origin), not from who asks.
     // (Anna's login is still slowed down by the wrong tries above, so Ben is Verwalter for a moment.)
     await client(s.url).anfrage('/api/anmelden', { methode: 'POST', json: { login: 'ben', passwort: 'auch-geheim-22' }, kopf: { Origin: 'https://boese.example' } });

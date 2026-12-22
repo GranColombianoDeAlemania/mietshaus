@@ -487,6 +487,8 @@ export async function status(): Promise<Status> {
 }
 export const anmelden = (login: string, passwort: string) => anfrage('/api/anmelden', { json: { login, passwort } }).then((r) => r.json());
 export const passwortVergessen = (login: string) => anfrage('/api/passwort-vergessen', { json: { login } }).then((r) => r.json());
+// A new password with login and code (from the Verwalter or an emergency code); no session follows.
+export const zugangZuruecksetzen = (login: string, code: string, passwort: string) => anfrage('/api/zugang-zuruecksetzen', { json: { login, code, passwort } }).then((r) => r.json());
 export const einrichten = (login: string, name: string, passwort: string) => anfrage('/api/einrichten', { json: { login, name, passwort } }).then((r) => r.json());
 export const abmelden = async () => { await anfrage('/api/abmelden', { json: {} }); await offline.leeren(); await offline.benutzerSetzen(null); window.dispatchEvent(new Event('hv-abgemeldet')); };
 

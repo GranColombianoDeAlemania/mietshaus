@@ -804,6 +804,11 @@ ul.maengel li { display: flex; align-items: center; gap: 6px; color: var(--rot);
 .anmelden label { display: flex; flex-direction: column; gap: 4px; font-size: var(--klein-2); color: var(--muted); }
 .anmelden input { padding: 9px 10px; border: 1px solid var(--line-stark); border-radius: 8px; background: var(--feld); color: var(--ink); font-size: 15px; }
 .anmelden h2 { margin: 4px 0; }
+.anmelden hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+.anmelden .code-eingabe { font-family: ui-monospace, Menlo, monospace; font-size: 18px; letter-spacing: 1px; }
+.passwort-feld { display: flex; align-items: center; gap: 8px; }
+.passwort-feld input { flex: 1; min-width: 0; }
+.passwort-feld button { flex-shrink: 0; min-height: 32px; }
 
 /* Context menu in a browser (the Mac app uses the native one). */
 .webmenue { position: fixed; z-index: 60; min-width: 200px; background: var(--panel); border: 1px solid var(--line-stark); border-radius: 8px; box-shadow: var(--schatten-gross); padding: 4px; display: flex; flex-direction: column; }
@@ -1578,3 +1583,14 @@ tr.gewaehlt > td:first-child { font-weight: 600; box-shadow: inset 3px 0 var(--a
   .benutzer-tabelle td.aktionen button { margin: 4px 6px 4px 0; }
   .benutzer-tabelle tr.aufgeklappt > td { padding: 0; }
 }
+
+/* Letting somebody in (E-22): invitation, code to get back in, emergency codes. */
+.zugang-teile { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; margin: 8px 0; }
+.zugang-teile > :first-child { flex: 1 1 300px; min-width: 0; margin-top: 0; }
+.qr-code { flex: 0 0 auto; width: 168px; padding: 12px; border-radius: 10px; background: #fff; }
+.qr-code svg { display: block; width: 100%; height: auto; }
+.zugangscode { margin: 4px 0 8px; font: 650 32px/1.2 ui-monospace, Menlo, monospace; letter-spacing: 2px; user-select: all; }
+.nachricht { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.notfallcodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 20px; margin: 10px 0; padding: 0; list-style: none; font: 15px/1.8 ui-monospace, Menlo, monospace; user-select: text; }
+.einstieg .checkliste li { flex-wrap: wrap; }
+.einstieg .checkliste .text { flex: 1 1 220px; }
