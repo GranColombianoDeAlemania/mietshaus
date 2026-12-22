@@ -171,3 +171,11 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Klicktest (Auswahl):** 149 Seiten, 468 Knöpfe, 23 Dialoge, 0 Fehler. Jeder Brief wurde als PDF erzeugt, jede Buchungsvorlage gebucht und bestätigt.
 - **Umstellung einer bestehenden Datenbank (Schema 63 auf 64, erfundene Daten):** Alte, auch festgeschriebene Buchungen erscheinen nicht als offen; Integrität in Ordnung.
 - **Nicht geprüft:** Versand der Einladung über einen echten Mailserver, Einrichtung von Tailscale auf einem echten Gerät.
+
+## Stil „Kaffee Mosaik“ (E-23, 2026-12-23, nicht veröffentlicht)
+- **Neu:** dritter Stil in Einstellungen → Darstellung, mit Hell und Dunkel. Klassisch bleibt Standard.
+- **Tests:** Rechentest 816, Sicherung 31, Claude 37, Server 297, FinTS 23, Testlauf 490, alle grün. Neu im Testlauf: Standard bleibt klassisch, Kontrast hell und dunkel, Schriften und Lizenz liegen in der App.
+- **Im Browser gemessen:** 54 Seiten der Welt Privat, hell und dunkel, je rund 6.400 Textstellen: Schrift ab 4,5:1. Beträge stehen bündig (alle Ziffern gleich breit).
+- **Klicktest (Auswahl, klassischer Stil):** 0 Fehler.
+- **Nur einzeln angesehen:** Cockpit in der WEG-Welt; am Handy Cockpit und Betriebskosten.
+- **Dabei gefunden:** F-085 (älter, offen).

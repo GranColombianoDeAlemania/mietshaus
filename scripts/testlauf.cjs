@@ -1913,6 +1913,38 @@ async function robustheit() {
   gleich('Warm dunkel setzt jede Farbe der hellen Fassung neu', Object.keys(hell).filter((k) => !(k in dunkel) && !nurHell.includes(k)), []);
 }
 
+// E-23 Stil „Kaffee Mosaik“: chosen in the settings only – without a choice, or with an unknown stored value, the look stays
+// classic. Colours readable (WCAG 4.5:1) in light and dark, also the writing on filled areas, which is dark in the dark
+// theme. Hand values: white on #3f6a45 6.25:1, #1b2216 on #a1bd8a 7.96:1.
+{
+  const fs = require('fs');
+  let stile = { STILE: [], stilVon: () => 'fehlt' };
+  try { stile = oberflaechenModul('src/stile.ts', ['STILE', 'stilVon']); } catch { /* not there yet: red */ }
+  gleich('E-23 Ohne Wahl bleibt der Stil klassisch', [null, '', 'unbekannt', 'klassisch', 'warm', 'mosaik'].map(stile.stilVon),
+    ['klassisch', 'klassisch', 'klassisch', 'klassisch', 'warm', 'mosaik']);
+  gleich('E-23 Drei Stile zur Wahl, klassisch zuerst', stile.STILE.map(([id]) => id), ['klassisch', 'warm', 'mosaik']);
+  const css = fs.readFileSync('src/styles.css', 'utf8');
+  const block = (sel) => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+  const werte = (b) => Object.fromEntries([...b.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const hell = werte(block(":root[data-stil='mosaik']")), dunkel = werte(block(":root[data-stil='mosaik'][data-thema='dunkel']"));
+  const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const kontrast = (a, b) => { if (!/^#[0-9a-f]{6}$/i.test(a ?? '') || !/^#[0-9a-f]{6}$/i.test(b ?? '')) return 0; const x = lum(a), y = lum(b); return Math.round(((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)) * 100) / 100; };
+  const paare = [['ink', 'bg'], ['ink', 'panel'], ['ink', 'hover'], ['muted', 'bg'], ['muted', 'panel'], ['muted', 'hover'], ['accent-text', 'bg'], ['accent-text', 'panel'], ['accent-text', 'accent-soft'],
+    ['miete-text', 'miete-soft'], ['weg-text', 'weg-soft'], ['seite-ink', 'seite'], ['seite-muted', 'seite'], ['seite-muted', 'seite-hover'], ['auf-farbe', 'accent-fill'], ['auf-farbe', 'accent'],
+    ['auf-farbe', 'abzeichen'], ['auf-welt', 'welt-farbe'], ['rot', 'panel'], ['rot', 'rot-bg'], ['gelb', 'panel'], ['gelb', 'gelb-bg'], ['gruen', 'panel'], ['gruen', 'gruen-bg'], ['einheit', 'einheit-bg'], ['projekt', 'projekt-bg'], ['achsentext', 'panel'], ['auf-hell', 'ampel-gelb']];
+  const schwach = (t) => [...paare.filter(([a, b]) => kontrast(t[a], t[b]) < 4.5), ...[['line-stark', 'feld'], ['line-stark', 'bg'], ['fokus', 'bg'], ['ampel-gelb', 'panel'], ['ampel-gruen', 'panel'], ['ampel-rot', 'panel']].filter(([a, b]) => kontrast(t[a], t[b]) < 3)].map(([a, b]) => `${a}/${b} ${kontrast(t[a], t[b])}`);
+  gleich('E-23 Mosaik hell: Schrift ab 4,5:1, Ränder von Feldern ab 3:1', [Object.keys(hell).length > 40, schwach(hell)], [true, []]);
+  gleich('E-23 Mosaik dunkel: Schrift ab 4,5:1, Ränder von Feldern ab 3:1', schwach(dunkel), []);
+  const nurHell = ['schrift', 'schrift-titel', 'schrift-zahl', 'radius'];
+  gleich('E-23 Mosaik dunkel setzt jede Farbe der hellen Fassung neu', Object.keys(hell).filter((k) => !(k in dunkel) && !nurHell.includes(k)), []);
+  // A warning must not turn green because the accent is green here; the chart's today line follows the look.
+  gleich('E-23 Mosaik: Hinweis „orange“ ist nicht in der grünen Akzentfarbe', /data-stil='mosaik'\] \.hinweis-orange \.punkt \{ color: var\(--miete-text\)/.test(css), true);
+  gleich('E-23 Zeitleiste: „heute“ folgt dem Stil', /#[0-9a-f]{6}/i.test(fs.readFileSync('src/Gantt.tsx', 'utf8')), false);
+  // The fonts and the pattern come from the app itself (works offline, no request to a font service), with their licence.
+  const quellen = [...css.matchAll(/url\('\.\/mosaik\/([^']+)'\)/g)].map((m) => m[1]);
+  gleich('E-23 Schriften und Muster liegen in der App, mit Lizenz', [quellen.length >= 7, quellen.filter((q) => !fs.existsSync('src/mosaik/' + q)), /url\(['"]?https?:/.test(css), fs.existsSync('public/lizenzen/kaffee-mosaik-schriften.txt')], [true, [], false, true]);
+}
+
 // F-065: The Mac app opens a document with its program only for known document kinds; scripts and apps are shown in
 // the Finder instead of being run.
 {

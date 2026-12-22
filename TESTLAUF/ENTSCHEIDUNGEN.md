@@ -156,3 +156,16 @@ Umsetzung:
 - **Rechtliche Angaben** in neuen Briefen wurden am 2026-12-22 gegen gesetze-im-internet.de geprüft. Das ist keine Rechtsberatung.
 - **Klicktest:** Das Muster für die Betriebskostenabrechnung prüft jetzt den Anfang des Dateinamens, weil auch ein neuer Brief das Wort im Namen trägt. Der geprüfte Inhalt ist derselbe.
 - **Keine neue Abhängigkeit.** Entwurf: docs/superpowers/specs/2026-12-22-zugang-briefe-buchungsvorlagen-design.md
+
+## E-23 · Dritter Stil „Kaffee Mosaik“ (2026-12-23)
+- **Anlass:** Der Eigentümer wollte sein Designsystem „Kaffee Mosaik“ zusätzlich haben, umschaltbar und nicht direkt sichtbar.
+- **Wahl:** Einstellungen → Darstellung → Stil, oder in der Befehlssuche „Stil: …“. Ohne Wahl bleibt Klassisch. Die Wahl gilt je Gerät. Die Befehlssuche hat jetzt einen Eintrag je Stil statt eines Umschalters, damit niemand aus Versehen im neuen Stil landet.
+- **Übernommen:** Farbwerte hell und dunkel, Schriften, Fugen statt Schatten, kleine Radien, Muster hinter Logo und Anmeldung (nie hinter Text).
+- **Abweichungen vom Design, bewusst:**
+  - Abgeleitete Töne, die es dort nicht gibt: dunkles Gelb und Orange für Schrift, helles Orange als Fläche, Gelb der Ampel (nötig für lesbaren Kontrast).
+  - Überschriften kleiner als dort (34 statt 44 px), weil die Seiten dichter sind.
+  - Ein Grün für alle Bereiche. Miete, WEG, Projekte und Finanzen unterscheidet der Umschalter, Privat (Orange) und WEG (Grün) die Weltfarbe.
+  - Der Glas-Effekt ist in diesem Stil immer aus.
+  - Das große Bild, die Blatt- und Kirschfiguren und das Du bei den Texten sind nicht übernommen.
+- **Schriften:** Barlow und Big Shoulders Display (SIL OFL 1.1) liegen in der App, Lizenz in public/lizenzen. Kein Abruf bei einem Schriftdienst, keine neue Abhängigkeit. Geladen werden sie nur in diesem Stil.
+- **Für alle Stile geändert:** Die Linie „heute“ im Zeitplan hatte eine feste Farbe und nimmt jetzt das Rot des Stils.

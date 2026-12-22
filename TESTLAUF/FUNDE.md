@@ -984,3 +984,9 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Umwandlung in UTF-8 mit dem eingebauten `TextEncoder`. Der Testlauf prüft jetzt die Browser-Fassung.
 - **Beleg:** testlauf „GiroCode: Fassung für den Browser“, vorher rot. Alte und neue Version zeichnen drei Probe-Codes Punkt für Punkt gleich.
 - **Status:** behoben.
+
+## F-085 · Drei Seiten sind am Handy etwas zu breit
+- **Schwere:** niedrig · **Typ:** VERBESSERUNG.
+- **Ort:** Buchungen und Export (Zeitraum, 38 px), Betriebskosten (Schritte), bei 375 px Breite.
+- **Ablauf:** Die Seite lässt sich seitlich verschieben. Im klassischen Stil gemessen, also nicht durch E-23 entstanden. Im Stil „Kaffee Mosaik“ brechen die Schritte der Betriebskosten um; der Zeitraum ragt auch dort hinaus.
+- **Status:** offen.

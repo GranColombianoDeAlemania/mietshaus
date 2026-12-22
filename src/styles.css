@@ -1557,6 +1557,105 @@ dl.kv dd { margin: 0; }
 :root[data-stil='warm'] :is(.kachel .wert, .kz-wert) { font-weight: 400; letter-spacing: 0; font-variant-numeric: lining-nums tabular-nums; }
 :root[data-stil='warm'] .navgruppe .eintrag.kind { color: var(--seite-muted); }
 :root[data-stil='warm'][data-glas='an'] .seitenleiste { border-right-color: var(--seite-line); }
+/* ---------- Stil „Kaffee Mosaik“ (E-23; Einstellungen → Darstellung) ----------
+   Milk white and leaf green, parted by beige joints instead of shadows; one tangerine mark for the private world. The
+   values come from the design system „Kaffee Mosaik“; tones it does not have (dark yellow and orange writing, the soft
+   orange, the yellow of the lights) are derived from it. One green for all modes: the mode shows in the switch, the world in its colour.
+   Glass is off here, whatever is set: the joints part the areas. Contrast: scripts/testlauf.cjs. */
+@font-face { font-family: 'Barlow'; font-weight: 400; font-display: swap; src: url('./mosaik/barlow-400.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow'; font-weight: 500; font-display: swap; src: url('./mosaik/barlow-500.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow'; font-weight: 600; font-display: swap; src: url('./mosaik/barlow-600.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow'; font-weight: 700; font-display: swap; src: url('./mosaik/barlow-700.woff2') format('woff2'); }
+@font-face { font-family: 'Big Shoulders Display'; font-weight: 700; font-display: swap; src: url('./mosaik/big-shoulders-700.woff2') format('woff2'); }
+@font-face { font-family: 'Big Shoulders Display'; font-weight: 800; font-display: swap; src: url('./mosaik/big-shoulders-800.woff2') format('woff2'); }
+:root[data-stil='mosaik'] {
+  --schrift: 'Barlow', system-ui, sans-serif;
+  --schrift-titel: 'Big Shoulders Display', 'Arial Narrow', sans-serif;
+  --schrift-zahl: 'Big Shoulders Display', 'Arial Narrow', sans-serif;
+  --radius: 14px;
+  --bg: #f9f3eb; --panel: #fffdf8; --feld: #fffdf8; --hover: #f0e7d6;
+  --ink: #202918; --muted: #56603f; --leise: #857b5c; --line: #d8cbb0; --line-stark: #857b5c;
+  --seite: #f0e7d6; --seite-ink: #202918; --seite-muted: #56603f; --seite-hover: #fffdf8; --seite-line: #d8cbb0;
+  --accent: #3f6a45; --accent-fill: #3f6a45; --accent-text: #3f6a45; --accent-soft: #dbe6ce; --accent-ink: #ffffff;
+  --auf-farbe: #ffffff; --auf-hell: #202918; --abzeichen: #b42a26; --fokus: #202918;
+  --ampel-gruen: #3f6a45; --ampel-gelb: #ba8610; --ampel-rot: #b42a26; --ampel-grau: #857b5c;
+  --miete-ton: #e8703a; --miete-soft: #fae0d0; --miete-text: #8f3d14; --weg-ton: #3f6a45; --weg-soft: #dbe6ce; --weg-text: #30543a;
+  --welt-farbe: #e8703a; --auf-welt: #202918; --andere-welt: #3f6a45; --auf-andere-welt: #ffffff;
+  --rot: #b42a26; --rot-bg: #f8dcd2; --gelb: #7a5200; --gelb-bg: #f7e8c0; --gruen: #3f6a45; --gruen-bg: #dbe6ce;
+  --einheit: #56603f; --einheit-bg: #f0e7d6; --projekt: #3b411d; --projekt-bg: #e6edc2;
+  --mark: #ebc76e;
+  --schatten: none; --schatten-gross: 0 8px 24px rgba(32, 41, 24, 0.16);
+  --c1: #3f6a45; --c1-hell: #a1bd8a; --c2: #e8703a; --c3: #ebc76e;
+  --raster: #e6dcc8; --achse: #d8cbb0; --achsentext: #56603f; --vorschau: #f0e7d6;
+  --k1: #3f6a45; --k2: #e8703a; --k3: #a1bd8a; --k4: #ebc76e; --k5: #b42a26; --k6: #3b411d; --k7: #c0d26a; --k8: #857b5c;
+  --glas: #fffdf8; --glas-stark: #fffdf8; --glas-pop: #fffdf8; --glas-rand: #d8cbb0; --glas-seite: #f0e7d6;
+  --glas-blur: none; --glas-glanz: 0 0 #0000; --glas-schatten: 0 0 #0000;
+  --feld1: transparent; --feld2: transparent; --feld3: transparent; --feld4: transparent; --grund: linear-gradient(#f9f3eb, #f9f3eb);
+  --mosaik: url('./mosaik/grund-milch.svg');
+}
+:root[data-stil='mosaik'][data-welt='weg'] { --welt-farbe: #3f6a45; --auf-welt: #ffffff; --andere-welt: #e8703a; --auf-andere-welt: #202918; }
+:root[data-stil='mosaik'][data-thema='dunkel'] {
+  --bg: #1b2216; --panel: #283220; --feld: #1b2216; --hover: #35462d;
+  --ink: #f3ecdd; --muted: #b9bd9f; --leise: #8b9370; --line: #4a5339; --line-stark: #8b9370;
+  --seite: #12170e; --seite-ink: #f3ecdd; --seite-muted: #b9bd9f; --seite-hover: #283220; --seite-line: #4a5339;
+  --accent: #a1bd8a; --accent-fill: #a1bd8a; --accent-text: #a1bd8a; --accent-soft: #35462d; --accent-ink: #1b2216;
+  --auf-farbe: #1b2216; --auf-hell: #1b2216; --abzeichen: #f0907c; --fokus: #ebc76e;
+  --ampel-gruen: #a1bd8a; --ampel-gelb: #ebc76e; --ampel-rot: #f0907c; --ampel-grau: #8b9370;
+  --miete-ton: #ee8450; --miete-soft: #4a2e1c; --miete-text: #f3a57c; --weg-ton: #a1bd8a; --weg-soft: #35462d; --weg-text: #b9d0a5;
+  --welt-farbe: #ee8450; --auf-welt: #1b2216; --andere-welt: #a1bd8a; --auf-andere-welt: #1b2216;
+  --rot: #f0907c; --rot-bg: #4a2620; --gelb: #ebc76e; --gelb-bg: #463b1c; --gruen: #a1bd8a; --gruen-bg: #35462d;
+  --einheit: #b9bd9f; --einheit-bg: #12170e; --projekt: #c0d26a; --projekt-bg: #3b411d;
+  --mark: #6b5718;
+  --schatten: none; --schatten-gross: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --c1: #a1bd8a; --c1-hell: #5f7550; --c2: #ee8450; --c3: #ebc76e;
+  --raster: #35402b; --achse: #4a5339; --achsentext: #b9bd9f; --vorschau: #12170e;
+  --k1: #a1bd8a; --k2: #ee8450; --k3: #819e69; --k4: #ebc76e; --k5: #f0907c; --k6: #3f6a45; --k7: #a7b867; --k8: #8b9370;
+  --glas: #283220; --glas-stark: #283220; --glas-pop: #283220; --glas-rand: #4a5339; --glas-seite: #12170e;
+  --glas-blur: none; --glas-glanz: 0 0 #0000; --glas-schatten: 0 0 #0000;
+  --feld1: transparent; --feld2: transparent; --feld3: transparent; --feld4: transparent; --grund: linear-gradient(#1b2216, #1b2216);
+  --mosaik: url('./mosaik/grund-dunkel.svg');
+}
+:root[data-stil='mosaik'][data-thema='dunkel'][data-welt='weg'] { --welt-farbe: #a1bd8a; --auf-welt: #1b2216; --andere-welt: #ee8450; --auf-andere-welt: #1b2216; }
+/* Titles and single large figures: narrow and strong. Never columns of figures – this face has no equal-width digits. */
+:root[data-stil='mosaik'] :is(.toolbar h1, .detailtext h1, .detailtext h1 button.ln, .dialog h2, .erechnung h2, .vorgang-eingebettet h2, .einst-inhalt > h2, .anmelden h2) {
+  font-family: var(--schrift-titel); font-weight: 800; letter-spacing: 0.01em; line-height: 1.1;
+}
+:root[data-stil='mosaik'] :is(.toolbar h1, .detailtext h1) { font-size: 34px; }
+:root[data-stil='mosaik'] :is(.dialog h2, .erechnung h2, .vorgang-eingebettet h2, .einst-inhalt > h2, .anmelden h2) { font-size: 28px; font-weight: 700; }
+:root[data-stil='mosaik'] :is(.kachel .wert, .kz-wert) { font-size: 30px; font-weight: 800; letter-spacing: 0; line-height: 1.1; }
+:root[data-stil='mosaik'] .ring-text { font-family: var(--schrift); font-weight: 600; }
+/* Stones: small radius, and only round what is a berry (counters, tick circles, the world switch). */
+:where(:root[data-stil='mosaik']) button { border-radius: 8px; font-weight: 600; }
+:where(:root[data-stil='mosaik']) :focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
+:root[data-stil='mosaik'] :is(.chip, .tag) { border-radius: 3px; }
+:root[data-stil='mosaik'] :is(.chip-knopf, select.chip-wahl) { border-radius: 8px; }
+:root[data-stil='mosaik'] :is(.panel, table:not(.kompakt, .positionen), .dialog, .kachel) { border-width: 2px; }
+:root[data-stil='mosaik'] .panel { box-shadow: none; }
+/* Joints: each tile draws the joint around itself, so an unfinished row leaves no beige gap. */
+:root[data-stil='mosaik'] :is(.kz-raster, .kacheln) { gap: 4px; padding: 4px; }
+:root[data-stil='mosaik'] :is(.kz, .kachel) { border: 0; border-radius: 3px; box-shadow: 0 0 0 4px var(--line); }
+:root[data-stil='mosaik'] :is(.tabs, .segment) { gap: 4px; padding: 4px; border: 0; background: var(--hover); }
+:root[data-stil='mosaik'] .tabs { flex-wrap: wrap; }
+:root[data-stil='mosaik'] :is(.tabs, .segment) button { border: 0; border-radius: 3px; }
+:root[data-stil='mosaik'] :is(.tabs button.active, .segment button[aria-selected='true'], .segment button[aria-checked='true']:not(.dringend)) { background: var(--accent-fill); color: var(--auf-farbe); }
+/* Sidebar: the mosaic lies behind logo and world switch, both solid; no writing on the pattern. */
+:root[data-stil='mosaik'] .seitenleiste > .marke { background: var(--mosaik) 0 0 / 160px; border-bottom: 4px solid var(--line); }
+:root[data-stil='mosaik'] .weltschalter { background: var(--seite); }
+:root[data-stil='mosaik'] :is(.weltschalter button[aria-checked='true'], .welt-wahl button[aria-pressed='true']) { color: var(--auf-welt); }
+:root[data-stil='mosaik'] .weltmarke { background: var(--andere-welt); color: var(--auf-andere-welt); border-radius: 3px; }
+:root[data-stil='mosaik'] .modi { gap: 4px; margin-top: 10px; border: 0; border-radius: 8px; }
+:root[data-stil='mosaik'] .modi button { border: 0; border-radius: 3px; background: var(--panel); }
+:root[data-stil='mosaik'] .modi button[aria-selected='true'] { background: var(--accent-fill); color: var(--auf-farbe); }
+:root[data-stil='mosaik'] .navgruppe .eintrag.kind:not(.active) { color: var(--seite-muted); }
+:root[data-stil='mosaik'] .navgruppe .eintrag.active { box-shadow: none; }
+:root[data-stil='mosaik'] .eintrag.active .zaehler { background: var(--auf-farbe); color: var(--accent-fill); }
+:root[data-stil='mosaik'][data-glas='an'] .seitenleiste { border-right-color: var(--seite-line); }
+/* The accent is green here, so warnings take their own colour. */
+:root[data-stil='mosaik'] .hinweis-orange .punkt { color: var(--miete-text); }
+:root[data-stil='mosaik'] .hinweis-gelb .punkt { color: var(--ampel-gelb); }
+/* Sign-in: the mosaic as the ground, the form on a plain card. */
+:root[data-stil='mosaik'] .anmelden { background: var(--mosaik) 0 0 / 256px; }
+:root[data-stil='mosaik'] .anmelden form { padding: 24px; background: var(--panel); border: 2px solid var(--line); border-radius: 14px; }
 /* Figures above the task board (E-16): one quiet line, wraps on the phone. */
 .flusszahlen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; margin: 2px 0 10px; font-size: 0.92em; color: var(--muted); }
 .flusszahlen b { color: var(--ink); font-weight: 600; }

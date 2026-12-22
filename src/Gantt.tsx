@@ -112,8 +112,8 @@ export function Gantt(props: { zeilen: GanttZeile[]; onKlick?: (z: GanttZeile) =
         <defs><marker id="pfeil" viewBox="0 0 6 6" refX={5} refY={3} markerWidth={6} markerHeight={6} orient="auto"><path d="M0,0 L6,3 L0,6 Z" style={{ fill: 'var(--achsentext)' }} /></marker></defs>
         {heute >= start && heute <= start + tage && (
           <g>
-            <line x1={x(heute)} x2={x(heute)} y1={KOPF - 6} y2={H} stroke="#d03b3b" strokeWidth={1.5} strokeDasharray="4 3" />
-            <text x={x(heute) + 3} y={H - 4} fontSize={10.5} fill="#d03b3b">heute</text>
+            <line x1={x(heute)} x2={x(heute)} y1={KOPF - 6} y2={H} style={{ stroke: 'var(--rot)' }} strokeWidth={1.5} strokeDasharray="4 3" />
+            <text x={x(heute) + 3} y={H - 4} fontSize={10.5} style={{ fill: 'var(--rot)' }}>heute</text>
           </g>
         )}
       </svg>

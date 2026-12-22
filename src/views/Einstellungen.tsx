@@ -6,7 +6,8 @@ import { kopieren } from '../kopieren';
 import { ARTEN, homeBildschirmNoetig, pushAbo, pushAusschalten, pushEinschalten, pushMoeglich } from '../mitteilungen';
 import { useLoad } from '../useLoad';
 import { FormDialog } from '../Form';
-import { anzeige, SCHRIFTGROESSEN, type Glas, type Stil, type SymbolStil, type Thema } from '../anzeige';
+import { anzeige, SCHRIFTGROESSEN, type Glas, type SymbolStil, type Thema } from '../anzeige';
+import { STILE, type Stil } from '../stile';
 import { strasseTeilen, strasseVerbinden } from '../adresse';
 import { orteZurPlz } from '../plz';
 import { Tabs } from '../ui';
@@ -411,7 +412,7 @@ function Darstellung() {
       <h3>Darstellung</h3>
       <div className="toolbar">
         <span>Stil</span>
-        <Tabs tabs={[['klassisch', 'Klassisch'], ['warm', 'Warm (Claude)']]} value={stil} onChange={(x) => { anzeige.setzeStil(x); setStil(x); }} />
+        <Tabs tabs={STILE} value={stil} onChange={(x) => { anzeige.setzeStil(x); setStil(x); }} />
       </div>
       <div className="toolbar">
         <span>Farbschema</span>
@@ -432,8 +433,8 @@ function Darstellung() {
         {spiel && <label style={{ marginLeft: 20 }}>Ziel je Woche <input className="kurz num" type="number" min={1} value={ziel}
           onChange={(e) => { const n = Number(e.target.value); setZiel(n); if (n >= 1) anzeige.setzeWochenziel(n); }} /> erledigte Aufgaben</label>}
       </div>
-      <p className="klein hinweis">Gilt für dieses Gerät. „Warm (Claude)“: warme Töne, helle Seitenleiste, Überschriften und große Zahlen mit Serifen;
-        mit Hell und Dunkel kombinierbar. Die Schrift lässt sich auch jederzeit mit ⌘+ und ⌘− anpassen. „Automatisch“ verzichtet auf das Glas,
+      <p className="klein hinweis">Gilt für dieses Gerät. „Warm (Claude)“: warme Töne, helle Seitenleiste, Überschriften und große Zahlen mit Serifen.
+        „Kaffee Mosaik“: Milchweiß und Blattgrün, beige Fugen statt Schatten, eigene Schriften; der Glas-Effekt ist dort immer aus. Jeder Stil geht mit Hell und Dunkel. Die Schrift lässt sich auch jederzeit mit ⌘+ und ⌘− anpassen. „Automatisch“ verzichtet auf das Glas,
         wenn am Gerät „Transparenz reduzieren“ eingeschaltet ist. Wochenziel und Serie (Wochen ohne überfällige Aufgabe) stehen über dem Aufgaben-Board; keine Punkte, keine Ranglisten.</p>
     </div>
   );

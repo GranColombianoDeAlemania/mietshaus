@@ -3,7 +3,7 @@
 // so a part is found without knowing its group (information architecture: no part only reachable by guessing).
 export const EINSTELLUNGS_ZIELE: { gruppe: string; label: string; stichworte: string }[] = [
   { gruppe: 'allgemein', label: 'Absender und Briefkopf', stichworte: 'name adresse logo brief' },
-  { gruppe: 'allgemein', label: 'Darstellung', stichworte: 'hell dunkel glas schrift farbe stil warm claude' },
+  { gruppe: 'allgemein', label: 'Darstellung', stichworte: 'hell dunkel glas schrift farbe stil warm claude kaffee mosaik' },
   { gruppe: 'allgemein', label: 'Zusatzfelder', stichworte: 'eigene felder' },
   { gruppe: 'benutzer', label: 'Benutzer, Rollen und Passkeys', stichworte: 'zugang einladen passwort rolle bereiche welt' },
   { gruppe: 'dokumente', label: 'Dokumenteneingang', stichworte: 'scanner ordner mail eingang' },

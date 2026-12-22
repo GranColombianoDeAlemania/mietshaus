@@ -16,6 +16,7 @@ import { SeitenHost } from './Seiten';
 import { kontextmenue, zielZuordnung } from './kontext';
 import { aktionSetzen } from './aktion';
 import { anzeige } from './anzeige';
+import { STILE } from './stile';
 import { weltSetzen, WELT_NAME, type Welt } from './welt';
 import { seiteErlaubt, sichtbareBereiche } from './rollen';
 import { EINSTELLUNGS_ZIELE, einstellungGruppeOeffnen } from './einstellungsziele';
@@ -640,8 +641,7 @@ export default function App(props: { benutzer?: Row | null }) {
       run: () => anzeige.setzeThema(document.documentElement.dataset.thema === 'dunkel' ? 'hell' : 'dunkel') },
     { label: 'Glas-Effekt an / aus', stichworte: 'liquid glass transparenz darstellung', icon: I.Sparkles,
       run: () => anzeige.setzeGlas(document.documentElement.dataset.glas === 'an' ? 'aus' : 'an') },
-    { label: 'Stil umschalten: Klassisch / Warm (Claude)', stichworte: 'claude design aussehen darstellung warm', icon: I.Sparkles,
-      run: () => anzeige.setzeStil(document.documentElement.dataset.stil === 'warm' ? 'klassisch' : 'warm') },
+    ...STILE.map(([id, name]) => ({ label: `Stil: ${name}`, stichworte: 'stil umschalten design aussehen darstellung', icon: I.Sparkles, run: () => anzeige.setzeStil(id) })),
     { label: 'Datensicherung erstellen', stichworte: 'backup', icon: I.Download, run: () => { window.hv.sicherung(); } },
     // Each part of the settings by its own name, so „Einstellungen → Datensicherung“ is found without knowing the group.
     ...EINSTELLUNGS_ZIELE.filter((z) => z.gruppe !== 'benutzer' || props.benutzer).map((z) => ({ label: `Einstellungen: ${z.label}`, stichworte: `einstellungen ${z.stichworte}`, icon: I.Settings,
