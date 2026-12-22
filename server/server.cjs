@@ -374,10 +374,19 @@ async function starten(o) {
     fs.createReadStream(p).pipe(res);
   }
 
+  // A name every file system takes: no path, no control characters, at most 200 bytes („ü“ has two); the ending stays.
+  const dateiname = (name) => {
+    const n = path.basename(String(name || 'Datei')).replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, '_');
+    if (/^\.*$/.test(n)) return 'Datei';
+    const ext = Buffer.byteLength(path.extname(n)) <= 20 ? path.extname(n) : '';
+    const stamm = [...n.slice(0, n.length - ext.length)];
+    while (Buffer.byteLength(stamm.join('') + ext) > 200) stamm.pop();
+    return stamm.join('') + ext;
+  };
   // Uploaded bytes into a temporary file that keeps the original name (the archive shows it).
   const temporaer = (name, inhalt) => {
     const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'mietshaus-up-'));
-    const p = path.join(ordner, path.basename(String(name || 'Datei')).replace(/[/\\:*?"<>|]/g, '_'));
+    const p = path.join(ordner, dateiname(name));
     fs.writeFileSync(p, inhalt);
     return { p, weg: () => fs.rmSync(ordner, { recursive: true, force: true }) };
   };

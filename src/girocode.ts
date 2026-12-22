@@ -4,7 +4,7 @@ import qrcode from 'qrcode-generator';
 import { esc } from './dokument';
 import type { Absender } from './dokument';
 
-qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+qrcode.stringToBytes = (s: string) => [...new TextEncoder().encode(s)];
 
 const euro = (ct: number) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(ct / 100);
 const nurZeichen = (s: string, max: number) => s.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);

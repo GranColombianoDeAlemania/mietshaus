@@ -9,7 +9,7 @@ Stand: 2026-12-02 · Branch `testlauf/2026-12-02` · master unverändert · kein
 
 - **Behoben: 61**, jede Korrektur mit Test; wo sinnvoll mit Gegenprobe, d. h. der Test ist ohne Fix rot. 12 davon nach den Entscheidungen des Eigentümers (E-13).
 - **Entfällt: 1** – F-053 (CO₂-Kostenaufteilung trifft beim Eigentümer nicht zu).
-- **Offen: 1** – F-056 (Risiko: gelöschte Datensatznummern werden neu vergeben; kein kleiner, eindeutiger Fix).
+- **Offen: 0** – F-056 ist seit 2026-12-22 behoben.
 - **Typen** (ausgezählt aus FUNDE.md): 45 BUG (davon 5 Sicherheit, 1 Datenschutz, 2 Leistung, 5 Stichtage/Rundung, 2 Testtechnik, 1 Nebenläufigkeit/Protokoll, 2 Trennung der Welten, 1 Robustheit im Hintergrundjob), 5 RECHTSFRAGE, 11 RISIKO (davon F-001, F-002, F-045 und F-062 behoben), 2 VERBESSERUNG.
 
 ## Die zehn wichtigsten Funde
@@ -104,7 +104,7 @@ Zahlen: Rechentest 815, Testlauf 297, Server 234, Sicherung 31, Claude/Rückgän
 - **F-043, bestehende Verträge:** Laufende Verträge mit „Mietmonat ab Einzug“ werden nicht von selbst umgestellt. Der Prüfbericht listet sie (`mietmonat-einzug`); die Umstellung mit Vorschau ist noch nicht gebaut.
 - **Archiv:** Endgültiges Löschen eines Hauses nach Ablauf der Aufbewahrungsfrist ist nicht gebaut; die Sperr-Trigger der Festschreibung verhindern das Löschen der Buchungen.
 - **F-008:** Wird eine Garage aus dem Vertrag gelöst, bucht die App vergangene Monate nicht von selbst um; sie fragt danach (Soll-Abgleich).
-- **F-056** bleibt offen (siehe FUNDE.md).
+- **F-056** ist seit 2026-12-22 behoben (siehe FUNDE.md).
 
 ## Skill-Prüfung 2026-12-15 (Sicherheit, Fachlogik, Datenbank, Code, Oberfläche)
 - **Behoben:** F-065 (Mac-App führte hochgeladene Skripte aus, hoch), F-066 (Claude: Dokumenttext ist keine Anweisung), F-067 (Mieterwechsel ohne Zwischenablesung wird gemeldet), F-068 (15 Feldarten ohne Namen für Screenreader, 32 Meldungen).

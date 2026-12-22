@@ -97,6 +97,14 @@ function client(adresse) {
   pruefe('F-082 kaputte Adresse wird 400', (await anna.anfrage('/%')).status === 400);
   pruefe('F-082 kaputte Angaben beim Hochladen werden 400', (await anna.anfrage('/api/hochladen?name=a.txt&opt=%7B', { methode: 'POST', roh: 'x' })).status === 400
     && (await anna.anfrage('/api/ablegen?name=a.txt&meta=%7B', { methode: 'POST', roh: 'x' })).status === 400);
+  // F-083: any file name can be uploaded; limits count bytes (Linux), „ü“ has two. The ending stays, no server path in the answer.
+  const langerName = 'ü'.repeat(200) + '.pdf', hoch = [];
+  for (const [i, name] of ['.', '..', 'a\u0000b\nc.pdf', langerName].entries()) {
+    const a = await anna.anfrage(`/api/hochladen?name=${encodeURIComponent(name)}&opt=%7B%7D`, { methode: 'POST', roh: `Name ${i}` });
+    hoch.push([a.status, (await a.json())[0]?.name]);
+  }
+  pruefe('F-083 ungewöhnliche Dateinamen beim Hochladen', JSON.stringify(hoch.slice(0, 3)) === JSON.stringify([[200, 'Datei'], [200, 'Datei'], [200, 'a_b_c.pdf']])
+    && hoch[3][0] === 200 && /^ü+\.pdf$/.test(hoch[3][1]) && Buffer.byteLength(hoch[3][1]) <= 200);
   pruefe('Benutzer nicht über save/get erreichbar', await anna.call('get', 'benutzer', 1).then(() => false, (e) => /Unbekannte Tabelle/.test(e.message)));
   pruefe('Ben meldet sich an', (await ben.anfrage('/api/anmelden', { methode: 'POST', json: { login: 'BEN', passwort: 'auch-geheim-22' } })).ok);
   for (let i = 0; i < 5; i++) await fremd.anfrage('/api/anmelden', { methode: 'POST', json: { login: 'anna', passwort: 'falsch' } });

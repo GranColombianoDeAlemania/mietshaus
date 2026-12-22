@@ -2422,8 +2422,18 @@ async function belegeingang() {
   gleich('R2-M2 verschobenes Zahlungsziel: Text', op(a, '2026-04-10').vorrat.text, 'Zahlungsziel verschoben bis 15.04.2026');
 }
 
+// The GiroCode with the build of the QR library that the screens get (the one for `import`, not for `require`): version 2
+// lacks a function there that the other build has, which would have stopped the app while loading.
+async function girocodeWieImBrowser() {
+  const dok = oberflaechenModul('src/dokument.ts', ['esc']);
+  const svg = (qrcode) => oberflaechenModul('src/girocode.ts', ['girocodeSvg'], { qrcode, esc: dok.esc }).girocodeSvg('BCD\n002\nMüller & Söhne');
+  const browser = svg((await import('qrcode-generator')).default);
+  gleich('GiroCode: Fassung für den Browser lädt und zeichnet denselben Code', [browser.startsWith('<svg'), browser === svg(require('qrcode-generator'))], [true, true]);
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); })
   .then(belegeingang).catch((e) => { falsch++; console.log('FEHLER E-18 Belegeingang:', e); })
+  .then(girocodeWieImBrowser).catch((e) => { falsch++; console.log('FEHLER GiroCode im Browser:', e.message); })
   .then(kopierenPruefen).catch((e) => { falsch++; console.log('FEHLER F-079 Kopieren:', e); }).finally(() => {
   console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
   process.exitCode = falsch ? 1 : 0;

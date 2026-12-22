@@ -639,7 +639,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
   - Die Suche nach Folgen der Neuvergabe führte zu F-059 und F-060: Verknüpfungen ohne Weltprüfung, beide behoben.
   - Seitdem kann eine neu vergebene Nummer keinen Verweis über die Weltgrenze mehr erzeugen.
   - Innerhalb derselben Welt bleibt das Risiko. Beispiel: Die Fotoliste einer offenen Begehung (`begehungen.bereiche`, JSON ohne Fremdschlüssel) zeigt nach endgültigem Löschen und Neuvergabe auf ein anderes Dokument.
-- **Status:** offen. Kein eindeutiger Fehler mit kleinem Fix, deshalb keine Codeänderung.
+- **Status:** behoben am 2026-12-22 (Commit 07e9aa1): Das Protokoll erkennt, ob ein Datensatz nach dem Eintrag gelöscht wurde, und verlinkt dann nicht mehr. Die Nummern selbst vergibt SQLite weiterhin neu. Die oben genannte seltene Folge beim Doppel-Schutz bleibt als Restrisiko bestehen.
 
 ## F-057 · Mietpreisbremse: Grenze in Gleitkomma gerechnet – bei manchen Flächen 1 ct zu niedrig, genau 110 % galt als zu hoch
 - **Schwere:** niedrig · **Typ:** BUG (Rechenfehler, Rundung). Gefunden bei der Mutationsprüfung beim Lesen der Grenzwerte.
@@ -951,4 +951,36 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Schwere:** niedrig · **Typ:** BUG (Testtechnik).
 - **Ablauf:** „Buchungsdatum 90 Tage voraus“ buchte fest auf den 15.02.2027. Seit Mitte Dezember 2026 liegt das weniger als 60 Tage voraus, die Rückfrage bleibt zu Recht aus. Der Test hätte das nächste Release blockiert.
 - **Fix:** Datum ist jetzt heute + 90 Tage. Die Prüfung selbst ist unverändert.
+- **Status:** behoben.
+
+## F-081 · Beträge und Datumsangaben wurden beim Speichern nicht geprüft
+- **Schwere:** mittel · **Typ:** BUG. Gefunden mit direkten Server-Aufrufen; die Oberfläche schickt solche Werte normalerweise nicht.
+- **Ort:** electron/db.cjs `save`, electron/buchhaltung.cjs `buchen`.
+- **Ablauf:** Halbe Cent, Text statt Betrag und Tage wie der 31.02. ließen sich speichern.
+- **Fix:** electron/eingaben.cjs prüft an der gemeinsamen Speicherstelle: Beträge nur als ganze Cent, Datumsfelder nur als echte Kalendertage. Unveränderte alte Werte blockieren das Speichern nicht.
+- **Beleg:** testlauf F-081.
+- **Status:** behoben.
+
+## F-082 · Kaputte Anfragen ergaben Serverfehler, ein fremdes Cookie konnte alle Anfragen stören
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** server/server.cjs.
+- **Ablauf:** Kaputtes JSON, falsche Argumente und kaputte Adressen wurden mit 500 statt 400 beantwortet. Ein unlesbares Cookie eines anderen Programms auf demselben Gerät ließ jede Anfrage scheitern.
+- **Fix:** saubere Antwort 400; unlesbare fremde Cookies werden übergangen.
+- **Beleg:** servertest F-082.
+- **Status:** behoben.
+
+## F-083 · Hochladen scheitert an ungewöhnlichen Dateinamen und nennt einen Serverpfad
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** server/server.cjs `temporaer`.
+- **Ablauf:** Sehr lange Namen, „.“, „..“ und Steuerzeichen ergaben Fehler 500; die Meldung enthielt den temporären Pfad. Unter Linux zählt die Grenze in Bytes: Umlaute zählen doppelt, dort reichen rund 130 Umlaute. Aus dem Ordner ausgebrochen ist keiner der 20 geprüften Namen.
+- **Fix:** Name auf 200 Byte gekürzt, Endung bleibt, Steuerzeichen werden zu „_“.
+- **Beleg:** servertest F-083, vorher rot.
+- **Status:** behoben.
+
+## F-084 · qrcode-generator 2 hätte die Oberfläche beim Laden abstürzen lassen
+- **Schwere:** hoch, nie ausgeliefert · **Typ:** BUG (beim Update gefunden, vor dem Commit behoben).
+- **Ort:** src/girocode.ts.
+- **Ablauf:** Der Browser-Fassung des Pakets fehlt `stringToBytesFuncs`. Typprüfung, Build und alle Testreihen waren trotzdem grün, denn die Tests luden die andere Fassung (`require`).
+- **Fix:** Umwandlung in UTF-8 mit dem eingebauten `TextEncoder`. Der Testlauf prüft jetzt die Browser-Fassung.
+- **Beleg:** testlauf „GiroCode: Fassung für den Browser“, vorher rot. Alte und neue Version zeichnen drei Probe-Codes Punkt für Punkt gleich.
 - **Status:** behoben.

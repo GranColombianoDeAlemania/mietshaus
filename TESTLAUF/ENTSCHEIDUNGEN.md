@@ -134,3 +134,11 @@ Umsetzung:
 - Der rote Test an #13 kam nur vom festen Datum im Rechentest (F-080), nicht von den Paketen.
 - **Bleibt offen:** `plist` (hoch, Rekursion beim Lesen binärer plist-Dateien) über `@electron/packager`. Das Werkzeug läuft nur beim Bauen der Mac-App und liest nur eigene Dateien. npm bietet als Ausweg nur `@electron/packager` 0.0.0 an.
 - Große Sprünge (Electron 45, web-push 4, react-table 9, qrcode-generator 2) bleiben eigene Umstellungen.
+
+## E-21 · Große Paket-Updates (2026-12-22)
+- Der Eigentümer: „mach danach mit den offenen punkten weiter“. Übernommen: Electron 45.8.2, web-push 4.0.0, @tanstack/react-table 9.3.1, qrcode-generator 2.0.4, dazu die kleinen Updates imapflow 2.15.1 und nodemailer 10.6.8 (Inhalt von Dependabot #14 bis #18).
+- Keine neue Abhängigkeit, nur neue Versionen vorhandener Pakete.
+- **react-table 9:** src/Tabelle.tsx umgestellt. Im Browser geprüft: Sortieren, Schnellfilter, Pfeiltasten, 260 Zeilen.
+- **qrcode-generator 2:** siehe F-084.
+- **web-push 4:** Verschlüsselung offline geprüft. Eine echte Push-Nachricht wurde nicht verschickt (externe Dienste nur als Mock).
+- **Bleibt offen:** `plist` im Packwerkzeug, siehe E-20.

@@ -2,7 +2,7 @@
 // to move between rows and Enter to open one. From 200 rows on only the visible rows are drawn, so a journal with
 // thousands of postings scrolls smoothly.
 import { useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
-import { getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table';
+import { columnFilteringFeature, createFilteredRowModel, createSortedRowModel, globalFilteringFeature, rowSortingFeature, tableFeatures, useTable, type ColumnDef, type SortingState } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import type { Row } from './api';
@@ -18,6 +18,8 @@ export type TSpalte<T> = {
 
 const falten = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss');
 const AB = 200;
+// Only what this table uses: sorting and the quick filter.
+const features = tableFeatures({ rowSortingFeature, columnFilteringFeature, globalFilteringFeature, sortedRowModel: createSortedRowModel(), filteredRowModel: createFilteredRowModel() });
 
 export function Tabelle<T extends Row>(props: {
   zeilen: T[] | undefined;
@@ -35,26 +37,26 @@ export function Tabelle<T extends Row>(props: {
   const [fokus, setFokus] = useState(-1);
   const behaelter = useRef<HTMLDivElement>(null);
   const spalten = props.spalten;
-  const columns = useMemo<ColumnDef<T>[]>(() => spalten.map((s) => ({
+  const columns = useMemo<ColumnDef<typeof features, T>[]>(() => spalten.map((s) => ({
     id: s.id,
     accessorFn: (r: T) => s.sortWert?.(r) ?? null,
     enableSorting: !!s.sortWert,
     sortUndefined: 'last',
-    sortingFn: (a, b, id) => {
+    sortFn: (a, b, id) => {
       const x = a.getValue(id) as string | number | null, y = b.getValue(id) as string | number | null;
       if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
       return typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'de', { numeric: true });
     },
   })), [spalten]);
   const such = (r: T) => falten(props.suchText ? props.suchText(r) : spalten.map((s) => s.sortWert?.(r) ?? '').join(' '));
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: props.zeilen ?? [],
     columns,
     state: { sorting, globalFilter: props.suche ?? '' },
     onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
+    // The filter looks at the whole row, whatever the first row holds in its columns.
+    getColumnCanGlobalFilter: () => true,
     globalFilterFn: (row, _id, f: string) => !f || such(row.original).includes(falten(f)),
     getRowId: (r, i) => String(r.id ?? i),
   });
