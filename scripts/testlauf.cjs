@@ -2320,6 +2320,108 @@ async function belegeingang() {
     [['angelegt', 0], ['gelöscht', 0], ['angelegt', 1]]);
 }
 
+// ---------- Runde 2 · Mutationsprüfung, zweite Welle: 43 of 110 deliberate mistakes in the WEG statement, budget plan and
+// open items went unnoticed (22 December 2026). Every expected value below is worked out by hand. ----------
+{
+  const r = open(':memory:'); const t = api(r);
+  t.setzeEinstellungen({ bundesland: 'BE', auto_soll: '0' }); // no charge for today's month: the test must not depend on the date
+  const weg = (bezeichnung) => { const ob = t.neuesObjekt({ bezeichnung, art: 'weg', strasse: 'Prüfweg 1', plz: '10115', ort: 'Berlin' }); const kt = t.konten(ob);
+    return { ob, bank: kt.find((k) => k.klasse === 'geld' && k.kategorie !== 'ruecklage').id, kosten: (kat) => kt.find((k) => k.klasse === 'kosten' && k.kategorie === kat && !k.aus_ruecklage).id, kt }; };
+  const einheit = (ob, nr, mea, wohnflaeche = 50) => t.save('einheiten', { objekt_id: ob, nr, bezeichnung: `W${nr}`, art: 'Wohnung', wohnflaeche, mea });
+  const eigentum = (einheit_id, nachname, x) => t.save('eigentum', { einheit_id, person_id: t.save('personen', { vorname: 'E', nachname }), beginn: '2020-01-01', hausgeld_ct: 0, ruecklage_ct: 0, ...x });
+
+  // House A: W1 600/1000, W2 400/1000; house money 200 € (50 € reserve) and 150 € (30 €).
+  const a = weg('WEG Mutation'); const buche = (soll_id, betrag_ct, datum, haben_id = a.bank) => t.buchen({ objekt_id: a.ob, datum, text: 'Test', positionen: [{ soll_id, haben_id, betrag_ct }] });
+  const w = [einheit(a.ob, 1, 600), einheit(a.ob, 2, 400)];
+  const v = [eigentum(w[0], 'Eins', { hausgeld_ct: 20000, ruecklage_ct: 5000 }), eigentum(w[1], 'Zwei', { hausgeld_ct: 15000, ruecklage_ct: 3000 })];
+  t.sollstellung(a.ob, '2025-01', '2025-12');
+  // W1 pays everything; W2 pays 11 months and 50,01 € of December: 99,99 € open, a fifth of it (30/150) reserve = 19,998 → 20,00 €.
+  buche(a.bank, 240000, '2025-12-15', t.kontoVon('weg', v[0]).id); buche(a.bank, 170001, '2025-12-15', t.kontoVon('weg', v[1]).id);
+  // Costs 2024 → 2025: insurance 800 → 1.000 € (exactly 25 % more: not remarkable), caretaker 100 → 200 € (difference exactly
+  // 100 €: not remarkable), repairs 200 → 500 € (remarkable; not passed on to tenants).
+  for (const [kat, alt, neu] of [['bk13', 80000, 100000], ['bk10', 10000, 20000], ['instandhaltung', 20000, 50000]]) { buche(a.kosten(kat), alt, '2024-05-02'); buche(a.kosten(kat), neu, '2025-05-02'); }
+  buche(a.kt.find((k) => k.aus_ruecklage).id, 10000, '2025-12-31');
+  const beleg = (titel, datum) => r.prepare("INSERT INTO dokumente (objekt_id, datei, titel, typ, status, datum, betrag_ct) VALUES (?, ?, ?, 'Rechnung', 'abgelegt', ?, 12345)").run(a.ob, `${titel}.pdf`, titel, datum);
+  beleg('am Stichtag', '2025-12-31'); beleg('danach', '2026-01-01');
+  const j = t.wegAbrechnung(a.ob, '2025-01-01', '2025-12-31');
+  gleich('R2-M2 WEG: Gesamtkosten, nichts unverteilt', [j.summe_ct, j.nicht_verteilt_ct], [170000, 0]);
+  // Passed on to tenants: 1.200 € × 600/1000 = 720 €, × 400/1000 = 480 €.
+  gleich('R2-M2 WEG: umlagefähiger Teil je Eigentümer', j.ergebnisse.map((x) => x.umlagefaehig_ct), [72000, 48000]);
+  gleich('R2-M2 WEG: tatsächlich gezahlte Rücklage bei Teilzahlung (360 − 20 €)', j.ergebnisse.map((x) => x.ruecklage_ist_ct), [60000, 34000]);
+  gleich('R2-M2 Rücklage: offene Zuführung kaufmännisch gerundet, Entnahme am letzten Tag zählt', [j.ruecklage.offen_zufuehrung_ct, j.ruecklage.entnahmen_ct], [2000, 10000]);
+  gleich('R2-M2 WEG: Vorjahresvergleich nur bei mehr als 25 % und mehr als 100 €', j.vergleich.map((x) => [x.vorjahr_ct, x.jetzt_ct]), [[20000, 50000]]);
+  gleich('R2-M2 Vermögensbericht: Forderungen nach Art (79,99 + 20,00 €)', j.vermoegen.forderungen_nach_art, [{ art: 'Hausgeld', ct: 7999 }, { art: 'Zuführung Rücklage', ct: 2000 }]);
+  gleich('R2-M2 Vermögensbericht: Rechnung vom Stichtag zählt, spätere nicht', j.vermoegen.verbindlichkeiten.map((x) => x.titel), ['am Stichtag']);
+
+  // Budget plan: proposal from last year's costs, each account once, by number.
+  const vor = t.wirtschaftsplanVorschlag(a.ob, 2026);
+  gleich('R2-M2 Planvorschlag: jedes Konto einmal, nach Nummer', [new Set(vor.map((x) => x.konto_id)).size === vor.length, vor.every((x, i) => !i || vor[i - 1].nr < x.nr)], [true, true]);
+  gleich('R2-M2 Planvorschlag: Vorjahreswerte', ['bk13', 'bk10', 'instandhaltung'].map((k) => vor.find((x) => x.konto_id === a.kosten(k))?.vorjahr_ct), [100000, 20000, 50000]);
+  // 1.000 €: W1 600 € = 12 × 50 €; W2 400 € = 12 × 33,33 → 34 € = 408 €. Rounding brings 8 € more.
+  const plan = t.wirtschaftsplanBerechnen(a.ob, 2026, [{ konto_id: a.kosten('bk13'), betrag_ct: 100000 }], 0, null, { rundung: 100 });
+  gleich('R2-M2 Plan: Summe, Monatsbeträge, Hinweis auf 8,00 € Rundung', [plan.summe_ct, plan.zeilen.map((z) => z.monat_hausgeld_ct), plan.hinweise.some((h) => /im Jahr 8,00/.test(h))], [100000, [5000, 3400], true]);
+  // A consumption key without any reading: by MEA, with a note – not for nobody.
+  const kw = t.save('umlageschluessel', { objekt_id: a.ob, bezeichnung: 'Kaltwasser', typ: 'zaehler', zaehler_art: 'kaltwasser' });
+  const pz = t.wirtschaftsplanBerechnen(a.ob, 2026, [{ konto_id: a.kosten('bk13'), betrag_ct: 100000, schluessel_id: kw }], 0, null);
+  gleich('R2-M2 Plan: Zählerschlüssel ohne Ablesung nach MEA', [pz.zeilen.map((z) => z.kosten_ct), pz.hinweise.some((h) => /noch keine Ablesungen/.test(h))], [[60000, 40000], true]);
+
+  // Booking a statement: an account with result 0 is no double booking.
+  const k = v.map((x) => t.kontoVon('weg', x).id);
+  t.abrechnungBuchen(a.ob, 'weg_ergebnis', '2026-05-01', 'Abrechnung 2025', [{ konto_id: k[0], ergebnis_ct: 5000 }]);
+  gleich('R2-M2 Abrechnung buchen: Ergebnis 0 gilt nicht als doppelt', fehlerVon(() => t.abrechnungBuchen(a.ob, 'weg_ergebnis', '2026-05-01', 'Abrechnung 2025', [{ konto_id: k[0], ergebnis_ct: 0 }, { konto_id: k[1], ergebnis_ct: 3000 }])), 'kein Fehler');
+
+  // House B: heating 1.000 €, 30 % by area (equal), 70 % by consumption. W1 100 units × factor 2, W2 200 × 1 → half each.
+  const b = weg('WEG Wärme'); const wb = [einheit(b.ob, 1, 600), einheit(b.ob, 2, 400)]; wb.forEach((x, i) => eigentum(x, `Wärme ${i}`));
+  const heiz = b.kt.find((x) => x.klasse === 'kosten' && x.heizkosten && x.kategorie !== 'bk05');
+  if (!t.schluessel(b.ob).some((x) => x.typ === 'zaehler' && x.zaehler_art === 'waerme')) t.save('umlageschluessel', { objekt_id: b.ob, bezeichnung: 'Wärme', typ: 'zaehler', zaehler_art: 'waerme' });
+  [[2, 100], [1, 200]].forEach(([faktor, ende], i) => { const z = t.save('zaehler', { objekt_id: b.ob, einheit_id: wb[i], art: 'waerme', nummer: `WZ${i}`, einheit: 'kWh', faktor });
+    t.save('zaehlerstaende', { zaehler_id: z, datum: '2025-01-01', stand: 0 }); t.save('zaehlerstaende', { zaehler_id: z, datum: '2025-12-31', stand: ende }); });
+  t.buchen({ objekt_id: b.ob, datum: '2025-06-01', text: 'Wärme', positionen: [{ soll_id: heiz.id, haben_id: b.bank, betrag_ct: 100000 }] });
+  const h = t.wegAbrechnung(b.ob, '2025-01-01', '2025-12-31');
+  gleich('R2-M2 Heizung WEG: 30/70, Zählerfaktor', h.posten.map((x, i) => [/\((\d+) %\)/.exec(x.label)?.[1], x.gesamt_ct, h.ergebnisse.map((y) => y.anteile[i].ct)]), [['30', 30000, [15000, 15000]], ['70', 70000, [35000, 35000]]]);
+
+  // House C: change of owner in mid-month and on the last day; who owns a unit on the first or last day of the plan year.
+  const c = weg('WEG Wechsel'); const wc = [1, 2, 3, 4].map((nr) => einheit(c.ob, nr, nr === 4 ? 0 : 100));
+  eigentum(wc[0], 'Alt A', { ende: '2025-06-15' }); eigentum(wc[0], 'Neu A', { beginn: '2025-06-16' });
+  eigentum(wc[1], 'Alt B', { ende: '2025-12-30' }); eigentum(wc[1], 'Neu B', { beginn: '2025-12-31' });
+  eigentum(wc[2], 'Nur C', { ende: '2026-01-01' }); eigentum(wc[3], 'Garage');
+  const seg = t.wegAbrechnung(c.ob, '2025-01-01', '2025-12-31').ergebnisse.map((x) => [x.segment.einheit.nr, x.segment.von, x.segment.bis]);
+  gleich('R2-M2 Eigentümerwechsel: Zeiträume lückenlos, auch am letzten Tag', seg.filter(([nr]) => nr <= 2),
+    [[1, '2025-01-01', '2025-06-15'], [1, '2025-06-16', '2025-12-31'], [2, '2025-01-01', '2025-12-30'], [2, '2025-12-31', '2025-12-31']]);
+  const mea = t.schluessel(c.ob).find((x) => x.typ === 'mea').id;
+  gleich('R2-M2 Sonderumlage am letzten Tag des Verkäufers; Einheit ohne Anteil erhält keine Buchung', t.sonderumlage(c.ob, { betrag_ct: 30000, schluessel_id: mea, datum: '2025-06-15', text: 'Dach' }).map((x) => [/Alt A/.test(x.name), x.einheit, x.betrag_ct]),
+    [[true, 'W1', 10000], [false, 'W2', 10000], [false, 'W3', 10000]]);
+  const wd = einheit(c.ob, 5, 100); eigentum(wd, 'Spät', { beginn: '2026-12-31' }); const we = einheit(c.ob, 6, 100); eigentum(we, 'Weg', { ende: '2025-12-31' });
+  const pc = t.wirtschaftsplanBerechnen(c.ob, 2026, [{ konto_id: c.kosten('bk13'), betrag_ct: 100000 }], 0, null);
+  gleich('R2-M2 Plan: Eigentümer am 1.1. bzw. erst am 31.12. zählt, sonst Hinweis', [pc.zeilen.map((z) => !!z.eigentum), pc.hinweise.filter((x) => /keinen Eigentümer/.test(x)).map((x) => x.slice(0, 2))], [[true, true, true, true, true, false], ['W6']]);
+}
+// Open items of a tenant: the reference day itself counts.
+{
+  const r = open(':memory:'); const t = api(r); const { ob, bank } = mietshaus(t, { bezeichnung: 'Stichtaghaus' });
+  t.setzeEinstellungen({ auto_soll: '0' });
+  const mieter = (nr, x) => { const v = t.save('mietverhaeltnisse', { einheit_id: t.save('einheiten', { objekt_id: ob, nr, bezeichnung: `W${nr}`, wohnflaeche: 50 }), person_id: t.save('personen', { vorname: 'M', nachname: `Mieter ${nr}` }), beginn: '2026-01-01', kaltmiete_ct: 50000, ...x }); return { v, k: () => t.kontoVon('miete', v).id }; };
+  const a = mieter(1), b = mieter(2), c = mieter(3, { ende: '2026-03-01' }), d = mieter(4, { bk_art: 'inklusiv' });
+  t.save('anpassungen', { vertrag_typ: 'miete', vertrag_id: d.v, gueltig_ab: '2026-02-01', bk_vz_ct: 5000 });
+  t.sollstellung(ob, '2026-01', '2026-02'); t.sollstellung(ob, '2026-03', '2026-04', false, ['miete']);
+  const monate = (x) => r.prepare('SELECT monat, sum(betrag_ct) AS s FROM buchungen WHERE soll_id = ? AND monat IS NOT NULL GROUP BY monat ORDER BY monat').all(x.k()).map((y) => [y.monat, y.s]);
+  gleich('R2-M2 Mietende am Ersten: dieser Monat zählt noch, der nächste nicht', monate(c), [['2026-01', 50000], ['2026-02', 50000], ['2026-03', 50000]]);
+  gleich('R2-M2 Inklusivmiete: spätere Vorauszahlung kommt nicht dazu', monate(d).map((x) => x[1]), [50000, 50000, 50000, 50000]);
+  const op = (x, tag) => t.offenePosten(ob, tag, 'miete').find((y) => y.konto.id === x.k());
+  const zahle = (x, datum, zurueck = false) => t.buchen({ objekt_id: ob, datum, text: 'Zahlung', positionen: [zurueck ? { soll_id: x.k(), haben_id: bank, betrag_ct: 50000 } : { soll_id: bank, haben_id: x.k(), betrag_ct: 50000 }] });
+  // A: January paid on 10 January, returned by the bank on 20 February: from that day on two months are open.
+  zahle(a, '2026-01-10'); zahle(a, '2026-02-20', true);
+  gleich('R2-M2 Rücklastschrift zählt ab ihrem Tag', ['2026-02-19', '2026-02-20'].map((tag) => op(a, tag).summe_ct), [50000, 100000]);
+  // B: one payment on 1 March, meant for February: January stays open.
+  const z = zahle(b, '2026-03-01'); const feb = r.prepare("SELECT id FROM buchungen WHERE soll_id = ? AND monat = '2026-02'").get(b.k()).id;
+  t.zahlungZuordnen(z, [{ posten_id: feb, betrag_ct: 50000 }]);
+  gleich('R2-M2 zugeordnete Zahlung gilt am Zahlungstag', op(b, '2026-03-01').offen.map((x) => x.monat), ['2026-01']);
+  gleich('R2-M2 Zuordnung über 0 € ist keine', t.zahlungZuordnen(z, [{ posten_id: feb, betrag_ct: 0 }]), 0);
+  t.mahnen({ konto_id: a.k(), stufe: 1, frist: '2026-03-31', datum: '2026-03-17', offen_ct: 100000 });
+  gleich('R2-M2 Mahnfrist läuft bis einschließlich ihres letzten Tages', ['2026-03-31', '2026-04-01'].map((tag) => op(a, tag).vorrat.gruppe), ['frist', 'mahnen']);
+  t.mahnStatusSetzen(a.k(), { status: 'zahlungsziel', bis: '2026-04-15' });
+  gleich('R2-M2 verschobenes Zahlungsziel: Text', op(a, '2026-04-10').vorrat.text, 'Zahlungsziel verschoben bis 15.04.2026');
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); })
   .then(belegeingang).catch((e) => { falsch++; console.log('FEHLER E-18 Belegeingang:', e); })
   .then(kopierenPruefen).catch((e) => { falsch++; console.log('FEHLER F-079 Kopieren:', e); }).finally(() => {
