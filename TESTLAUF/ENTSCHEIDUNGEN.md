@@ -128,3 +128,9 @@ Umsetzung:
   - Wurden Versionen übersprungen, erscheinen die Punkte aller Versionen dazwischen, die neueste zuerst.
   - Die Mitteilung zeigt nur ganze Punkte, bis zur Grenze von 500 Zeichen. Danach folgt ein Hinweis auf „Was ist neu?“.
 - **GitHub-Release:** Sein Text kommt aus derselben Datei. Ein Tag ohne Eintrag lässt den Build scheitern, und der Testlauf prüft, dass die Version in package.json einen Eintrag hat.
+
+## E-20 · Kleine Updates mit in 0.36.1 (2026-12-22)
+- Der Eigentümer: „Erst Updates dazu“. Übernommen ist der Inhalt von Dependabot #13 (14 kleine Updates) und `npm audit fix` ohne `--force` (semver).
+- Der rote Test an #13 kam nur vom festen Datum im Rechentest (F-080), nicht von den Paketen.
+- **Bleibt offen:** `plist` (hoch, Rekursion beim Lesen binärer plist-Dateien) über `@electron/packager`. Das Werkzeug läuft nur beim Bauen der Mac-App und liest nur eigene Dateien. npm bietet als Ausweg nur `@electron/packager` 0.0.0 an.
+- Große Sprünge (Electron 45, web-push 4, react-table 9, qrcode-generator 2) bleiben eigene Umstellungen.

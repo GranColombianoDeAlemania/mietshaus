@@ -147,3 +147,9 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Tests:** `npm test` grün (Rechentest 816, Sicherung 31, Claude 37, Server 247, FinTS 23, Testlauf 381).
 - **Voller Klicktest:** 149 Seiten, 1.106 Knöpfe, 219 Dialoge, Handy-Runde 13 Menüseiten, 0 Fehler.
 - **Im Browser geprüft:** Nach einem simulierten Update von 0.35.0 zeigt die Glocke „Neu in Mietshaus 0.36.0“ mit vier Punkten und dem Hinweis auf „Was ist neu?“.
+
+## Release 0.36.1 (2026-12-22)
+- **Benutzer (F-079):** Passwort-Link kopiert und sichtbar, Rolle direkt bei der Person, keine übernommenen Haken beim Wechsel.
+- **Pakete (E-20):** 14 kleine Updates und semver. Offen bleibt `plist` im Packwerkzeug.
+- **Tests:** `npm test` grün (Rechentest 816, Sicherung 31, Claude 37, Server 247, FinTS 23, Testlauf 386).
+- **Klicktest (Auswahl):** 149 Seiten geöffnet, Kalender und Einstellungen durchgeklickt (83 Knöpfe, 7 Dialoge), 0 Fehler. Der volle Lauf folgt mit 0.38.0 nach der Regel „jedes zweite Release“.

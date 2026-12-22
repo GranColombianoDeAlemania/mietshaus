@@ -3,6 +3,16 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.36.1',
+    punkte: [
+      'Benutzer: „Passwort-Link“ kopiert den Link jetzt sofort und zeigt ihn direkt bei der Person an.',
+      'Benutzer: Rolle und Bereiche öffnen sich direkt unter der gewählten Person. Beim Wechsel zu einer anderen Person werden keine Haken der vorherigen mehr übernommen.',
+      'Die Benutzerliste passt jetzt auch in schmale Fenster und aufs Handy.',
+      'Beim Kopieren des Kalender-Abo-Links sagt die App, wenn es nicht geklappt hat.',
+      'Aktualisierte Bausteine im Hintergrund.',
+    ],
+  },
+  {
     version: '0.36.0',
     punkte: [
       'Aufgaben: Wer eine Aufgabe auf „Wartet“ stellt, wählt, worauf sie wartet. Die Karte zeigt, seit wie vielen Tagen.',
