@@ -3,6 +3,18 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.37.0',
+    punkte: [
+      'Passwort vergessen? Ein kurzer Code vom Verwalter oder ein eigener Notfallcode genügt, um wieder hineinzukommen.',
+      'Neue Benutzer lädst du in einem Schritt ein; danach führen „Erste Schritte“ durch die App.',
+      'Briefe: 49 Vorlagen in Gruppen, fehlende Angaben füllst du direkt in Feldern aus.',
+      'Buchungen: 39 fertige Vorlagen und eigene, ganz ohne KI. Die Liste „Zu prüfen“ zeigt, was noch jemand kontrollieren soll.',
+      'Neuer Stil „Kaffee Mosaik“ zur Wahl unter Einstellungen → Darstellung. Ohne Umstellen bleibt alles wie gewohnt.',
+      'Neue Passwörter brauchen mindestens 12 Zeichen. Bestehende gelten weiter.',
+      'Briefe am Handy: Die Empfänger stehen jetzt unter dem Brief statt außerhalb des Bildes.',
+    ],
+  },
+  {
     version: '0.36.2',
     punkte: [
       'Ungültige Beträge und Daten, zum Beispiel der 31.02., werden beim Speichern abgelehnt und verständlich erklärt.',

@@ -163,7 +163,7 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Klicktest für das Release (Version 0.36.2, Auswahl):** 149 Seiten, 414 Knöpfe, 42 Dialoge, 0 Fehler; enthält auch F-083.
 - **0.36.1 ohne Mac-App:** GitHub teilte keinen Mac-Rechner zu. Das Docker-Image 0.36.1 gibt es, ein GitHub-Release nicht; 0.36.2 ersetzt es.
 
-## Zugang, Briefe, Buchungsvorlagen (E-22, 2026-12-22, nicht veröffentlicht)
+## Zugang, Briefe, Buchungsvorlagen (E-22, 2026-12-22, Release 0.37.0)
 - **Zugang:** Zurücksetzen mit kurzem Code oder Notfallcode, Einladung in einem Schritt, geführte erste Schritte.
 - **Briefe:** 49 Vorlagen in Gruppen (33 neu). Lücken sind Eingabefelder. Am Handy stehen die Empfänger jetzt unter dem Brief statt außerhalb des Bildes.
 - **Buchungen:** 39 fertige Vorlagen, eigene mit Aufteilung, Liste „Zu prüfen“ mit Vermerk, wer geprüft hat.
@@ -172,10 +172,11 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Umstellung einer bestehenden Datenbank (Schema 63 auf 64, erfundene Daten):** Alte, auch festgeschriebene Buchungen erscheinen nicht als offen; Integrität in Ordnung.
 - **Nicht geprüft:** Versand der Einladung über einen echten Mailserver, Einrichtung von Tailscale auf einem echten Gerät.
 
-## Stil „Kaffee Mosaik“ (E-23, 2026-12-23, nicht veröffentlicht)
+## Stil „Kaffee Mosaik“ (E-23, 2026-12-23, Release 0.37.0)
 - **Neu:** dritter Stil in Einstellungen → Darstellung, mit Hell und Dunkel. Klassisch bleibt Standard.
 - **Tests:** Rechentest 816, Sicherung 31, Claude 37, Server 297, FinTS 23, Testlauf 490, alle grün. Neu im Testlauf: Standard bleibt klassisch, Kontrast hell und dunkel, Schriften und Lizenz liegen in der App.
 - **Im Browser gemessen:** 54 Seiten der Welt Privat, hell und dunkel, je rund 6.400 Textstellen: Schrift ab 4,5:1. Beträge stehen bündig (alle Ziffern gleich breit).
 - **Klicktest (Auswahl, klassischer Stil):** 0 Fehler.
 - **Nur einzeln angesehen:** Cockpit in der WEG-Welt; am Handy Cockpit und Betriebskosten.
 - **Dabei gefunden:** F-085 (älter, offen).
+- **Klicktest für das Release (Version 0.37.0, Auswahl):** 149 Seiten, 483 Knöpfe, 25 Dialoge, 0 Fehler.
