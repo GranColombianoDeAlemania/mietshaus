@@ -931,3 +931,24 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Klick über die Seiten-ID (`data-seite`); fehlt ein Eintrag, fällt das jetzt als Fehler auf. Zusätzlich wartet die Überschriftenprüfung bis 3 s auf nachgeladene Seiten. Zwei echte Abweichungen angeglichen: „Alle Projekte“, „Versammlungen“.
 - **Beleg:** gleicher Stand, vorher 426 Knöpfe / 104 Dialoge geklickt, nachher 796 / 150; 0 Fehler.
 - **Status:** behoben.
+
+## F-079 · Passwort-Link wird nicht kopiert und nicht gezeigt; Rolle steht nicht beim Benutzer
+- **Schwere:** mittel · **Typ:** BUG. Gemeldet vom Eigentümer am 2026-12-22.
+- **Ort:** src/views/Einstellungen.tsx `Benutzer`, `RechteBearbeiten`, `EinladungFertig`.
+- **Ablauf:**
+  - „Passwort-Link“ öffnete für bestehende Benutzer das ganze Einladungspaket (Tailscale, Anleitung, Mac-App). Der Link selbst stand nirgends. Schlug „Link kopieren“ fehl, gab es keine Meldung.
+  - „Rolle & Bereiche…“ öffnete sich unter der ganzen Tabelle.
+  - Beim direkten Wechsel zu einer anderen Person behielt das Feld Rolle und Haken der vorherigen (kein `key`). „Speichern“ hätte sie der falschen Person gegeben.
+  - Bei schmalem Fenster war die Tabelle breiter als die Seite (863 statt 513 px), Knöpfe waren abgeschnitten.
+- **Fix:**
+  - Passwort-Link und Rolle klappen direkt unter der gewählten Person auf, immer nur ein Feld. Der Link steht im Klartext da und wird im selben Klick kopiert.
+  - src/kopieren.ts: drei Wege (Zwischenablage mit laufender Antwort, einfach, Textauswahl) und eine ehrliche Rückmeldung. Auch Kalender-Abo und Update-Befehl nutzen ihn.
+  - Warnung, wenn der Link nur auf diesem Gerät gilt (localhost).
+- **Beleg:** testlauf F-079; im Browser: Hans → hausmeister, direkt danach Maria → voll.
+- **Status:** behoben.
+
+## F-080 · Rechentest mit festem Datum wurde durch Zeitablauf rot
+- **Schwere:** niedrig · **Typ:** BUG (Testtechnik).
+- **Ablauf:** „Buchungsdatum 90 Tage voraus“ buchte fest auf den 15.02.2027. Seit Mitte Dezember 2026 liegt das weniger als 60 Tage voraus, die Rückfrage bleibt zu Recht aus. Der Test hätte das nächste Release blockiert.
+- **Fix:** Datum ist jetzt heute + 90 Tage. Die Prüfung selbst ist unverändert.
+- **Status:** behoben.

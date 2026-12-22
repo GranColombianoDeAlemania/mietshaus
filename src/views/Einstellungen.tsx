@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { call, fehler, type Row } from '../api';
 import { abmelden, anfrage, dateienWaehlen, passkeyHinzufuegen, passkeyMoeglich } from '../bruecke';
-import { anleitungHtml, einladungsLink, verbindenLink, type Einladung } from '../einladung';
+import { einladungsLink, type Einladung } from '../einladung';
+import { kopieren } from '../kopieren';
 import { ARTEN, homeBildschirmNoetig, pushAbo, pushAusschalten, pushEinschalten, pushMoeglich } from '../mitteilungen';
 import { useLoad } from '../useLoad';
 import { FormDialog } from '../Form';
@@ -12,6 +13,7 @@ import { Tabs } from '../ui';
 import { bestaetigen, frage, hinweis } from '../frage';
 import { SYMBOL } from '../icons';
 import { BEREICHE, ROLLEN, sichtbareBereiche, type Bereich } from '../rollen';
+import { EinladungFertig, PasswortLink } from './ZugangsLink';
 
 const FELDER: [string, string][] = [
   ['verwalter_name', 'Name / Firma'],
@@ -89,7 +91,7 @@ function VersionUndUpdates(props: { info?: Row | null }) {
           <p>Der Server auf der Synology aktualisiert sich nicht selbst. Per SSH dort ausführen:</p>
           <code>{UPDATE_BEFEHL}</code>
           <div className="knopfreihe">
-            <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(UPDATE_BEFEHL); setKopiert(true); setTimeout(() => setKopiert(false), 2000); } catch (e) { fehler(e); } }}>
+            <button type="button" onClick={async () => { try { if (!await kopieren(UPDATE_BEFEHL)) throw new Error('Kopieren ging nicht – bitte den Befehl markieren und kopieren.'); setKopiert(true); setTimeout(() => setKopiert(false), 2000); } catch (e) { fehler(e); } }}>
               {kopiert ? 'Kopiert ✓' : 'Befehl kopieren'}</button>
             <button type="button" className="link" onClick={() => window.hv.extern(serverUpdate.url)}>Was ist neu?</button>
           </div>
@@ -634,14 +636,20 @@ function Benutzer() {
   const verwalter = !!selbst?.verwalter;
   const verwalterNamen = (liste ?? []).filter((b) => b.verwalter && b.aktiv).map((b) => b.name).join(', ');
   const [neu, setNeu] = useState({ login: '', name: '' });
-  const [einladung, setEinladung] = useState<Einladung | null>(null);
-  const [rechte, setRechte] = useState<Row | null>(null);
+  // What is open below one person's row: the link just made, or role and areas.
+  const [offen, setOffen] = useState<{ id: number; link?: Einladung; neu?: boolean; kopiert?: boolean } | null>(null);
   const [meldung, setMeldung] = useState('');
   const tun = async (fn: () => Promise<unknown>, text: string) => {
     try { await fn(); setMeldung(text); reload(); } catch (err) { fehler(err); }
   };
-  const zeigen = (b: Row, r: Row) =>
-    setEinladung({ name: b.name, login: b.login, token: r.token, bis: r.bis, adresse: location.origin, von: selbst?.name ?? 'Dein Verwalter', mitApp: !!window.hvDesktop });
+  // Makes the link and copies it in the same click (see kopieren); then shows it below the person.
+  const linkErstellen = async (b: { name: string; login: string }, anfrage: Promise<Row>, neuePerson: boolean) => {
+    const link = anfrage.then((r): Einladung => ({ name: b.name, login: b.login, token: r.token, bis: r.bis, adresse: location.origin, von: selbst?.name ?? 'Dein Verwalter', mitApp: !!window.hvDesktop }));
+    const kopiert = kopieren(link.then(einladungsLink));
+    kopiert.catch(() => {}); // the same error comes from `anfrage` below
+    const { id } = await anfrage;
+    setOffen({ id, link: await link, neu: neuePerson, kopiert: await kopiert });
+  };
   return (
     <div className="block">
       <h3>Benutzer</h3>
@@ -649,25 +657,32 @@ function Benutzer() {
         {verwalter ? <> Personen einladen, Zugänge sperren und Passwort-Links erstellen dürfen nur Verwalter. Neue Personen bekommen ein Paket mit Anleitung
           und legen ihr Passwort selbst fest – kein Passwort muss weitergegeben werden.</>
           : <> Personen einladen und sperren dürfen nur Verwalter{verwalterNamen ? ` (${verwalterNamen})` : ''}. Einen neuen Passwort-Link für dich selbst erstellst du hier.</>}</p>
-      <table className="klein">
+      <table className="klein benutzer-tabelle">
         <thead><tr><th>Name</th><th>Benutzername</th><th>Status</th><th /></tr></thead>
         <tbody>{liste?.map((b) => (
-          <tr key={b.id}><td>{b.name}</td><td>{b.login}</td>
+          <Fragment key={b.id}>
+          <tr className={offen?.id === b.id ? 'gewaehlt' : undefined}><td>{b.name}</td><td>{b.login}</td>
             <td>{!b.aktiv ? 'gesperrt' : b.eingeladen ? `eingeladen${b.einladung_bis ? ` (bis ${new Date(b.einladung_bis).toLocaleDateString('de-DE')})` : ''}` : 'aktiv'}{b.verwalter ? ' · Verwalter' : ` · ${rollenText(b)}`}{b.claude ? ' · Claude verbunden' : ''}
               {b.passwort_anfrage && b.aktiv && <> <span className="chip gelb" title={`angefragt am ${new Date(b.passwort_anfrage).toLocaleString('de-DE')}`}>bittet um neues Passwort</span></>}</td>
             <td className="aktionen">
-              {(verwalter || b.id === selbst?.id) && <button title="Neuer Einladungs-Link, z. B. bei vergessenem Passwort" onClick={() => tun(async () => zeigen(b, await call('einladungErneuern', b.id)), '')}>{b.eingeladen ? 'Einladung erneuern' : 'Passwort-Link'}</button>}
-              {verwalter && !b.verwalter && <button onClick={() => setRechte(b)}>Rolle & Bereiche…</button>}
+              {(verwalter || b.id === selbst?.id) && <button title="Erstellt einen neuen Link zum Festlegen des Passworts und kopiert ihn" onClick={() => tun(() => linkErstellen({ name: b.name, login: b.login }, call<Row>('einladungErneuern', b.id).then((r) => ({ ...r, id: b.id })), !!b.eingeladen), '')}>{b.eingeladen ? 'Einladung erneuern' : 'Passwort-Link'}</button>}
+              {verwalter && !b.verwalter && <button aria-expanded={!!offen && offen.id === b.id && !offen.link} onClick={() => setOffen(offen && offen.id === b.id && !offen.link ? null : { id: b.id })}>Rolle & Bereiche…</button>}
               {verwalter && <button onClick={() => tun(() => call('benutzerAendern', b.id, { aktiv: !b.aktiv }), b.aktiv ? 'Gesperrt.' : 'Wieder aktiv.')}>{b.aktiv ? 'Sperren' : 'Entsperren'}</button>}
               {verwalter && b.aktiv && <button onClick={async () => {
                 if (!b.verwalter && !await bestaetigen(`${b.name} zum Verwalter machen? Verwalter können Personen einladen, sperren und für jeden ein neues Passwort setzen lassen.`)) return;
                 tun(() => call('benutzerAendern', b.id, { verwalter: !b.verwalter }), b.verwalter ? 'Kein Verwalter mehr.' : 'Ist jetzt Verwalter.');
               }}>{b.verwalter ? 'Verwalter-Recht entziehen' : 'Zum Verwalter machen'}</button>}
             </td></tr>
+          {offen && offen.id === b.id && <tr className="aufgeklappt"><td colSpan={4}>
+            {!offen.link ? <RechteBearbeiten b={b} fertig={(text) => { setOffen(null); if (text) { setMeldung(text); reload(); } }} />
+              : offen.neu ? <EinladungFertig key={offen.link.token} e={offen.link} kopiert={!!offen.kopiert} schliessen={() => setOffen(null)} />
+              : <PasswortLink key={offen.link.token} e={offen.link} kopiert={!!offen.kopiert} eigener={b.id === selbst?.id} schliessen={() => setOffen(null)} />}
+          </td></tr>}
+          </Fragment>
         ))}</tbody>
       </table>
-      {rechte && <RechteBearbeiten b={rechte} fertig={(text) => { setRechte(null); if (text) { setMeldung(text); reload(); } }} />}
-      {einladung ? <EinladungFertig e={einladung} schliessen={() => setEinladung(null)} /> : verwalter && (
+      {meldung && <p className="meldung" role="status">{meldung}</p>}
+      {verwalter && (
         <div className="panel">
           <b>Person einladen</b>
           <div className="maske">
@@ -676,8 +691,7 @@ function Benutzer() {
           </div>
           <div className="buttons"><span className="spacer" />
             <button className="primary" disabled={!neu.login} onClick={() => tun(async () => {
-              const r = await call<Row>('personEinladen', neu);
-              zeigen({ name: neu.name || neu.login, login: neu.login }, r as { token: string; bis: string });
+              await linkErstellen({ name: neu.name || neu.login, login: neu.login }, call<Row>('personEinladen', neu), true);
               setNeu({ login: '', name: '' });
             }, '')}>Einladen…</button>
           </div>
@@ -687,7 +701,6 @@ function Benutzer() {
       <Passkeys />
       <div className="buttons">
         <button onClick={() => abmelden().then(() => location.reload())}>Abmelden</button>
-        {meldung && <span className="meldung">{meldung}</span>}
       </div>
     </div>
   );
@@ -742,35 +755,6 @@ function RechteBearbeiten(props: { b: Row; fertig: (text?: string) => void }) {
         <button className="primary" onClick={async () => {
           try { await call('benutzerAendern', props.b.id, { rolle, bereiche: eigene, welten }); props.fertig('Rolle gespeichert. Sie gilt nach dem nächsten Laden der Seite des Benutzers.'); } catch (err) { fehler(err); }
         }}>Speichern</button>
-      </div>
-    </div>
-  );
-}
-
-// After inviting: the package (Mac app + guide + connect link), the guide alone, or the link – and the Tailscale step.
-function EinladungFertig(props: { e: Einladung; schliessen: () => void }) {
-  const e = props.e;
-  const [fortschritt, setFortschritt] = useState('');
-  const [meldung, setMeldung] = useState('');
-  useEffect(() => window.hvDesktop?.bei('fortschritt', setFortschritt), []);
-  return (
-    <div className="panel">
-      <div className="kz-zeile"><b>Einladung für {e.name}</b><button className="link" onClick={props.schliessen}>Fertig</button></div>
-      <ol className="klein">
-        <li><b>In Tailscale einladen:</b> Auf login.tailscale.com unter <i>Users → Invite users</i> die E-Mail-Adresse von {e.name} eintragen.
-          {' '}<button className="link" onClick={() => window.hv.extern('https://login.tailscale.com/admin/users')}>Tailscale öffnen</button></li>
-        <li><b>Paket weitergeben</b> (z. B. per AirDrop oder USB-Stick). Der Link darin gilt bis {new Date(e.bis).toLocaleDateString('de-DE')} und nur einmal.</li>
-      </ol>
-      <div className="buttons">
-        {fortschritt && <span className="hinweis">{fortschritt}</span>}{meldung && <span className="meldung">{meldung}</span>}<span className="spacer" />
-        <button onClick={async () => { await navigator.clipboard.writeText(einladungsLink(e)); setMeldung('Link kopiert.'); }}>Link kopieren</button>
-        <button onClick={() => window.hv.speichern(anleitungHtml({ ...e, mitApp: false }), `Mietshaus-Einladung ${e.name}.html`, { name: 'HTML', extensions: ['html'] })}>Nur Anleitung speichern</button>
-        {window.hvDesktop && <button className="primary" disabled={!!fortschritt} onClick={async () => {
-          try {
-            const p = await window.hvDesktop!.paketErstellen({ titel: e.name, anleitung: anleitungHtml({ ...e, mitApp: true }), link: verbindenLink(e) });
-            if (p) setMeldung(`Paket gespeichert: ${p}`);
-          } catch (err) { setFortschritt(''); fehler(err); }
-        }}>Paket mit Mac-App speichern…</button>}
       </div>
     </div>
   );

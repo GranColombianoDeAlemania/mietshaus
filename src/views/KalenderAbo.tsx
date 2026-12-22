@@ -2,6 +2,7 @@
 import { Fenster, FensterTitel } from '../ui';
 import { useState } from 'react';
 import { call, fehler } from '../api';
+import { kopieren } from '../kopieren';
 import { bestaetigen } from '../frage';
 
 export function KalenderAbo(props: { onClose: () => void }) {
@@ -28,7 +29,7 @@ export function KalenderAbo(props: { onClose: () => void }) {
           <>
             <label className="block">Dein Abo-Link<input readOnly value={link} onFocus={(e) => e.target.select()} /></label>
             <div className="buttons">
-              <button onClick={async () => { await navigator.clipboard.writeText(link); setMeldung('Link kopiert.'); }}>Link kopieren</button>
+              <button onClick={async () => { setMeldung(await kopieren(link) ? 'Link kopiert.' : 'Kopieren ging nicht – bitte den Link markieren und kopieren.'); }}>Link kopieren</button>
               <button className="primary" onClick={() => window.hv.extern(link.replace(/^https?:/, 'webcal:'))}>Im Kalender öffnen</button>
               {meldung && <span className="meldung">{meldung}</span>}
             </div>

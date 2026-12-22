@@ -2155,6 +2155,25 @@ async function robustheit() {
 
 // E-18 (ALTLASTEN: eingang.cjs 4 of 12 functions run): the document intake – watched folder and mailbox. Real files in
 // a temporary folder, a clock moved on by hand, the mail server as a mock (no real mailbox, no real password).
+// F-079: the password link is copied within the click, although the server is still making it; a failure is not called success.
+async function kopierenPruefen() {
+  const lauf = async (clipboard, text, alt = false) => {
+    const document = { createElement: () => ({ style: {}, select() {}, remove() {} }), body: { append() {} }, execCommand: () => alt };
+    const { kopieren } = oberflaechenModul('src/kopieren.ts', ['kopieren'], { navigator: { clipboard }, document, ClipboardItem: class { constructor(x) { this.x = x; } }, Blob });
+    return kopieren(text);
+  };
+  let sofort = false, inhalt = null, link;
+  const p = lauf({ write: async ([i]) => { sofort = true; inhalt = await (await i.x['text/plain']).text(); } }, new Promise((r) => { link = r; }));
+  await Promise.resolve();
+  gleich('F-079 Kopieren beginnt vor der Antwort des Servers', sofort, true);
+  link('https://nas.example/?einladung=abc');
+  gleich('F-079 Link landet in der Zwischenablage', [await p, inhalt], [true, 'https://nas.example/?einladung=abc']);
+  let einfach = null;
+  gleich('F-079 einfacher Weg, wenn der erste nicht geht', [await lauf({ write: async () => { throw new Error('nein'); }, writeText: async (t) => { einfach = t; } }, 'x'), einfach], [true, 'x']);
+  gleich('F-079 ohne Zwischenablage hilft die Textauswahl', await lauf(undefined, 'x', true), true);
+  gleich('F-079 geht gar nichts: nicht als kopiert gemeldet', await lauf(undefined, 'x'), false);
+}
+
 async function belegeingang() {
   const fs = require('fs'), os = require('os'), path = require('path'), Module = require('module');
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'hv-eingang-test-'));
@@ -2252,7 +2271,8 @@ async function belegeingang() {
 }
 
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); })
-  .then(belegeingang).catch((e) => { falsch++; console.log('FEHLER E-18 Belegeingang:', e); }).finally(() => {
+  .then(belegeingang).catch((e) => { falsch++; console.log('FEHLER E-18 Belegeingang:', e); })
+  .then(kopierenPruefen).catch((e) => { falsch++; console.log('FEHLER F-079 Kopieren:', e); }).finally(() => {
   console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
   process.exitCode = falsch ? 1 : 0;
 });

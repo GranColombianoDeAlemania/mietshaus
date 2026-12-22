@@ -1468,7 +1468,8 @@ Stadtsparkasse München | IBAN DE02 7015 0000 0000 1234 56 | BIC SSKMDEMMXXX`;
   gleich('Ohne Rückfrage-Kontext (Import, Test): altes Datum geht', frage(() => t.buchen(alt)), null);
   kontextSetzen(raw, { rueckfrage: '1' });
   gleich('Buchungsdatum über ein Jahr zurück: Rückfrage', frage(() => t.buchen(alt)), 'rückfrage');
-  gleich('Buchungsdatum 90 Tage voraus: Rückfrage', frage(() => t.buchen({ ...alt, datum: '2027-02-15' })), 'rückfrage');
+  const in90 = new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10); // from today: a fixed date came too close
+  gleich('Buchungsdatum 90 Tage voraus: Rückfrage', frage(() => t.buchen({ ...alt, datum: in90 })), 'rückfrage');
   gleich('Normales Datum: keine Rückfrage', frage(() => t.buchen({ ...alt, datum: '2026-10-20' })), null);
   const p = t.save('personen', { nachname: 'Iban', iban: 'DE02120300000000202051' });
   gleich('IBAN-Änderung: Rückfrage', frage(() => t.save('personen', { id: p, iban: 'DE89370400440532013000' })), 'rückfrage');

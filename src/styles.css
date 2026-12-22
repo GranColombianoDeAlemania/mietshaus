@@ -1559,3 +1559,22 @@ dl.kv dd { margin: 0; }
 .flusszahlen .wochenziel .fortschritt { display: inline-block; width: 90px; margin: 0; }
 .karte-fuss .wartet-hinweis { flex-basis: 100%; color: var(--muted); }
 .glocke-text .klein { white-space: pre-line; }
+/* Users (settings): what belongs to one person opens directly below that row. */
+tr.aufgeklappt > td { padding: 4px 0 12px; white-space: normal; }
+tr.aufgeklappt > td > .panel { margin: 0; }
+.benutzer-tabelle td.aktionen { white-space: normal; }
+.benutzer-tabelle td.aktionen button { opacity: 1; margin: 2px 0 2px 6px; }
+tr.gewaehlt > td:first-child { font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
+.link-feld { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+.link-feld input { flex: 1 1 260px; min-width: 0; padding: 7px 9px; border: 1px solid var(--line-stark); border-radius: 6px; font-family: ui-monospace, Menlo, monospace; font-size: var(--klein-2); }
+/* On the phone each user is a block: name, status, then the buttons – nothing to scroll sideways. */
+@media (max-width: 700px) {
+  .benutzer-tabelle, .benutzer-tabelle > tbody, .benutzer-tabelle > tbody > tr, .benutzer-tabelle > tbody > tr > td { display: block; width: auto; }
+  .benutzer-tabelle > thead { display: none; }
+  .benutzer-tabelle > tbody > tr { padding: 8px 0; }
+  .benutzer-tabelle > tbody > tr > td { border: 0; padding: 2px 10px; text-align: left; }
+  .benutzer-tabelle > tbody > tr:not(.aufgeklappt) > td:first-child { font-weight: 600; }
+  .benutzer-tabelle > tbody > tr:not(:last-child) { border-bottom: 1px solid var(--line); }
+  .benutzer-tabelle td.aktionen button { margin: 4px 6px 4px 0; }
+  .benutzer-tabelle tr.aufgeklappt > td { padding: 0; }
+}

@@ -22,4 +22,4 @@
 4. Runde 2: Robustheit Teil 2 – Server-Eingaben: kaputtes JSON, Unicode und NUL in Namen, Dateinamen beim Hochladen, sehr lange Texte, Typprüfung der Betragsfelder (_ct) beim allgemeinen Speichern
 
 ## Zähler
-- Funde: 78 (kritisch 0, hoch 11, mittel 32, niedrig 35) · behoben: 76 (F-069 teilweise) · entfällt: 1 (F-053) · offen: 1 (F-056) · Runde 1: 29 Backlog-Punkte erledigt · Runde 2: 8 Perspektiven erledigt (Stichtage, Rollen, Nebenläufigkeit, Mutationsprüfung, Wiedervorlage, Ablauf Miete, Hintergrundjobs, Ablauf WEG)
+- Funde: 80 (kritisch 0, hoch 11, mittel 33, niedrig 36) · behoben: 78 (F-069 teilweise) · entfällt: 1 (F-053) · offen: 1 (F-056) · Runde 1: 29 Backlog-Punkte erledigt · Runde 2: 8 Perspektiven erledigt (Stichtage, Rollen, Nebenläufigkeit, Mutationsprüfung, Wiedervorlage, Ablauf Miete, Hintergrundjobs, Ablauf WEG)
