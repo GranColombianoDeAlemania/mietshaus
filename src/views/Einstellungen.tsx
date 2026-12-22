@@ -454,7 +454,8 @@ function Festschreibung() {
         <label>Festschreiben bis <input type="date" value={bis} onChange={(ev) => setBis(ev.target.value)} /></label>
         <button onClick={async () => {
           if (e.festgeschrieben_bis && bis < e.festgeschrieben_bis) return hinweis('Eine Festschreibung kann nicht zurückgenommen werden.');
-          if (!await bestaetigen(`Alle Buchungen bis ${bis.split('-').reverse().join('.')} endgültig festschreiben?`)) return;
+          const offen = await call<number>('buchungenUngeprueft', bis);
+          if (!await bestaetigen(`${offen ? `${offen} ${offen === 1 ? 'Buchung ist' : 'Buchungen sind'} bis dahin noch ungeprüft (Buchungen → Zu prüfen). Nach dem Festschreiben lassen sie sich nur noch stornieren.\n\n` : ''}Alle Buchungen bis ${bis.split('-').reverse().join('.')} endgültig festschreiben?`)) return;
           await call('setzeEinstellungen', { festgeschrieben_bis: bis });
           reload();
         }}>Festschreiben</button>

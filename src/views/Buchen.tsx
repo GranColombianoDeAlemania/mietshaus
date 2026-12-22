@@ -1,4 +1,4 @@
-import { Lock } from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
 import { Tabelle } from '../Tabelle';
 import { useState } from 'react';
 import { betrag, call, datum, diesesJahr, euro, fehler, fehlerText, heute, parseCent, type Row } from '../api';
@@ -7,11 +7,9 @@ import { Dialog, KontoSelect, Tabs, Zeitraum } from '../ui';
 import { useAktion } from '../aktion';
 import { L } from '../navi';
 import { bestaetigen } from '../frage';
-
-type Art = 'einnahme' | 'ausgabe' | 'frei';
-type Pos = { gegen_id: number | ''; soll_id: number | ''; haben_id: number | ''; betrag: string; text: string; ust: '' | '19' | '7' };
-
-const leerePos = (): Pos => ({ gegen_id: '', soll_id: '', haben_id: '', betrag: '', text: '', ust: '' });
+import { verteilen, zeitraumText } from '../buchungsvorlagen';
+import { leerePos, VorlagenWahl, type Art, type Pos, type Vorlagenwerte } from './Buchungsvorlage';
+import { Pruefliste } from './Pruefliste';
 
 // Input tax contained in a gross amount and the deductible part of it (mixed houses: only the commercial share).
 export const vorsteuerAnteil = (brutto: number, satz: number, quote: number) => {
@@ -28,7 +26,10 @@ export function Buchen(props: { objekt: Row }) {
     sessionStorage.removeItem('buchungSuche');
     return s;
   });
-  const [rows, reload] = useLoad<Row[]>(() => call('buchungen', props.objekt.id, { von, bis, suche }), [props.objekt.id, von, bis, suche]);
+  const [ansicht, setAnsicht] = useState<'alle' | 'pruefen'>('alle');
+  const [rows, ladeBuchungen] = useLoad<Row[]>(() => call('buchungen', props.objekt.id, { von, bis, suche }), [props.objekt.id, von, bis, suche]);
+  const [ungeprueft, ladeUngeprueft] = useLoad<Row[]>(() => call('buchungenPruefliste', props.objekt.id), [props.objekt.id]);
+  const reload = () => { ladeBuchungen(); ladeUngeprueft(); };
   const [einheiten] = useLoad<Row[]>(() => call('einheiten', props.objekt.id), [props.objekt.id]);
   const [offen, setOffen] = useState(false);
   const [zuordnen, setZuordnen] = useState<Row | null>(null);
@@ -41,15 +42,18 @@ export function Buchen(props: { objekt: Row }) {
         <span className="spacer" />
         <button className="primary" onClick={() => setOffen(true)}>Neue Buchung</button>
       </div>
+      {offen && konten && (
+        <Buchungsmaske objekt={props.objekt} konten={konten} einheiten={einheiten ?? []} onDone={() => { reload(); ladeKonten(); }} onClose={() => setOffen(false)} />
+      )}
+      <Tabs tabs={[['alle', 'Alle Buchungen'], ['pruefen', `Zu prüfen (${ungeprueft?.length ?? 0})`]]} value={ansicht} onChange={setAnsicht} />
+      {ansicht === 'pruefen' && ungeprueft && <Pruefliste rows={ungeprueft} onChange={() => { reload(); ladeKonten(); }} />}
+      {ansicht === 'alle' && <>
       <div className="toolbar">
         <Zeitraum von={von} bis={bis} onChange={(a, b) => { setVon(a); setBis(b); }} />
         <input className="suche" aria-label="Buchungen durchsuchen" placeholder="Text, Beleg oder Konto suchen…" value={suche} onChange={(e) => setSuche(e.target.value)} />
         <span className="spacer" />
         <span className="hinweis klein">{rows?.length ?? 0} Buchungen</span>
       </div>
-      {offen && konten && (
-        <Buchungsmaske objekt={props.objekt} konten={konten} einheiten={einheiten ?? []} onDone={() => { reload(); ladeKonten(); }} onClose={() => setOffen(false)} />
-      )}
       <Tabelle zeilen={rows} leer="Keine Buchungen in diesem Zeitraum."
         zeilenProps={(b) => ({ className: b.gruppe ? 'split' : '', 'data-ziel': `buchung:${b.id}`, title: 'Rechtsklick für weitere Aktionen; Beleg hierher ziehen, um ihn zuzuordnen' })}
         spalten={[
@@ -58,6 +62,8 @@ export function Buchen(props: { objekt: Row }) {
           { id: 'beleg', titel: 'Beleg', sortWert: (b) => b.beleg, wert: (b) => (b.dok_id ? <L zu={{ dokument: b.dok_id, datei: b.dok_datei }} title="Beleg öffnen">{b.beleg || 'Beleg'}</L> : b.beleg) },
           { id: 'text', titel: 'Text', sortWert: (b) => b.text, wert: (b) => <>{b.text} {b.art === 'soll' && <span className="tag">Soll</span>}{b.art === 'bank' && <span className="tag">Bank</span>}
             {b.storniert ? <span className="tag fehlertext">storniert</span> : null}{b.festgeschrieben ? <span className="tag" title="festgeschriebener Zeitraum"><Lock size={11} aria-label="festgeschrieben" /></span> : null}
+            {b.pruefung === 'offen' && !b.storniert ? <span className="tag" title="Zählt schon; die Kontrolle unter „Zu prüfen“ steht noch aus">ungeprüft</span> : null}
+            {b.geprueft_am ? <span className="tag" title={`Geprüft am ${new Date(b.geprueft_am).toLocaleDateString('de-DE')}${b.geprueft_name ? ` von ${b.geprueft_name}` : ''}`}><Check size={11} aria-label="geprüft" />{b.pruefung === 'selbst' ? ' selbst geprüft' : ''}</span> : null}
             {b.einheit_bez ? <span className="tag" title={b.einheit_id ? 'Kosten dieser Einheit' : 'Einheit aus Beleg oder Projekt'}>{b.einheit_bez}</span> : null}</> },
           { id: 'soll', titel: 'Soll', klasse: 'klein', sortWert: (b) => `${b.soll_nr} ${b.soll_bez}`, wert: (b) => <L zu={b.soll_vid ? { vertrag: b.soll_vid, typ: b.soll_vtyp } : { konto: b.soll_id }}>{b.soll_nr} {b.soll_bez}</L> },
           { id: 'haben', titel: 'Haben', klasse: 'klein', sortWert: (b) => `${b.haben_nr} ${b.haben_bez}`, wert: (b) => <L zu={b.haben_vid ? { vertrag: b.haben_vid, typ: b.haben_vtyp } : { konto: b.haben_id }}>{b.haben_nr} {b.haben_bez}</L> },
@@ -84,6 +90,7 @@ export function Buchen(props: { objekt: Row }) {
                   }}>Löschen</button>
                 )}
 </>} />
+      </>}
       {zuordnen && <EinheitZuordnen buchung={zuordnen} einheiten={einheiten ?? []} onClose={() => { setZuordnen(null); reload(); }} />}
     </section>
   );
@@ -122,10 +129,31 @@ function Buchungsmaske(props: { objekt: Row; konten: Row[]; einheiten: Row[]; on
   const [kopf, setKopf] = useState({ datum: heute(), beleg: '', text: vorlage?.text ?? '', geld_id: geldStandard as number | '', einheit_id: '' as number | '' });
   const [pos, setPos] = useState<Pos[]>([{ ...leerePos(), gegen_id: vorlage?.gegen_id ?? '' }]);
   const [meldung, setMeldung] = useState('');
+  const [wahl, setWahl] = useState('');
+  // The chosen template: its text follows the date as long as nobody changed it, its split applies to a total.
+  const [werte, setWerte] = useState<Vorlagenwerte | null>(null);
+  const [gesamt, setGesamt] = useState('');
   // While a booking is on its way the button stays locked: a second tap (slow connection) would book twice.
   const [laeuft, setLaeuft] = useState(false);
 
   const setP = (i: number, p: Partial<Pos>) => setPos(pos.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  function vorlageWaehlen(w: string, v: Vorlagenwerte | null) {
+    setWahl(w);
+    if (!v) { if (!w) { setWerte(null); setGesamt(''); } return; }
+    setMeldung('');
+    setWerte(v);
+    setGesamt('');
+    setArt(v.art);
+    setPos(v.pos);
+    setKopf({ ...kopf, text: zeitraumText(v.text, kopf.datum), geld_id: v.geld_id || geldStandard, einheit_id: v.einheit_id });
+  }
+  const datumSetzen = (d: string) => setKopf({ ...kopf, datum: d, text: werte && kopf.text === zeitraumText(werte.text, kopf.datum) ? zeitraumText(werte.text, d) : kopf.text });
+  const aufteilbar = !!werte && pos.length > 1 && pos.length === werte.gewichte.length && werte.gewichte.some(Boolean);
+  function gesamtSetzen(t: string) {
+    setGesamt(t);
+    const teile = verteilen(parseCent(t), werte!.gewichte);
+    setPos(pos.map((p, i) => ({ ...p, betrag: teile[i] ? betrag(teile[i]) : '' })));
+  }
   const summe = pos.reduce((s, p) => s + parseCent(p.betrag), 0);
   // Objects with a VAT-able letting can split input tax off expenses.
   const vst19 = props.konten.find((k) => k.klasse === 'steuer' && k.kategorie === 'vorsteuer19');
@@ -137,6 +165,7 @@ function Buchungsmaske(props: { objekt: Row; konten: Row[]; einheiten: Row[]; on
     if (laeuft) return;
     setLaeuft(true);
     try {
+      if (art !== 'frei' && pos.some((p) => parseCent(p.betrag) && !p.gegen_id)) throw new Error(pos.some((p) => p.nurPerson && !p.gegen_id) ? 'Bitte den Mieter oder Eigentümer auswählen.' : 'Bitte ein Konto auswählen.');
       const positionen = pos.filter((p) => parseCent(p.betrag)).flatMap((p) => {
         const betrag_ct = parseCent(p.betrag);
         if (art === 'frei') return [{ soll_id: p.soll_id, haben_id: p.haben_id, betrag_ct, text: p.text || undefined }];
@@ -152,6 +181,9 @@ function Buchungsmaske(props: { objekt: Row; konten: Row[]; einheiten: Row[]; on
       await call('buchen', { objekt_id: props.objekt.id, datum: kopf.datum, beleg: kopf.beleg, text: kopf.text, einheit_id: art === 'einnahme' ? null : kopf.einheit_id || null, positionen });
       setMeldung(`Gebucht: ${betrag(summe)} €`);
       setPos([leerePos()]);
+      setWahl('');
+      setWerte(null);
+      setGesamt('');
       setKopf({ ...kopf, beleg: kopf.beleg && /\d+$/.test(kopf.beleg) ? kopf.beleg.replace(/\d+$/, (n) => String(Number(n) + 1).padStart(n.length, '0')) : '', text: '', einheit_id: '' });
       props.onDone();
     } catch (e) {
@@ -166,12 +198,14 @@ function Buchungsmaske(props: { objekt: Row; konten: Row[]; einheiten: Row[]; on
   return (
     <div className="panel">
       <div className="toolbar">
-        <Tabs tabs={[['einnahme', 'Zahlungseingang'], ['ausgabe', 'Ausgabe / Rechnung'], ['frei', 'Umbuchung (Soll/Haben)']]} value={art} onChange={(a) => { setArt(a); setPos([leerePos()]); }} />
+        <Tabs tabs={[['einnahme', 'Zahlungseingang'], ['ausgabe', 'Ausgabe / Rechnung'], ['frei', 'Umbuchung (Soll/Haben)']]} value={art} onChange={(a) => { setArt(a); setPos([leerePos()]); setWahl(''); setWerte(null); setGesamt(''); }} />
         <span className="spacer" />
         <button onClick={props.onClose}>Schließen</button>
       </div>
+      <VorlagenWahl objekt={props.objekt} konten={props.konten} einheiten={props.einheiten} wahl={wahl} onWahl={vorlageWaehlen} aktuell={{ art, text: kopf.text, geld_id: kopf.geld_id, einheit_id: kopf.einheit_id, pos }} />
+      {werte?.hinweis && <p className="hinweis">{werte.hinweis}</p>}
       <div className="maske">
-        <label>Datum<input type="date" value={kopf.datum} onChange={(e) => setKopf({ ...kopf, datum: e.target.value })} /></label>
+        <label>Datum<input type="date" value={kopf.datum} onChange={(e) => datumSetzen(e.target.value)} /></label>
         <label>Beleg-Nr.<input value={kopf.beleg} onChange={(e) => setKopf({ ...kopf, beleg: e.target.value })} /></label>
         <label className="breit">Buchungstext<input value={kopf.text} onChange={(e) => setKopf({ ...kopf, text: e.target.value })} placeholder="z. B. Miete März, Rechnung Stadtwerke" /></label>
         {art !== 'frei' && (
@@ -187,6 +221,7 @@ function Buchungsmaske(props: { objekt: Row; konten: Row[]; einheiten: Row[]; on
             </select>
           </label>
         )}
+        {aufteilbar && <label title="Verteilt den Betrag im gespeicherten Verhältnis auf die Zeilen; jede Zeile lässt sich danach ändern">Gesamtbetrag € (wird aufgeteilt)<input className="num" inputMode="decimal" value={gesamt} onChange={(e) => gesamtSetzen(e.target.value)} /></label>}
       </div>
       <table className="positionen">
         <thead>
@@ -204,7 +239,7 @@ function Buchungsmaske(props: { objekt: Row; konten: Row[]; einheiten: Row[]; on
                   <td><KontoSelect konten={props.konten} value={p.haben_id} onChange={(id) => setP(i, { haben_id: id })} /></td>
                 </>
               ) : (
-                <td><KontoSelect konten={props.konten} klassen={gegenKlassen} value={p.gegen_id} onChange={(id) => setP(i, { gegen_id: id })} />
+                <td><KontoSelect konten={props.konten} klassen={p.nurPerson ? ['person'] : gegenKlassen} leer={p.nurPerson ? (props.objekt.art === 'weg' ? 'Eigentümer auswählen' : props.objekt.art === 'miete' ? 'Mieter auswählen' : 'Mieter oder Eigentümer auswählen') : undefined} value={p.gegen_id} onChange={(id) => setP(i, { gegen_id: id })} />
                   {art === 'einnahme' && p.gegen_id && <KontoHinweis konto={props.konten.find((k) => k.id === p.gegen_id)} betrag_ct={parseCent(p.betrag)} datum={kopf.datum} />}</td>
               )}
               <td><input value={p.text} onChange={(e) => setP(i, { text: e.target.value })} /></td>

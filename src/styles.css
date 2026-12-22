@@ -1594,3 +1594,19 @@ tr.gewaehlt > td:first-child { font-weight: 600; box-shadow: inset 3px 0 var(--a
 .notfallcodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 20px; margin: 10px 0; padding: 0; list-style: none; font: 15px/1.8 ui-monospace, Menlo, monospace; user-select: text; }
 .einstieg .checkliste li { flex-wrap: wrap; }
 .einstieg .checkliste .text { flex: 1 1 220px; }
+
+/* Gaps of a letter as fields (E-22). */
+.luecken { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+
+/* Booking templates and the bookings waiting for a check (E-22). */
+.maske .vorlage-knoepfe { grid-column: span 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.zu-pruefen { list-style: none; margin: 0; padding: 0; }
+.zu-pruefen li { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+.zu-pruefen li > input { margin-top: 4px; }
+.zu-pruefen .inhalt { flex: 1 1 260px; min-width: 0; }
+.zu-pruefen .kopf { display: flex; justify-content: space-between; gap: 12px; }
+.zu-pruefen .kopf b:first-child { min-width: 0; overflow-wrap: anywhere; }
+.zu-pruefen .kopf .num { white-space: nowrap; }
+.zu-pruefen .knoepfe { display: flex; gap: 8px; }
+/* On a phone the second column stands below the first instead of running out of the screen. */
+@media (max-width: 760px) { .zweispaltig { grid-template-columns: minmax(0, 1fr); } }

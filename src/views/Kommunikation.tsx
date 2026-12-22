@@ -7,6 +7,7 @@ import { Liste } from '../Liste';
 import { Tabs } from '../ui';
 import { FormDialog, type Field } from '../Form';
 import { absaetze, alsPdf, brief, briefAbsender, esc, empfaengerVon, zahlungsAbsender } from '../dokument';
+import { auswahlVorlagen, fuellen, GRUPPEN, luecken, STANDARDVORLAGEN } from '../briefvorlagen';
 import { girocode } from '../girocode';
 import { L } from '../navi';
 import { bestaetigen, hinweis } from '../frage';
@@ -22,43 +23,6 @@ export const PLATZHALTER: [string, string][] = [
   ['rueckstand', 'Überfälliger Betrag'], ['offene_monate', 'Liste der offenen Monate mit Beträgen'],
   ['kaution', 'Vereinbarte Kaution'], ['kaution_bestand', 'Erfasste Kaution'], ['eigentuemer', 'Eigentümer der Einheit'],
   ['iban_objekt', 'IBAN des Objektkontos'], ['frist_14', 'Datum in 14 Tagen'], ['datum', 'Heutiges Datum'], ['verwalter', 'Name und Anschrift des Verwalters'],
-];
-
-const UNTERSCHRIFT_ZEILE = '\n\n\n______________________________\nOrt, Datum, Unterschrift';
-
-const STANDARDVORLAGEN = [
-  { titel: 'Wohnungsgeberbestätigung (§ 19 BMG)', kategorie: 'Bescheinigung', betreff: 'Wohnungsgeberbestätigung nach § 19 Bundesmeldegesetz',
-    text: 'Hiermit bestätige ich als Wohnungsgeber den Einzug in die folgende Wohnung:\n\nAnschrift der Wohnung: {objekt_anschrift}, {einheit} ({lage})\nArt des meldepflichtigen Vorgangs: Einzug\nDatum des Einzugs: {beginn}\n\nName der meldepflichtigen Person(en): {name}\n\nName und Anschrift des Wohnungsgebers: {verwalter}\nEigentümer der Wohnung (falls nicht der Wohnungsgeber): {eigentuemer}\n\nIch bestätige, dass die oben genannte(n) Person(en) in die angegebene Wohnung tatsächlich eingezogen ist bzw. sind.\n\nHinweis: Es ist verboten, eine Wohnanschrift für eine Anmeldung anzubieten oder zur Verfügung zu stellen, wenn ein tatsächlicher Bezug der Wohnung weder stattfindet noch beabsichtigt ist (§ 19 Abs. 6 BMG). Ein Verstoß ist eine Ordnungswidrigkeit und kann mit einer Geldbuße bis zu 50.000 Euro geahndet werden (§ 54 BMG).' + UNTERSCHRIFT_ZEILE + ' des Wohnungsgebers' },
-  { titel: 'Mietbescheinigung', kategorie: 'Bescheinigung', betreff: 'Mietbescheinigung',
-    text: 'Hiermit bestätigen wir, dass das Mietverhältnis mit {name} über die Wohnung {einheit} im Objekt {objekt_anschrift} (Wohnfläche {flaeche} m²) seit dem {beginn} besteht.\n\nDie monatliche Miete setzt sich wie folgt zusammen:\nKaltmiete: {kaltmiete}\nBetriebskostenvorauszahlung: {bk_vz}\nHeizkostenvorauszahlung: {hk_vz}\nGesamtmiete: {gesamtmiete}' + UNTERSCHRIFT_ZEILE + ' des Vermieters' },
-  { titel: 'Mietschuldenfreiheitsbescheinigung', kategorie: 'Bescheinigung', betreff: 'Mietschuldenfreiheitsbescheinigung',
-    text: 'Hiermit bestätigen wir, dass das Mietverhältnis mit {name} über die Wohnung {einheit}, {objekt_anschrift}, seit dem {beginn} besteht. Die monatliche Gesamtmiete beträgt derzeit {gesamtmiete} (Kaltmiete {kaltmiete} zuzüglich Vorauszahlungen).\n\nMit Stand vom {datum} bestehen aus dem Mietverhältnis keine Mietrückstände.\n\nDiese Bescheinigung wird auf Wunsch der Mieterseite ausgestellt.' + UNTERSCHRIFT_ZEILE + ' des Vermieters' },
-  { titel: 'Zahlungserinnerung', kategorie: 'Miete', betreff: 'Zahlungserinnerung – {einheit}, {objekt}',
-    text: 'sicher ist es Ihrer Aufmerksamkeit entgangen: Für Ihre Wohnung {einheit} sind folgende Zahlungen noch offen:\n\n{offene_monate}\nGesamt: {rueckstand}\n\nBitte überweisen Sie den Betrag bis zum {frist_14} auf unser Konto {iban_objekt}.\n\nSollten Sie inzwischen gezahlt haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.' },
-  { titel: 'Abmahnung unpünktliche Mietzahlung', kategorie: 'Miete', betreff: 'Abmahnung wegen unpünktlicher Mietzahlung – {einheit}',
-    text: 'die Miete ist nach Ihrem Mietvertrag und § 556b Abs. 1 BGB spätestens bis zum dritten Werktag eines Monats im Voraus zu zahlen. In den folgenden Monaten ist Ihre Zahlung verspätet bei uns eingegangen:\n\n[Monat – Eingang am …]\n[Monat – Eingang am …]\n\nWir mahnen Sie hiermit ab und fordern Sie auf, die Miete künftig pünktlich zu zahlen. Gehen weitere Zahlungen verspätet ein, behalten wir uns vor, das Mietverhältnis fristlos, hilfsweise ordentlich zu kündigen (§ 543 Abs. 1, § 573 Abs. 2 Nr. 1 BGB).' },
-  { titel: 'Abmahnung Verstoß gegen die Hausordnung', kategorie: 'Miete', betreff: 'Abmahnung – {einheit}, {objekt}',
-    text: 'wir haben festgestellt bzw. es wurde uns mitgeteilt, dass [Beschreibung des Verhaltens mit Datum und Uhrzeit].\n\nDieses Verhalten verstößt gegen [§ … Ihres Mietvertrags / Nr. … der Hausordnung].\n\nWir mahnen Sie hiermit ab und fordern Sie auf, dies künftig zu unterlassen. Im Wiederholungsfall behalten wir uns weitere rechtliche Schritte bis hin zur Kündigung des Mietverhältnisses vor.' },
-  { titel: 'Ankündigung Modernisierung (§ 555c BGB)', kategorie: 'Miete', betreff: 'Ankündigung einer Modernisierungsmaßnahme – {objekt}',
-    text: 'hiermit kündigen wir Ihnen nach § 555c BGB folgende Modernisierungsmaßnahme an:\n\nArt und voraussichtlicher Umfang: [Beschreibung der Maßnahme in wesentlichen Zügen]\nVoraussichtlicher Beginn: [Datum – mindestens drei Monate nach Zugang dieses Schreibens]\nVoraussichtliche Dauer: [Dauer]\nVoraussichtliche Mieterhöhung nach § 559 BGB: [Betrag] € monatlich\nVoraussichtliche künftige Betriebskosten: [Betrag] € monatlich\n\nHinweis zu Ihrem Härteeinwand: Umstände, die für Sie oder Ihre Haushaltsangehörigen eine Härte im Hinblick auf die Duldung der Maßnahme oder die Mieterhöhung begründen, teilen Sie uns bitte bis zum Ablauf des Monats, der auf den Zugang dieser Ankündigung folgt, in Textform mit (§ 555d Abs. 3 BGB).' },
-  { titel: 'Ankündigung Erhaltungsmaßnahme (§ 555a BGB)', kategorie: 'Miete', betreff: 'Ankündigung von Erhaltungsmaßnahmen',
-    text: 'hiermit kündigen wir Ihnen folgende Erhaltungsmaßnahme an:\n\nArt der Arbeiten: [Beschreibung]\nVoraussichtlicher Beginn: [Datum]\nVoraussichtliche Dauer: [Dauer]\n\nWir bitten Sie, den Handwerkern Zugang zur Wohnung {einheit} zu gewähren, und bemühen uns, die Beeinträchtigungen so gering wie möglich zu halten.' },
-  { titel: 'Anpassung der Vorauszahlungen (§ 560 Abs. 4 BGB)', kategorie: 'Miete', betreff: 'Anpassung Ihrer Betriebskostenvorauszahlungen – {einheit}',
-    text: 'auf Grundlage der Betriebskostenabrechnung für [Jahr] passen wir Ihre monatlichen Vorauszahlungen nach § 560 Abs. 4 BGB auf eine angemessene Höhe an:\n\nBetriebskosten-Vorauszahlung: bisher {bk_vz}, künftig [Betrag] €\nHeizkosten-Vorauszahlung: bisher {hk_vz}, künftig [Betrag] €\n\nDie neuen Vorauszahlungen gelten ab der ersten Fälligkeit nach Zugang dieses Schreibens, also ab dem [Datum]. Ihre Kaltmiete bleibt unverändert.' },
-  { titel: 'Erlaubnis zur Untervermietung (§ 553 BGB)', kategorie: 'Miete', betreff: 'Erlaubnis zur Untervermietung – {einheit}',
-    text: 'Sie haben uns um Erlaubnis gebeten, einen Teil Ihrer Wohnung {einheit} unterzuvermieten. Hiermit erlauben wir Ihnen, [Raum/Räume] ab dem [Datum] an [Name der Person] unterzuvermieten.\n\nDie Erlaubnis gilt nur für die genannte Person und kann aus wichtigem Grund widerrufen werden. Sie bleiben uns gegenüber für alle Pflichten aus dem Mietvertrag verantwortlich; ein Verschulden der Untermieterin oder des Untermieters wird Ihnen zugerechnet (§ 540 Abs. 2 BGB).\n\nBitte beachten Sie: Für die Anmeldung beim Bürgeramt stellen in diesem Fall Sie als Hauptmieter die Wohnungsgeberbestätigung aus.' },
-  { titel: 'Zustimmung zur Tierhaltung', kategorie: 'Miete', betreff: 'Zustimmung zur Tierhaltung – {einheit}',
-    text: 'Sie haben uns um Zustimmung gebeten, in Ihrer Wohnung {einheit} folgendes Tier zu halten: [Tierart, Rasse, Name].\n\nWir stimmen der Haltung dieses Tieres zu. Die Zustimmung gilt nur für das genannte Tier. Wir können sie widerrufen, wenn von dem Tier erhebliche Störungen oder Gefahren für Mitbewohner oder Nachbarn ausgehen oder Schäden an der Wohnung entstehen. Für Schäden durch das Tier haften Sie; wir empfehlen eine Tierhalter-Haftpflichtversicherung.' },
-  { titel: 'Bestätigung Kautionseingang', kategorie: 'Miete', betreff: 'Bestätigung Ihrer Mietkaution – {einheit}',
-    text: 'wir bestätigen den Eingang Ihrer Mietkaution über {kaution_bestand}.\n\nDie Kaution legen wir getrennt von unserem Vermögen bei einem Kreditinstitut zu dem für Spareinlagen mit dreimonatiger Kündigungsfrist üblichen Zinssatz an (§ 551 Abs. 3 BGB). Die Zinsen stehen Ihnen zu und erhöhen die Sicherheit.' },
-  { titel: 'Ankündigung Zählerablesung', kategorie: 'Allgemein', betreff: 'Ankündigung der Zählerablesung',
-    text: 'am [Datum] zwischen [Uhrzeit] werden die Zählerstände in Ihrer Wohnung {einheit} abgelesen. Bitte ermöglichen Sie den Zugang zu den Zählern oder hinterlegen Sie einen Schlüssel bei einer Vertrauensperson.\n\nVielen Dank für Ihre Mithilfe.' },
-  { titel: 'Hausmitteilung', kategorie: 'Allgemein', betreff: 'Information für alle Bewohner – {objekt}',
-    text: 'wir möchten Sie über Folgendes informieren:\n\n[Text]\n\nBei Fragen erreichen Sie uns gerne.' },
-  { titel: 'Hausgeld-Zahlungserinnerung', kategorie: 'WEG', betreff: 'Zahlungserinnerung Hausgeld – {einheit}, {objekt}',
-    text: 'für Ihre Einheit {einheit} sind folgende Hausgeldzahlungen noch offen:\n\n{offene_monate}\nGesamt: {rueckstand}\n\nDas Hausgeld ist nach dem beschlossenen Wirtschaftsplan monatlich im Voraus fällig. Bitte überweisen Sie den Betrag bis zum {frist_14} auf das Konto der Gemeinschaft {iban_objekt}.\n\nSollten Sie inzwischen gezahlt haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.' },
-  { titel: 'Beschluss im Umlaufverfahren (§ 23 Abs. 3 WEG)', kategorie: 'WEG', betreff: 'Beschlussfassung im Umlaufverfahren – {objekt}',
-    text: 'die Verwaltung bittet um Beschlussfassung ohne Versammlung über folgenden Antrag:\n\n[Wortlaut des Beschlussantrags]\n\nBegründung: [kurze Erläuterung]\n\nEin Beschluss im Umlaufverfahren kommt nur zustande, wenn alle Wohnungseigentümer ihre Zustimmung in Textform erklären, zum Beispiel per E-Mail oder mit diesem unterschriebenen Schreiben (§ 23 Abs. 3 WEG). Bitte senden Sie Ihre Erklärung bis zum [Datum] zurück.\n\n☐ Ich stimme dem Antrag zu.\n☐ Ich stimme dem Antrag nicht zu.' + UNTERSCHRIFT_ZEILE + ' ({name}, {einheit})' },
 ];
 
 const euroFmt = (ct: number) => euro(ct);
@@ -82,6 +46,10 @@ function werte(p: Row, v: Row | null, b: Row | null, objekt: Row, einst: Row, ak
     datum: datum(heute()), verwalter: [einst.verwalter_name, einst.verwalter_strasse, [einst.verwalter_plz, einst.verwalter_ort].filter(Boolean).join(' ')].filter(Boolean).join(', '),
   };
 }
+// Placeholders of the text that have no value for this recipient, by their description. Names that may well be empty are left out.
+const DARF_FEHLEN = new Set(['ende', 'lage', 'vorname', 'eigentuemer', 'strasse', 'plz_ort']);
+const ohneWert = (t: string, w: Record<string, string>) => [...new Set([...t.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))]
+  .filter((k) => k in w && !w[k].trim() && !DARF_FEHLEN.has(k)).map((k) => PLATZHALTER.find(([p]) => p === k)?.[1] ?? k);
 // Empty values leave no "()" and no space before a full stop or comma behind.
 const ersetze = (t: string, w: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k) => (k in w ? w[k] : m)).replace(/ \(\)/g, '').replace(/ +([.,;:])/g, '$1');
 
@@ -141,7 +109,8 @@ export function Briefe(props: { objekt: Row; modus: Modus }) {
 }
 
 function Schreiben(props: { objekt: Row; modus: Modus }) {
-  const [vorlagen] = useLoad<Row[]>(() => call('liste', 'vorlagen', {}, 'titel'), []);
+  const [vorlagen, vorlagenNeu] = useLoad<Row[]>(() => call('liste', 'vorlagen', {}, 'titel'), []);
+  const [adressbuch] = useLoad<Row[]>(() => call('personen'), []);
   const [mieter] = useLoad<Row[]>(() => call('vertraege', 'mietverhaeltnisse', props.objekt.id), [props.objekt.id]);
   const [eigner] = useLoad<Row[]>(() => call('vertraege', 'eigentum', props.objekt.id), [props.objekt.id]);
   const [kontakte] = useLoad<Row[]>(() => call('rollenListe', props.objekt.id), [props.objekt.id]);
@@ -149,6 +118,10 @@ function Schreiben(props: { objekt: Row; modus: Modus }) {
   const [text, setText] = useState('');
   const [kategorie, setKategorie] = useState<string | null>(null);
   const [titel, setTitel] = useState('');
+  const [eingaben, setEingaben] = useState<Record<string, string>>({});
+  const [speichernOffen, setSpeichernOffen] = useState(false);
+  // People from the address book added for this letter (an authority, an insurance company).
+  const [weitere, setWeitere] = useState<Row[]>([]);
   // A person or contract page can open this page with the recipient already ticked.
   const [auswahl, setAuswahl] = useState<Record<string, boolean>>(() => {
     try {
@@ -162,12 +135,31 @@ function Schreiben(props: { objekt: Row; modus: Modus }) {
     ...(props.objekt.art !== 'weg' ? (mieter ?? []).filter((v) => v.aktuell).map((v) => ({ key: `m${v.id}`, typ: 'miete', v, person_id: v.person_id, label: `${v.name} – ${v.einheit}`, gruppe: 'Mieter' })) : []),
     ...(props.objekt.art !== 'miete' ? (eigner ?? []).filter((v) => v.aktuell).map((v) => ({ key: `e${v.id}`, typ: 'weg', v, person_id: v.person_id, label: `${v.name} – ${v.einheit}`, gruppe: 'Eigentümer' })) : []),
     ...(kontakte ?? []).map((k) => ({ key: `r${k.id}`, typ: null, v: null, person_id: k.person_id, label: `${k.name} (${k.rolle})`, gruppe: 'Ansprechpartner' })),
+    ...weitere.map((p) => ({ key: `p${p.id}`, typ: null, v: null, person_id: p.id, label: personName(p), gruppe: 'Weitere' })),
   ];
+  const gruppen = auswahlVorlagen((vorlagen ?? []) as Parameters<typeof auswahlVorlagen>[0], props.objekt.art);
+  const felder = luecken(betreff, text);
+  const waehle = (t: string) => {
+    const v = gruppen.flatMap((g) => g.vorlagen).find((x) => x.titel === t);
+    setTitel(t); setEingaben({}); setKategorie(v?.kategorie ?? null);
+    if (v) { setBetreff(v.betreff); setText(v.text); }
+  };
+  async function speichern(w: Row) {
+    const name = String(w.titel).trim();
+    const da = vorlagen?.find((v) => v.titel === name);
+    if (da && !await bestaetigen(`Die Vorlage „${name}“ gibt es schon. Durch diesen Text ersetzen?`)) return;
+    await call('save', 'vorlagen', { ...(da ? { id: da.id } : {}), titel: name, kategorie: w.kategorie, betreff, text });
+    setTitel(name); setKategorie(w.kategorie); setSpeichernOffen(false); vorlagenNeu();
+  }
   const gewaehlt = empfaenger.filter((e) => auswahl[e.key]);
   const gruppeWaehlen = (g: string, an: boolean) => setAuswahl({ ...auswahl, ...Object.fromEntries(empfaenger.filter((e) => e.gruppe === g).map((e) => [e.key, an])) });
 
   async function erstellen() {
     try {
+      // Nothing goes out with a [gap] in it by accident.
+      const leer = felder.filter((f) => !eingaben[f.schluessel]?.trim());
+      if (leer.length && !await bestaetigen(`Noch nicht ausgefüllt:\n\n${leer.map((f) => `– ${f.name}`).join('\n')}\n\nDie Stellen stehen dann in eckigen Klammern im Brief. Trotzdem erstellen?`)) return;
+      const [betreffFertig, textFertig] = fuellen([betreff, text], eingaben);
       const einst = await call('einstellungen');
       const seiten = [];
       for (const e of gewaehlt) {
@@ -176,9 +168,12 @@ function Schreiben(props: { objekt: Row; modus: Modus }) {
         // A certificate of no arrears must not go out while something is overdue.
         if (/keine Mietrückstände/.test(text) && (d.akte?.vertrag?.ueberfaellig_ct ?? 0) > 0
           && !await bestaetigen(`${e.label}: Es sind ${euro(d.akte!.vertrag.ueberfaellig_ct)} überfällig – die Bescheinigung „keine Mietrückstände“ wäre falsch. Trotzdem erstellen?`)) continue;
-        seiten.push(briefSeite({ text, betreff, kategorie, einst, ...d, objekt: props.objekt }));
+        const fehlt = ohneWert(`${betreff}\n${text}`, werte(d.p, d.v, d.b, props.objekt, einst, d.akte));
+        if (fehlt.length && !await bestaetigen(`${e.label}: Dazu fehlen Angaben, die Stellen bleiben im Brief leer:\n\n${fehlt.map((x) => `– ${x}`).join('\n')}\n\nTrotzdem erstellen?`)) continue;
+        seiten.push(briefSeite({ text: textFertig, betreff: betreffFertig, kategorie, einst, ...d, objekt: props.objekt }));
       }
-      const name = (titel || betreff).replace(/\{\w+\}/g, '').replace(/[\s,–-]+$/, '').replace(/\s+[–-]\s*(,\s*)?$/, '').trim() || 'Brief';
+      if (!seiten.length) return;
+      const name = (titel || betreff).replace(/\{\w+\}|\[[^\]]*\]/g, '').replace(/[\s,–-]+$/, '').replace(/\s+[–-]\s*(,\s*)?$/, '').trim() || 'Brief';
       await alsPdf(seiten, `${name} ${props.objekt.bezeichnung}`);
     } catch (e) {
       fehler(e);
@@ -188,8 +183,9 @@ function Schreiben(props: { objekt: Row; modus: Modus }) {
   async function email() {
     const mails = (await Promise.all(gewaehlt.map((e) => call('get', 'personen', e.person_id)))).map((p) => p.email).filter(Boolean);
     if (!mails.length) return hinweis('Keiner der gewählten Empfänger hat eine E-Mail-Adresse.');
+    const [betreffFertig, textFertig] = fuellen([betreff, text], eingaben);
     // Recipients go into BCC so they do not see each other's addresses.
-    window.hv.extern(`mailto:?bcc=${encodeURIComponent(mails.join(','))}&subject=${encodeURIComponent(ersetze(betreff, { objekt: props.objekt.bezeichnung }))}&body=${encodeURIComponent(ersetze(text, { objekt: props.objekt.bezeichnung, anrede: 'Guten Tag,' }))}`);
+    window.hv.extern(`mailto:?bcc=${encodeURIComponent(mails.join(','))}&subject=${encodeURIComponent(ersetze(betreffFertig, { objekt: props.objekt.bezeichnung }))}&body=${encodeURIComponent(ersetze(textFertig, { objekt: props.objekt.bezeichnung, anrede: 'Guten Tag,' }))}`);
   }
 
   return (
@@ -197,19 +193,38 @@ function Schreiben(props: { objekt: Row; modus: Modus }) {
       <div className="panel">
         <div className="maske">
           <label className="breit">Vorlage
-            <select defaultValue="" onChange={(e) => { const v = vorlagen?.find((x) => x.id === Number(e.target.value)); setKategorie(v?.kategorie ?? null); setTitel(v?.titel ?? ''); if (v) { setBetreff(v.betreff ?? ''); setText(v.text ?? ''); } }}>
+            <select value={titel} onChange={(e) => waehle(e.target.value)}>
               <option value="">– freier Brief –</option>
-              {vorlagen?.map((v) => <option key={v.id} value={v.id}>{v.titel}</option>)}
+              {gruppen.map((g) => <optgroup key={g.name} label={g.name}>{g.vorlagen.map((v) => <option key={v.titel} value={v.titel}>{v.titel}{v.eigen ? ' (eigene)' : ''}</option>)}</optgroup>)}
             </select>
           </label>
           <label className="breit">Betreff<input value={betreff} onChange={(e) => setBetreff(e.target.value)} /></label>
         </div>
+        {felder.length > 0 && (
+          <fieldset className="grid luecken">
+            <legend>Bitte ausfüllen</legend>
+            {felder.map((f) => {
+              const doppelt = felder.filter((x) => x.name === f.name).length > 1;
+              const wert = eingaben[f.schluessel] ?? '';
+              const setzen = (w: string) => setEingaben({ ...eingaben, [f.schluessel]: w });
+              return (
+                <label key={f.schluessel} className={f.art === 'lang' ? 'wide' : undefined}>{f.name}{doppelt && f.davor && <span className="hinweis klein"> … {f.davor}</span>}
+                  {f.art === 'lang' ? <textarea rows={3} value={wert} onChange={(e) => setzen(e.target.value)} />
+                    : f.art === 'datum' ? <input type="date" value={wert.split('.').reverse().join('-')} onChange={(e) => setzen(e.target.value ? datum(e.target.value) : '')} />
+                      : <input value={wert} onChange={(e) => setzen(e.target.value)} />}
+                </label>
+              );
+            })}
+          </fieldset>
+        )}
         <textarea className="brieftext" rows={16} aria-label="Brieftext" value={text} onChange={(e) => setText(e.target.value)} placeholder="Brieftext. Platzhalter wie {name}, {einheit} oder {kaltmiete} werden je Empfänger ersetzt." />
-        <details className="klein"><summary>Platzhalter</summary>{PLATZHALTER.map(([k, l]) => <div key={k}><code>{`{${k}}`}</code> {l}</div>)}</details>
+        <details className="klein"><summary>Platzhalter</summary>{PLATZHALTER.map(([k, l]) => <div key={k}><code>{`{${k}}`}</code> {l}</div>)}
+          <div><code>[Beliebiger Text]</code> wird oben zu einem Eingabefeld, „[Datum …]“ zu einem Datumsfeld</div></details>
+        <div className="buttons"><span className="spacer" /><button disabled={!text.trim()} onClick={() => setSpeichernOffen(true)}>Als eigene Vorlage speichern…</button></div>
       </div>
       <div className="panel">
         <h3>Empfänger ({gewaehlt.length})</h3>
-        {['Mieter', 'Eigentümer', 'Ansprechpartner'].map((g) => {
+        {['Mieter', 'Eigentümer', 'Ansprechpartner', 'Weitere'].map((g) => {
           const es = empfaenger.filter((e) => e.gruppe === g);
           if (!es.length) return null;
           return (
@@ -219,12 +234,24 @@ function Schreiben(props: { objekt: Row; modus: Modus }) {
             </div>
           );
         })}
+        <div className="grid"><label className="wide">Aus dem Adressbuch hinzufügen
+          <select value="" onChange={(e) => {
+            const p = adressbuch?.find((x) => x.id === Number(e.target.value));
+            if (p) { setWeitere([...weitere, p]); setAuswahl({ ...auswahl, [`p${p.id}`]: true }); }
+          }}>
+            <option value="">– z. B. Behörde, Versicherung, Handwerker –</option>
+            {(adressbuch ?? []).filter((p) => !empfaenger.some((x) => x.person_id === p.id)).map((p) => <option key={p.id} value={p.id}>{personName(p)}</option>)}
+          </select>
+        </label></div>
         <div className="buttons">
           <button disabled={!gewaehlt.length} onClick={email}>Als E-Mail…</button>
           <span className="spacer" />
           <button className="primary" disabled={!gewaehlt.length || !text.trim()} onClick={erstellen}>{gewaehlt.length > 1 ? `${gewaehlt.length} Briefe` : 'Brief'} als PDF</button>
         </div>
       </div>
+      {speichernOffen && <FormDialog title="Als eigene Vorlage speichern" row={{ titel, kategorie: GRUPPEN.includes(kategorie ?? '') ? kategorie : 'Allgemein' }}
+        fields={[{ key: 'titel', label: 'Name der Vorlage', required: true, wide: true }, { key: 'kategorie', label: 'Gruppe in der Auswahl', type: 'select', required: true, options: GRUPPEN.map((g) => [g, g]) }]}
+        onSave={speichern} onClose={() => setSpeichernOffen(false)} />}
     </div>
   );
 }
@@ -233,23 +260,22 @@ function Vorlagen() {
   return (
     <Liste titel="" table="vorlagen" order="titel" neuLabel="Neue Vorlage"
       kopf={(rows, reload) => {
-        const fehlend = STANDARDVORLAGEN.filter((v) => !rows.some((r) => r.titel === v.titel));
         // Built-in templates whose stored copy differs (older version or edited by the user).
         const anders = STANDARDVORLAGEN.map((v) => [v, rows.find((r) => r.titel === v.titel)] as const).filter(([v, r]) => r && (r.text !== v.text || r.betreff !== v.betreff));
         return (
           <>
-            {fehlend.length > 0 && <button onClick={async () => { for (const v of fehlend) await call('save', 'vorlagen', v); reload(); }}>{fehlend.length} Musterbriefe ergänzen</button>}
+            <span className="hinweis klein">Die {STANDARDVORLAGEN.length} mitgelieferten Briefe stehen unter „Brief schreiben“ bereit. Hier liegen nur deine eigenen und geänderten.</span>
             {anders.length > 0 && <button title={anders.map(([v]) => v.titel).join('\n')} onClick={async () => {
               if (!await bestaetigen(`${anders.length} Vorlage(n) auf den aktuellen Muster-Text setzen? Eigene Änderungen daran gehen verloren:\n\n${anders.map(([v]) => v.titel).join('\n')}`)) return;
-              for (const [v, r] of anders) await call('save', 'vorlagen', { ...v, id: r!.id });
+              for (const [v, r] of anders) await call('save', 'vorlagen', { id: r!.id, titel: v.titel, kategorie: v.kategorie, betreff: v.betreff, text: v.text });
               reload();
             }}>{anders.length} Muster aktualisieren</button>}
           </>
         );
       }}
       spalten={[['Titel', (r) => r.titel], ['Kategorie', (r) => r.kategorie], ['Betreff', (r) => r.betreff]]}
-      fields={[{ key: 'titel', label: 'Titel', required: true }, { key: 'kategorie', label: 'Kategorie' }, { key: 'betreff', label: 'Betreff', wide: true },
-        { key: 'text', label: 'Text (Platzhalter in geschweiften Klammern, z. B. {name})', type: 'textarea' }]} />
+      fields={[{ key: 'titel', label: 'Titel', required: true }, { key: 'kategorie', label: 'Kategorie (Gruppe in der Auswahl)' }, { key: 'betreff', label: 'Betreff', wide: true },
+        { key: 'text', label: 'Text ({name} wird je Empfänger ersetzt, [Datum des Termins] wird zum Eingabefeld)', type: 'textarea' }]} />
   );
 }
 

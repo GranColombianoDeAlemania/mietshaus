@@ -998,6 +998,17 @@ function client(adresse) {
       if (!r.ok) throw Object.assign(new Error(j.fehler), { status: r.status });
       return j.wert;
     };
+    // E-22: Anna books, Ben checks; the server tells who is who.
+    {
+      const haus = await mit(anna, 'privat', 'neuesObjekt', { bezeichnung: 'Prüfweg 1', art: 'miete', strasse: 'Prüfweg 1', plz: '10115', ort: 'Berlin' });
+      const kt = await mit(anna, 'privat', 'konten', haus), nr = (n) => kt.find((k) => Number(k.nr) === n).id;
+      const neu = (wer) => mit(wer, 'privat', 'buchen', { objekt_id: haus, datum: '2026-05-01', text: 'Grundsteuer', positionen: [{ soll_id: nr(40100), haben_id: nr(1200), betrag_ct: 5000 }] });
+      const vonAnna = await neu(anna), vonBen = await neu(ben);
+      pruefe('E-22 Prüfliste zeigt jedem, was er selbst gebucht hat', JSON.stringify((await mit(ben, 'privat', 'buchungenPruefliste', haus)).map((b) => b.eigene)) === '[false,true]');
+      await mit(ben, 'privat', 'buchungenPruefen', [vonAnna, vonBen]);
+      const stand = (await mit(anna, 'privat', 'buchungen', haus)).sort((a, b) => a.id - b.id).map((b) => b.pruefung);
+      pruefe('E-22 Fremde Buchung „geprüft“, eigene „selbst geprüft“', JSON.stringify(stand) === '["geprueft","selbst"]', JSON.stringify(stand));
+    }
     const wegHaus = await mit(anna, 'weg', 'neuesObjekt', { bezeichnung: 'WEG Rollenweg 1', art: 'weg', strasse: 'Rollenweg 1', plz: '10115', ort: 'Berlin' });
     const sieht = async (welt) => (await mit(ben, welt, 'objekte', 'weg')).some((x) => x.id === wegHaus);
     pruefe('E-14 Ohne Begrenzung sieht Ben das WEG-Haus', await sieht('weg'));

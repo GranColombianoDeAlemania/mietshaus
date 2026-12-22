@@ -101,6 +101,8 @@ module.exports = [
   T('Buchung erfassen', 'buchen buchung neu ausgabe einnahme erfassen', 'buchen', 'Unter Buchungen → „Neue Buchung“: Datum, Konten, Betrag, Text; aus dem Postfach bucht „Beleg buchen“ eine Rechnung mit Beleg.'),
   T('Rechnung buchen', 'rechnung buchen beleg bezahlen handwerker', 'postfach', 'Im Postfach das Dokument öffnen, Kostenart und Geldkonto wählen und „Buchen“. Der Beleg hängt an der Buchung.'),
   T('Bekannte Rechnungen auf einmal buchen', 'wie bisher bekannte rechnungen mehrere buchen automatisch', 'postfach', 'Rechnungen von Absendern, die schon zweimal gleich gebucht wurden, bucht „n bekannte Rechnungen buchen“ auf einmal.'),
+  T('Buchungsvorlagen', 'buchungsvorlage vorlage buchen fertig muster konto welches', 'buchen', 'Buchungen → „Neue Buchung“ → „Vorlage“: Fall wählen, z. B. Grundsteuer oder Miete eingegangen, dann nur noch Betrag und Datum. „Als Vorlage speichern…“ merkt eigene Fälle samt Aufteilung.'),
+  T('Buchungen prüfen', 'prüfen geprüft ungeprüft kontrolle kontrollieren vier augen', 'buchen', 'Buchungen zählen sofort und stehen bis zur Kontrolle unter Buchungen → „Zu prüfen“. Am besten bestätigt sie eine andere Person; bei eigenen steht danach „selbst geprüft“.'),
   T('Buchung stornieren', 'storno stornieren rückgängig buchung falsch', 'buchen', 'Eine Buchung wird storniert statt gelöscht: Rechtsklick → „Stornieren…“ bucht die Gegenbuchung mit heutigem Datum.'),
   T('Buchung ändern', 'buchung ändern korrigieren betrag falsch', 'buchen', 'Nicht festgeschriebene Buchungen lassen sich öffnen und ändern; festgeschriebene nur über Storno.'),
   T('Festschreibung', 'festschreiben gobd unveränderbar sperren', 'einstellungen', 'Unter Einstellungen → Festschreibung schreibst du Buchungen bis zu einem Datum fest (GoBD); danach nur noch Storno.'),
@@ -223,7 +225,7 @@ module.exports = [
   // ---------- communication, tasks ----------
   T('Brief schreiben', 'brief schreiben vorlage serienbrief anschreiben', 'briefe', 'Unter Briefe eine Vorlage wählen oder frei schreiben; Platzhalter füllt Mietshaus mit den Daten der Empfänger.'),
   T('Serienbrief', 'serienbrief alle mieter rundschreiben', 'briefe', 'Unter Briefe mehrere Empfänger wählen; jeder bekommt seinen Brief, gesammelt in einem PDF.'),
-  T('Briefvorlagen', 'vorlage text platzhalter eigene vorlage', 'briefe', 'Eigene Vorlagen mit Platzhaltern wie {name} oder {einheit} unter Briefe anlegen.'),
+  T('Briefvorlagen', 'vorlage text platzhalter eigene vorlage', 'briefe', 'Unter Briefe stehen fertige Vorlagen nach Anlass sortiert. Was in [Klammern] steht, wird zum Eingabefeld; Platzhalter wie {name} füllt Mietshaus selbst. „Als eigene Vorlage speichern…“ merkt deine Fassung.'),
   T('Absender auf Briefen', 'absender verwalter name adresse briefkopf', 'einstellungen', 'Unter Einstellungen → Verwalter: Name, Adresse, Bank und Steuernummer für Briefe und Abrechnungen.'),
   T('Vorgang anlegen', 'vorgang neu anfrage schaden reparatur ticket', 'vorgaenge', 'Unter Vorgänge „Neuer Vorgang“ oder in Jago einfach schreiben, z. B. „Wohnung 3 Heizung kalt, dringend“.'),
   T('Aufgaben', 'aufgaben board todo kanban erledigen', 'aufgaben', 'Unter Aufgaben stehen alle Vorgänge als Liste oder Board, mit Fälligkeit, Zuständigen und Unteraufgaben.'),

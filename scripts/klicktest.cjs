@@ -188,17 +188,32 @@ app.whenReady().then(async () => {
   }
 
   // ---------- 3. Letters and files ----------
-  // Model letters: add the built-in templates, write each one to all tenants.
-  await zu({ seite: 'briefe', modus: 'miete', objektId: o });
-  await js(`[...document.querySelectorAll('main .tabs button, main .reiter button')].find((b) => b.textContent.trim() === 'Vorlagen')?.click()`); await wait(400);
-  await js(`[...document.querySelectorAll('main button')].find((b) => /Musterbriefe ergänzen$/.test(b.textContent.trim()))?.click()`); await wait(800);
-  const vorlagen = db.liste('vorlagen', {}, 'titel');
-  for (const v of vorlagen) {
-    await zu({ seite: 'briefe', modus: v.kategorie === 'WEG' ? 'weg' : 'miete', objektId: v.kategorie === 'WEG' ? w : o });
-    await eingabe('main .maske select', String(v.id)); await wait(200);
-    await js(`(() => { const i = [...document.querySelectorAll('main label.check')].find((l) => /Alle (Mieter|Eigentümer)/.test(l.textContent))?.querySelector('input'); if (i && !i.checked) i.click(); })()`); await wait(200);
-    await js(`[...document.querySelectorAll('main button')].find((b) => /als PDF$/.test(b.textContent.trim()) && !b.disabled)?.click()`); await wait(1800);
+  // Model letters: every built-in letter that a rented house and a WEG offer, written to all tenants or owners, with its
+  // [gaps] filled in the fields above the text. Each one has to end in a PDF.
+  const briefe = new Set();
+  for (const [modus, objektId] of [['miete', o], ['weg', w]]) {
+    await zu({ seite: 'briefe', modus, objektId }); await wait(300);
+    for (const t of await js(`[...document.querySelectorAll('main .maske select option')].map((x) => x.value).filter(Boolean)`)) {
+      if (briefe.has(t)) continue;
+      briefe.add(t);
+      await eingabe('main .maske select', t); await wait(80);
+      const felder = await js(`document.querySelectorAll('main .luecken input, main .luecken textarea').length`);
+      for (let i = 0; i < felder; i++) {
+        await js(`(() => { const f = document.querySelectorAll('main .luecken input, main .luecken textarea')[${i}];
+          Object.getOwnPropertyDescriptor(f.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set.call(f, f.type === 'date' ? '2026-12-01' : 'Angabe ${i + 1}');
+          f.dispatchEvent(new Event('input', { bubbles: true })); })()`); await wait(15);
+      }
+      await js(`(() => { const i = [...document.querySelectorAll('main label.check')].find((l) => /Alle (Mieter|Eigentümer)/.test(l.textContent))?.querySelector('input'); if (i && !i.checked) i.click(); })()`); await wait(60);
+      const vorher = fs.readdirSync(DATEIEN).length;
+      await js(`[...document.querySelectorAll('main button')].find((b) => /als PDF$/.test(b.textContent.trim()) && !b.disabled)?.click()`);
+      let da = false;
+      for (let i = 0; i < 60 && !da; i++) { await wait(100); da = fs.readdirSync(DATEIEN).length > vorher; }
+      if (!da) meldeFehler(`Musterbrief „${t}“: kein PDF`);
+    }
   }
+  console.log(`Musterbriefe: ${briefe.size}`);
+  if (briefe.size < 45) meldeFehler(`Nur ${briefe.size} Musterbriefe angeboten`);
+  await wait(500);
   // Certificates from the contract page (native menu answered by the test).
   for (const t of ['Mietbescheinigung', 'Mietschuldenfreiheitsbescheinigung', 'Wohnungsgeberbestätigung (§ 19 BMG)']) {
     await zu({ vertrag: V.v2.id, typ: 'miete' });
@@ -268,6 +283,56 @@ app.whenReady().then(async () => {
   const exporte = await js(`document.querySelectorAll('main td.aktionen button').length`);
   for (let i = 0; i < exporte; i++) { await js(`document.querySelectorAll('main td.aktionen button')[${i}].click()`); await wait(1200); }
 
+  // ---------- 3b. Booking templates and the check (E-22) ----------
+  // Every template the rented house and the WEG offer is chosen in the form, the open account picked, and booked; then all
+  // of it is confirmed under „Zu prüfen“. A template saved from the form comes back with its split.
+  const angeboten = new Set();
+  for (const [modus, objektId] of [['miete', o], ['weg', w]]) {
+    await zu({ seite: 'buchen', modus, objektId }); await wait(300);
+    await klick('Neue Buchung'); await wait(300);
+    for (const t of await js(`[...document.querySelectorAll('main .maske select')][0].querySelectorAll('option').length ? [...document.querySelector('main .maske select').options].map((x) => x.value).filter(Boolean) : []`)) {
+      angeboten.add(t);
+      await eingabe('main .maske select', t); await wait(80);
+      // An account the template leaves open (tenant, owner): the first one offered.
+      await js(`(async () => { for (const i of document.querySelectorAll('main .positionen .kontowahl input')) if (!i.value) {
+        i.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); await new Promise((r) => setTimeout(r, 40));
+        i.closest('.kontowahl').querySelector('[role=option]')?.click(); await new Promise((r) => setTimeout(r, 40)); } })()`);
+      const zeilen = await js(`document.querySelectorAll('main .positionen tbody input.num').length`);
+      for (let i = 0; i < zeilen; i++) await js(`(() => { const f = document.querySelectorAll('main .positionen tbody input.num')[${i}];
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, '${i + 1},00'); f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      const vorher = db.buchungenPruefliste(objektId).length;
+      await wait(40); await klick('Buchen', `document.querySelector('main .panel')`);
+      let da = false;
+      for (let i = 0; i < 30 && !da; i++) { await wait(60); da = db.buchungenPruefliste(objektId).length === vorher + 1; }
+      if (!da) meldeFehler(`Buchungsvorlage „${t}“: nicht gebucht – ${await js(`document.querySelector('main .panel .meldung')?.textContent ?? ''`)}`);
+    }
+    if (modus === 'miete') {
+      await eingabe('main .maske select', 'Wasser und Abwasser'); await wait(100);
+      for (const [i, x] of ['60,00', '40,00'].entries()) await js(`(() => { const f = document.querySelectorAll('main .positionen tbody input.num')[${i}];
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, '${x}'); f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await klick('Als Vorlage speichern…'); await wait(300);
+      await eingabe('.overlay input', 'Stadtwerke Test'); await wait(100);
+      await js(`[...document.querySelectorAll('.overlay button')].find((b) => /^Speichern$/.test(b.textContent.trim()))?.click()`); await wait(500);
+      const eigene = db.liste('buchungsvorlagen', { objekt_id: objektId }, 'titel')[0];
+      if (eigene?.titel !== 'Stadtwerke Test') meldeFehler('Eigene Buchungsvorlage nicht gespeichert');
+      await eingabe('main .maske select', ''); await wait(80);
+      await eingabe('main .maske select', `e${eigene?.id}`); await wait(150);
+      await js(`(() => { const f = [...document.querySelectorAll('main .maske label')].find((l) => /^Gesamtbetrag/.test(l.textContent))?.querySelector('input'); if (!f) return;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, '50,00'); f.dispatchEvent(new Event('input', { bubbles: true })); })()`); await wait(150);
+      const teile = await js(`[...document.querySelectorAll('main .positionen tbody input.num')].map((x) => x.value).join(' ')`);
+      if (teile !== '30,00 20,00') meldeFehler(`Eigene Vorlage teilt 50,00 falsch auf: ${teile}`);
+      await shot('buchungsvorlage');
+    }
+    await klick('Schließen', `document.querySelector('main .panel')`); await wait(150);
+    await js(`[...document.querySelectorAll('main .tabs button')].find((b) => /^Zu prüfen/.test(b.textContent))?.click()`); await wait(300);
+    await shot(`zu-pruefen-${modus}`);
+    await js(`document.querySelectorAll('main .zu-pruefen input[type=checkbox]').forEach((c) => c.click())`); await wait(200);
+    await js(`[...document.querySelectorAll('main button')].find((b) => /als geprüft bestätigen$/.test(b.textContent.trim()) && !b.disabled)?.click()`); await wait(700);
+    if (db.buchungenPruefliste(objektId).length) meldeFehler(`Zu prüfen (${modus}): ${db.buchungenPruefliste(objektId).length} Buchungen nicht bestätigt`);
+  }
+  console.log(`Buchungsvorlagen: ${angeboten.size}`);
+  if (angeboten.size < 36) meldeFehler(`Nur ${angeboten.size} Buchungsvorlagen angeboten`);
+
   // ---------- 4. Dark mode, narrow window ----------
   await js(`document.documentElement.dataset.thema = 'dunkel'`);
   for (const z of [{ seite: 'uebersicht', modus: 'miete' }, { vertrag: V.v1.id, typ: 'miete' }, { seite: 'buchen', modus: 'miete', objektId: o }]) { await zu(z); await shot(`dunkel-${z.seite ?? 'vertrag'}`); }
@@ -300,6 +365,8 @@ app.whenReady().then(async () => {
     inhalt[f] = t;
     const kaputt = t.match(/undefined|NaN|\[object|Invalid Date|null\b|\{[a-z_]+\}/);
     if (kaputt) meldeFehler(`PDF ${f}: enthält „${kaputt[0]}“ – …${t.slice(Math.max(0, kaputt.index - 60), kaputt.index + 40).replace(/\s+/g, ' ')}…`);
+    const luecke = t.match(/\[(?:Datum|Beschreibung|Betrag|Uhrzeit|Grund)[^\]]*\]/);
+    if (luecke) meldeFehler(`PDF ${f}: Lücke ${luecke[0]} steht noch im Brief`);
     if (t.replace(/\s/g, '').length < 80) meldeFehler(`PDF ${f}: fast leer`);
   }
   const finde = (re) => Object.entries(inhalt).find(([f]) => re.test(f));
@@ -313,7 +380,7 @@ app.whenReady().then(async () => {
   erwarte(/Mietstaffel/i, [/§ 557a/, /630,00/], 'Staffel');
   erwarte(/Mietbescheinigung/i, [/Jonas Becker und Mia Becker/, /Unterschrift/], 'Mietbescheinigung');
   erwarte(/Wohnungsgeber/i, [/§ 19/, /Einzug/, /50\.000/], 'Wohnungsgeberbestätigung');
-  erwarte(/Betriebskostenabrechnung/i, [/Grundsteuer/, /CO₂|CO2/], 'Betriebskostenabrechnung');
+  erwarte(/^Betriebskostenabrechnung/i, [/Grundsteuer/, /CO₂|CO2/], 'Betriebskostenabrechnung');
   // SEPA XML against the ISO 20022 schema.
   for (const f of dateien.filter((x) => x.endsWith('.xml'))) {
     const art = /<Document xmlns="urn:iso:std:iso:20022:tech:xsd:(pain\.\d{3}\.\d{3}\.\d{2})"/.exec(fs.readFileSync(path.join(DATEIEN, f), 'utf8'))?.[1];

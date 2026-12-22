@@ -2456,6 +2456,108 @@ async function belegeingang() {
   gleich('E-22 erste Schritte führen jede Rolle auf eine Seite, die sie sieht', Object.keys(ROLLEN).filter((r) => { const s = einstiegSchritte({ ...leer, rolle: r })[0].seite; return !seiteErlaubt({ id: s, gruppe: gruppe[s] }, sichtbareBereiche({ rolle: r })); }), []);
 }
 
+// E-22: the built-in letters and the gaps in them.
+{
+  const b = oberflaechenModul('src/briefvorlagen.ts', ['STANDARDVORLAGEN', 'GRUPPEN', 'luecken', 'fuellen', 'auswahlVorlagen']);
+  const text = 'am [Datum] um [Uhrzeit] Uhr\nbisher {bk_vz}, künftig [Betrag] €\nHeizung: künftig [Betrag] €\n[ ] ja [x] nein ☐ [§ … des Vertrags]';
+  gleich('E-22 Lücken: jede Stelle ein Feld, Ankreuzkästchen nicht', b.luecken('Termin [Datum]', text).map((l) => [l.schluessel, l.art]),
+    [['Datum#1', 'datum'], ['Datum#2', 'datum'], ['Uhrzeit#1', 'kurz'], ['Betrag#1', 'kurz'], ['Betrag#2', 'kurz'], ['§ … des Vertrags#1', 'kurz']]);
+  gleich('E-22 gleiche Namen unterscheidet der Text davor', b.luecken(text).filter((l) => l.name === 'Betrag').map((l) => l.davor), ['bisher {bk_vz}, künftig', 'Heizung: künftig']);
+  gleich('E-22 Ausfüllen: zwei gleichnamige Beträge bleiben getrennt, Leeres bleibt sichtbar, $-Zeichen sind Text',
+    b.fuellen(['Termin [Datum]', '[Datum], [Betrag] €, [Betrag] €, [Grund]'], { 'Datum#1': '01.12.2026', 'Datum#2': '02.12.2026', 'Betrag#1': '80,00', 'Betrag#2': '$& 95,00', 'Grund#1': '  ' }),
+    ['Termin 01.12.2026', '02.12.2026, 80,00 €, $& 95,00 €, [Grund]']);
+  const alle = b.STANDARDVORLAGEN, kom = require('fs').readFileSync(require('path').join(__dirname, '../src/views/Kommunikation.tsx'), 'utf8');
+  const bekannt = new Set([...kom.slice(0, kom.indexOf('const euroFmt')).matchAll(/\['(\w+)', '/g)].map((m) => m[1]));
+  gleich('E-22 Musterbriefe: Titel eindeutig, Gruppe und Platzhalter bekannt', [new Set(alle.map((v) => v.titel)).size === alle.length, alle.filter((v) => !b.GRUPPEN.includes(v.kategorie)).map((v) => v.titel),
+    alle.flatMap((v) => [...(v.betreff + v.text).matchAll(/\{(\w+)\}/g)].map((m) => m[1])).filter((k) => !bekannt.has(k))], [true, [], []]);
+  gleich('E-22 Musterbriefe: jede eckige Klammer ist ein Eingabefeld', alle.filter((v) => { const f = b.luecken(v.betreff, v.text);
+    return b.fuellen([v.betreff, v.text], Object.fromEntries(f.map((x) => [x.schluessel, 'X']))).some((t) => /[[\]]/.test(t)); }).map((v) => v.titel), []);
+  gleich('E-22 Briefe ohne Hausbezug verlangen nichts vom Mietvertrag', alle.filter((v) => !v.nur && /\{(kaltmiete|gesamtmiete|kaution|rueckstand|hausgeld|beginn)\}/.test(v.text)).map((v) => v.titel), []);
+  const titel = (eigene, art) => b.auswahlVorlagen(eigene, art).flatMap((g) => g.vorlagen.map((v) => v.titel));
+  gleich('E-22 Auswahl je Hausart', [titel([], 'miete').some((t) => /Sonderumlage/.test(t)), titel([], 'weg').some((t) => /Tierhaltung/.test(t)), titel([], 'gemischt').length === alle.length], [false, false, true]);
+  const wahl = b.auswahlVorlagen([{ titel: 'Hausmitteilung', kategorie: 'Alt', betreff: 'B', text: 'mein Text' }, { titel: 'Garten', kategorie: null, text: 'T' }], 'miete');
+  gleich('E-22 eigene Fassung ersetzt das Muster am selben Platz, eigene Vorlage steht unter „Eigene“', [wahl.find((g) => g.name === 'Allgemein').vorlagen.map((v) => [v.titel, v.text, v.eigen]), wahl.at(-1).name, wahl.at(-1).vorlagen[0].titel],
+    [[['Hausmitteilung', 'mein Text', true]], 'Eigene', 'Garten']);
+}
+
+// E-22: bookings count at once and wait for a check; who checks their own booking is noted. Own booking templates.
+{
+  const r = open(':memory:'), t = api(r);
+  const { kontextSetzen } = require('../electron/db.cjs');
+  const { ob, bank, kat } = mietshaus(t);
+  const nutzer = (login) => Number(r.prepare("INSERT INTO benutzer (login, name, passwort_hash) VALUES (?, ?, 'x')").run(login, login.toUpperCase()).lastInsertRowid);
+  const anna = nutzer('anna'), ben = nutzer('ben');
+  const als = (id, quelle = 'app') => kontextSetzen(r, { benutzer: id, quelle });
+  const kosten = kat('instandhaltung');
+  const b = (datum, ct, extra = {}) => t.buchen({ objekt_id: ob, datum, text: 'Reparatur', positionen: [{ soll_id: kosten, haben_id: bank, betrag_ct: ct }], ...extra });
+  const liste = () => t.buchungenPruefliste(ob);
+  const zeile = (id) => t.buchungen(ob).find((x) => x.id === id);
+  als(anna);
+  const eins = b('2026-03-01', 10000);
+  const split = t.buchen({ objekt_id: ob, datum: '2026-03-02', text: 'Wasser', positionen: [{ soll_id: kat('bk02'), haben_id: bank, betrag_ct: 3000 }, { soll_id: kat('bk03'), haben_id: bank, betrag_ct: 2000 }] });
+  t.bankBuchen(ob, bank, [{ ref: 'x1', datum: '2026-03-03', betrag_ct: -700, konto_id: kosten, name: 'Bank', zweck: 'Gebühr' }], false);
+  const vonBank = t.buchungen(ob).find((x) => x.art === 'bank').id;
+  gleich('E-22 Prüfliste: Hand und Bank stehen darin, die Splitbuchung einmal mit ihrer Summe', liste().map((x) => [x.id, x.betrag_ct, x.teile.length, x.erfasst_name, x.eigene]),
+    [[eins, 10000, 1, 'ANNA', true], [split, 5000, 2, 'ANNA', true], [vonBank, 700, 1, 'ANNA', true]]);
+  gleich('E-22 ungeprüfte Buchung zählt sofort', t.konten(ob).find((k) => k.id === bank).saldo_ct, -15700);
+  t.save('dauerausgaben', { objekt_id: ob, bezeichnung: 'Hauswart', kosten_konto_id: kat('bk14'), betrag_ct: 5000, intervall_monate: 1, naechste: '2026-04-01', buchen: 1, aktiv: 1 });
+  t.dauerausgabenBuchen('2026-04-02');
+  gleich('E-22 automatische Buchungen müssen nicht geprüft werden', [liste().length, t.buchungen(ob).find((x) => x.art === 'dauer').pruefung], [3, null]);
+  gleich('E-22 selbst geprüft wird vermerkt', [t.buchungenPruefen([eins]), zeile(eins).pruefung, zeile(eins).geprueft_name], [1, 'selbst', 'ANNA']);
+  als(ben);
+  const teil2 = t.buchungen(ob).find((x) => x.gruppe === split && x.id !== split).id;
+  gleich('E-22 andere Person prüft; ein Teil bestätigt die ganze Splitbuchung, doppelt zählt einmal', [t.buchungenPruefen([teil2, split]), zeile(split).pruefung, zeile(teil2).pruefung, zeile(split).geprueft_name], [1, 'geprueft', 'geprueft', 'BEN']);
+  gleich('E-22 schon Geprüftes bleibt, wie es war', [t.buchungenPruefen([eins, 99999]), zeile(eins).pruefung], [0, 'selbst']);
+  gleich('E-22 die Prüfung steht im Protokoll', r.prepare("SELECT datensatz, aktion, benutzer FROM protokoll WHERE aktion = 'geprüft' ORDER BY id").all().map((x) => ({ ...x })), [{ datensatz: eins, aktion: 'geprüft', benutzer: anna }, { datensatz: split, aktion: 'geprüft', benutzer: ben }]);
+  const einheit = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'EG', art: 'Wohnung', wohnflaeche: 50 });
+  t.buchungEinheitSetzen(split, einheit);
+  gleich('E-22 geänderte Buchung ist wieder offen; jetzt hat Ben sie zuletzt angefasst', [zeile(split).pruefung, liste().find((x) => x.id === split).eigene], ['offen', true]);
+  als(ben, 'claude');
+  gleich('E-22 Claude kann keine Buchung als geprüft melden', [/Mensch/.test(fehlerVon(() => t.buchungenPruefen([split]))), zeile(split).pruefung], [true, 'offen']);
+  als(anna);
+  t.buchungStornieren(vonBank);
+  gleich('E-22 stornierte Buchung und ihr Storno verlassen die Liste', liste().map((x) => x.id), [split]);
+  // The lock (GoBD) keeps the booking, not its check.
+  const alt = b('2025-06-01', 100);
+  gleich('E-22 offene Prüfungen bis zu einem Tag', [t.buchungenUngeprueft('2025-12-31'), t.buchungenUngeprueft('2026-12-31')], [1, 2]);
+  t.setzeEinstellungen({ festgeschrieben_bis: '2025-12-31' });
+  als(ben);
+  gleich('E-22 auch eine festgeschriebene Buchung lässt sich noch prüfen', [t.buchungenPruefen([alt]), zeile(alt).pruefung], [1, 'geprueft']);
+  t.buchungLoeschen(split);
+  gleich('E-22 gelöschte Buchung hinterlässt keinen Prüfeintrag', r.prepare('SELECT count(*) AS n FROM buchung_pruefung p WHERE NOT EXISTS (SELECT 1 FROM buchungen b WHERE b.id = p.buchung_id)').get().n, 0);
+  // Without users (the app on one Mac) there is nobody else.
+  als(null);
+  const lokal = b('2026-05-01', 200);
+  t.buchungenPruefen([lokal]);
+  gleich('E-22 ohne Benutzer gilt jede Prüfung als selbst', zeile(lokal).pruefung, 'selbst');
+  // Worlds: nothing of the other world is seen or confirmed.
+  const w = mietshaus(t, { bezeichnung: 'WEG', art: 'weg' });
+  const fremd = t.buchen({ objekt_id: w.ob, datum: '2026-05-02', text: 'WEG', positionen: [{ soll_id: w.kat('instandhaltung'), haben_id: w.bank, betrag_ct: 300 }] });
+  kontextSetzen(r, { welt: 'privat' });
+  gleich('E-22 Prüfliste und Prüfen achten auf die Welt', [/Welt/.test(fehlerVon(() => t.buchungenPruefliste(w.ob))), /Welt/.test(fehlerVon(() => t.buchungenPruefen([fremd]))), t.buchungenUngeprueft('2026-12-31')], [true, true, 0]);
+  gleich('E-22 eigene Vorlage für ein Haus der anderen Welt abgelehnt', /Welt/.test(fehlerVon(() => t.save('buchungsvorlagen', { objekt_id: w.ob, titel: 'X', art: 'ausgabe', positionen: '[]' }))), true);
+  const v = t.save('buchungsvorlagen', { objekt_id: ob, titel: 'Wasser', art: 'ausgabe', geld_id: bank, positionen: JSON.stringify([{ gegen_id: kat('bk02'), betrag_ct: 3000 }]) });
+  gleich('E-22 eigene Vorlage gespeichert', t.liste('buchungsvorlagen', { objekt_id: ob }, 'titel').map((x) => [x.id, x.titel, x.geld_id]), [[v, 'Wasser', bank]]);
+}
+{
+  const { BUCHUNGSVORLAGEN, vorlagenFuer, zeitraumText, verteilen } = oberflaechenModul('src/buchungsvorlagen.ts', ['BUCHUNGSVORLAGEN', 'vorlagenFuer', 'zeitraumText', 'verteilen']);
+  const r = open(':memory:'), t = api(r);
+  const m = mietshaus(t), w = mietshaus(t, { bezeichnung: 'WEG', art: 'weg' });
+  const km = t.konten(m.ob), kw = t.konten(w.ob), alle = [...km, ...kw];
+  const nummern = (v) => v.positionen.flatMap((p) => [p.gegen, p.soll, p.haben]).concat(v.geld).filter((x) => typeof x === 'number');
+  gleich('E-22 Buchungsvorlagen: Namen eindeutig, jedes Konto gibt es im Kontenplan', [new Set(BUCHUNGSVORLAGEN.map((v) => v.titel)).size === BUCHUNGSVORLAGEN.length, BUCHUNGSVORLAGEN.flatMap(nummern).filter((n) => !alle.some((k) => Number(k.nr) === n))], [true, []]);
+  gleich('E-22 Buchungsvorlagen je Haus', [vorlagenFuer(km, 'miete').some((v) => v.gruppe === 'WEG'), vorlagenFuer(kw, 'weg').some((v) => v.gruppe === 'Miete und Mieter'), vorlagenFuer(km, 'miete').length > 20, vorlagenFuer(kw, 'weg').length > 20], [false, false, true, true]);
+  gleich('E-22 ohne das Konto keine Vorlage', vorlagenFuer(km.filter((k) => Number(k.nr) !== 40100), 'miete').some((v) => v.titel === 'Grundsteuer'), false);
+  // Every template gives a booking the bookkeeping accepts, and never books a tenant's payment straight to income.
+  const ertragAusSoll = [60000, 60010, 60020, 60025, 60030, 60100, 60110];
+  gleich('E-22 keine Vorlage bucht Miete oder Hausgeld am Personenkonto vorbei', BUCHUNGSVORLAGEN.filter((v) => nummern(v).some((n) => ertragAusSoll.includes(n))).map((v) => v.titel), []);
+  gleich('E-22 jede Vorlage hat vollständige Positionen', BUCHUNGSVORLAGEN.filter((v) => v.positionen.some((p) => (v.art === 'frei' ? !(p.soll && p.haben) || p.soll === p.haben : !p.gegen || p.gegen === (v.geld ?? 1200)))).map((v) => v.titel), []);
+  gleich('E-22 Text aus dem Datum', ['Miete {monat}', 'Steuer {quartal}', 'Versicherung {jahr}'].map((x) => zeitraumText(x, '2026-12-22')), ['Miete Dezember 2026', 'Steuer 4. Quartal 2026', 'Versicherung 2026']);
+  gleich('E-22 Text am Quartalsanfang', zeitraumText('{quartal}', '2026-04-01'), '2. Quartal 2026');
+  // 100.00 in the ratio 1:1:1 = 33.33 + 33.34 + 33.33; the parts always add up.
+  gleich('E-22 Gesamtbetrag verteilen', [verteilen(10000, [1, 1, 1]).reduce((a, b) => a + b, 0), verteilen(10000, [3000, 2000]), verteilen(1, [1, 1]).reduce((a, b) => a + b, 0), verteilen(10000, [0, 0])], [10000, [6000, 4000], 1, [10000, 0]]);
+}
+
 // The GiroCode with the build of the QR library that the screens get (the one for `import`, not for `require`): version 2
 // lacks a function there that the other build has, which would have stopped the app while loading.
 async function girocodeWieImBrowser() {

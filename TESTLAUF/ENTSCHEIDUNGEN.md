@@ -142,3 +142,17 @@ Umsetzung:
 - **qrcode-generator 2:** siehe F-084.
 - **web-push 4:** Verschlüsselung offline geprüft. Eine echte Push-Nachricht wurde nicht verschickt (externe Dienste nur als Mock).
 - **Bleibt offen:** `plist` im Packwerkzeug, siehe E-20.
+
+## E-22 · Zugang, Briefvorlagen, Buchungsvorlagen mit Kontrolle (2026-12-22)
+- **Anlass:** Der Eigentümer war mit dem Zurücksetzen von Passwörtern und der Einarbeitung neuer Benutzer unzufrieden und wollte mehr Briefvorlagen sowie Buchungsvorlagen, die ohne KI funktionieren und später kontrolliert werden.
+- **Antworten im Katalog:**
+  - Passwort: kurzer Code und Notfallcodes, mindestens 12 Zeichen. Bestehende Passwörter gelten weiter.
+  - Kontrolle: Eine Buchung zählt sofort und ist „ungeprüft“. Prüfen soll eine andere Person; eigene Buchungen gehen auch, dort steht „selbst geprüft“.
+  - Einarbeitung: Einladung in einem Schritt, danach geführte erste Schritte, einfachere Anleitung für Tailscale und App. Ein Überblick für Verwalter war nicht gewünscht.
+  - Briefe: alle vier Gruppen. Buchungen: laufende Hauskosten, Miete und Mieter, WEG. „Seltene Fälle“ waren nicht gewünscht.
+- **Umsetzung der Kontrolle:** Der Prüfstand steht in einer eigenen Tabelle neben der Buchung. So ändert das Prüfen nie eine festgeschriebene Buchung, und die Sperre bleibt unverändert.
+- **Nicht zu prüfen:** Sollstellungen, automatische Dauerausgaben, Abrechnungen, Stornos und alle Buchungen von vor dem Update.
+- **Claude** kann Buchungen vorschlagen, aber nicht als geprüft bestätigen.
+- **Rechtliche Angaben** in neuen Briefen wurden am 2026-12-22 gegen gesetze-im-internet.de geprüft. Das ist keine Rechtsberatung.
+- **Klicktest:** Das Muster für die Betriebskostenabrechnung prüft jetzt den Anfang des Dateinamens, weil auch ein neuer Brief das Wort im Namen trägt. Der geprüfte Inhalt ist derselbe.
+- **Keine neue Abhängigkeit.** Entwurf: docs/superpowers/specs/2026-12-22-zugang-briefe-buchungsvorlagen-design.md

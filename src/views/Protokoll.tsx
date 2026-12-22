@@ -75,7 +75,7 @@ export function Protokoll() {
           {rows?.map((r) => {
             const d = unterschiede(r.alt ? JSON.parse(r.alt) : null, r.neu ? JSON.parse(r.neu) : null);
             const zusammen = r.aktion === 'geändert' ? d.slice(0, 3).map(([k, a, n]) => `${k}: ${zeige(a)} → ${zeige(n)}`).join(' · ')
-              : (() => { const o = JSON.parse(r.neu ?? r.alt ?? '{}'); return [o.bezeichnung, o.titel, o.text, o.nachname, o.betrag_ct != null ? euro(o.betrag_ct) : null].filter(Boolean).join(' · '); })();
+              : (() => { const o = JSON.parse(r.neu ?? r.alt ?? '{}'); return [o.selbst_geprueft ? 'selbst geprüft' : null, o.bezeichnung, o.titel, o.text, o.nachname, o.betrag_ct != null ? euro(o.betrag_ct) : null].filter(Boolean).join(' · '); })();
             return (
               <tr key={r.id} className="klickbar" onClick={() => setOffen(offen === r.id ? null : r.id)}>
                 <td className="klein" style={{ whiteSpace: 'nowrap' }}>{r.zeit}</td>
@@ -86,7 +86,7 @@ export function Protokoll() {
                 <td className="klein">{offen === r.id
                   ? <>
                     <table className="positionen"><tbody>{d.map(([k, a, n]) => <tr key={k}><td><b>{k}</b></td><td>{zeige(a)}</td><td>→ {zeige(n)}</td></tr>)}</tbody></table>
-                    <div className="buttons"><button onClick={(e) => { e.stopPropagation(); rueckgaengig(r); }}>Rückgängig machen</button></div>
+                    {r.aktion !== 'geprüft' && <div className="buttons"><button onClick={(e) => { e.stopPropagation(); rueckgaengig(r); }}>Rückgängig machen</button></div>}
                   </>
                   : <>{zusammen}{d.length > 3 && r.aktion === 'geändert' ? ` (+${d.length - 3})` : ''}</>}</td>
               </tr>

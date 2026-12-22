@@ -1309,6 +1309,27 @@ const MIGRATIONS = [
    ALTER TABLE benutzer ADD COLUMN notfallcodes TEXT;
    ALTER TABLE benutzer ADD COLUMN erste_schritte TEXT;
    UPDATE benutzer SET erste_schritte = '{"weg":true}' WHERE passwort_hash <> '!';`,
+  // Bookings by hand, from the bank or a receipt count at once and wait for a check (E-22). Kept beside the booking, not in it:
+  // a locked booking is never changed, but can still be checked. One row per booking (of a split one: its first posting);
+  // bookings from before have none and need no check. selbst: checked by the person who entered it.
+  `CREATE TABLE buchung_pruefung (
+     buchung_id INTEGER PRIMARY KEY REFERENCES buchungen(id) ON DELETE CASCADE,
+     erfasst_von INTEGER REFERENCES benutzer(id) ON DELETE SET NULL,
+     geprueft_am TEXT,
+     geprueft_von INTEGER REFERENCES benutzer(id) ON DELETE SET NULL,
+     selbst INTEGER NOT NULL DEFAULT 0);
+   CREATE INDEX buchung_pruefung_offen ON buchung_pruefung (buchung_id) WHERE geprueft_am IS NULL;
+   CREATE TABLE buchungsvorlagen (
+     id INTEGER PRIMARY KEY,
+     objekt_id INTEGER NOT NULL REFERENCES objekte(id) ON DELETE CASCADE,
+     titel TEXT NOT NULL,
+     art TEXT NOT NULL CHECK (art IN ('einnahme', 'ausgabe', 'frei')),
+     text TEXT,
+     geld_id INTEGER REFERENCES konten(id) ON DELETE SET NULL,
+     einheit_id INTEGER REFERENCES einheiten(id) ON DELETE SET NULL,
+     positionen TEXT NOT NULL,
+     geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER);
+   CREATE INDEX buchungsvorlagen_objekt ON buchungsvorlagen (objekt_id);`,
 ];
 
 module.exports = { MIGRATIONS };

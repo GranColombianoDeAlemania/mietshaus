@@ -508,3 +508,9 @@ docker build -t mietshaus . && docker compose up   # container (see compose.yaml
 npm run test:klick # click test (XSD=<folder with pain.*.xsd> for the SEPA schema check)
 npm run dist:mac   # Apple Silicon app (zip) in release/; on a Mac signed with codesign (MIETSHAUS_SIGNATUR=<certificate>), on Linux ad hoc with rcodesign
 ```
+
+## Sign-in, letters and booking templates (E-22, 22.12.2026, not released yet)
+- Password reset by a short code (24 hours, once, five tries) or an emergency code of one's own; new passwords have at least 12 characters. Inviting is one step; „Erste Schritte“ guides a new user.
+- Letters: 49 built-in ones in groups (`src/briefvorlagen.ts`); [gaps] become fields. Own versions are saved from the form.
+- Booking templates (`src/buchungsvorlagen.ts`) name accounts by number and show only where the house has them. Own ones are kept per house in `buchungsvorlagen`, with their split.
+- `buchung_pruefung` keeps the check beside the booking, so a locked booking is never changed. Bookings by hand, from receipts, from the bank and approved proposals of Claude wait under „Zu prüfen“; automatic ones and those from before do not. Changing the unit opens the check again.

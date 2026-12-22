@@ -162,3 +162,12 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Klicktest (Auswahl, Electron 45):** 149 Seiten, 414 Knöpfe, 42 Dialoge, 0 Fehler. Die Änderung F-083 kam während des Laufs dazu und ist nur durch den Servertest belegt.
 - **Klicktest für das Release (Version 0.36.2, Auswahl):** 149 Seiten, 414 Knöpfe, 42 Dialoge, 0 Fehler; enthält auch F-083.
 - **0.36.1 ohne Mac-App:** GitHub teilte keinen Mac-Rechner zu. Das Docker-Image 0.36.1 gibt es, ein GitHub-Release nicht; 0.36.2 ersetzt es.
+
+## Zugang, Briefe, Buchungsvorlagen (E-22, 2026-12-22, nicht veröffentlicht)
+- **Zugang:** Zurücksetzen mit kurzem Code oder Notfallcode, Einladung in einem Schritt, geführte erste Schritte.
+- **Briefe:** 49 Vorlagen in Gruppen (33 neu). Lücken sind Eingabefelder. Am Handy stehen die Empfänger jetzt unter dem Brief statt außerhalb des Bildes.
+- **Buchungen:** 39 fertige Vorlagen, eigene mit Aufteilung, Liste „Zu prüfen“ mit Vermerk, wer geprüft hat.
+- **Tests:** Rechentest 816, Sicherung 31, Claude 37, Server 297, FinTS 23, Testlauf 482, alle grün.
+- **Klicktest (Auswahl):** 149 Seiten, 468 Knöpfe, 23 Dialoge, 0 Fehler. Jeder Brief wurde als PDF erzeugt, jede Buchungsvorlage gebucht und bestätigt.
+- **Umstellung einer bestehenden Datenbank (Schema 63 auf 64, erfundene Daten):** Alte, auch festgeschriebene Buchungen erscheinen nicht als offen; Integrität in Ordnung.
+- **Nicht geprüft:** Versand der Einladung über einen echten Mailserver, Einrichtung von Tailscale auf einem echten Gerät.

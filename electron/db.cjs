@@ -294,6 +294,7 @@ function api(db) {
     konten: [['objekt', 'objekt_id']],
     zaehler: [['objekt', 'objekt_id'], ['einheit', 'einheit_id']],
     bankregeln: [['objekt', 'objekt_id'], ['konto', 'konto_id']],
+    buchungsvorlagen: [['objekt', 'objekt_id'], ['konto', 'geld_id'], ['einheit', 'einheit_id']],
     dauerausgaben: [['objekt', 'objekt_id'], ['einheit', 'einheit_id'], ['konto', 'kosten_konto_id'], ['konto', 'geld_konto_id']],
     schluessel: [['objekt', 'objekt_id']],
     versicherungen: [['objekt', 'objekt_id']],
@@ -941,6 +942,8 @@ function api(db) {
       return r;
     }),
     buchen: (b, ohneTx) => { wl.zugriff('objekt', b?.objekt_id); buchungPruefen(b); return bh.buchen(b, ohneTx); },
+    buchungenPruefliste: (objektId) => { wl.zugriff('objekt', objektId); return bh.buchungenPruefliste(objektId); },
+    buchungenPruefen: (ids) => { for (const id of ids ?? []) wl.zugriff('buchung', id); return bh.buchungenPruefen(ids); },
     ablesung: (datum, werte, fotos) => {
       for (const [id, stand] of Object.entries(werte ?? {})) zaehlerPruefen(Number(id), datum, stand);
       // The photo of a reading only from the meter's world (F-060).

@@ -2,6 +2,7 @@
 const kalender = require('./kalender.cjs');
 const { betragPruefen, tagPruefen } = require('./eingaben.cjs');
 const ortszeit = require('./zeit.cjs');
+const welt = require('./welt.cjs');
 const bz = require('./basiszins.cjs');
 const { weiter: dauerWeiter } = require('./dauerausgaben.cjs');
 // Double entry: every posting moves betrag_ct from the credit account (haben) to the debit account (soll).
@@ -240,6 +241,12 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     kontoId, von, bis).s;
   }
 
+  // A booking a person made (by hand, from a receipt or a bank line) counts at once and waits for a check (E-22). Changing it
+  // later opens the check again; then whoever changed it counts as the one who entered it.
+  const kontext = (k) => get('SELECT wert FROM temp.kontext WHERE schluessel = ?', k)?.wert ?? null;
+  const pruefungOeffnen = (id) => db.prepare(`INSERT INTO buchung_pruefung (buchung_id, erfasst_von) VALUES (?, ?)
+    ON CONFLICT (buchung_id) DO UPDATE SET erfasst_von = excluded.erfasst_von, geprueft_am = NULL, geprueft_von = NULL, selbst = 0`).run(id, kontext('benutzer'));
+
   // ohneTx: for callers that already run inside a transaction.
   // einheit_id: the unit the costs concern (also per position); p35a_ct: the labour share of a position (§ 35a).
   function buchen({ objekt_id, datum, beleg, text, art = 'manuell', monat = null, import_ref = null, einheit_id = null, positionen }, ohneTx = false) {
@@ -272,6 +279,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
         }
         return id;
       });
+      if (art === 'manuell' || art === 'bank') pruefungOeffnen(ids[0]);
       return ids[0];
     });
   }
@@ -282,8 +290,14 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
       (SELECT d.datei FROM dokumente d WHERE d.buchung_id IN (b.id, coalesce(b.gruppe, -1)) AND d.status <> 'papierkorb' ORDER BY d.id LIMIT 1) AS dok_datei,
       EXISTS (SELECT 1 FROM buchungen x WHERE x.storno_von = b.id) AS storniert,
       ${einheitVonSql('b')} AS einheit_eff, (SELECT x.bezeichnung FROM einheiten x WHERE x.id = ${einheitVonSql('b')}) AS einheit_bez,
-      b.datum <= coalesce((SELECT wert FROM einstellungen WHERE schluessel = 'festgeschrieben_bis'), '0000-00-00') AS festgeschrieben
-    FROM buchungen b JOIN konten s ON s.id = b.soll_id JOIN konten h ON h.id = b.haben_id`;
+      b.datum <= coalesce((SELECT wert FROM einstellungen WHERE schluessel = 'festgeschrieben_bis'), '0000-00-00') AS festgeschrieben,
+      CASE WHEN pr.buchung_id IS NULL THEN NULL WHEN pr.geprueft_am IS NULL THEN 'offen' WHEN pr.selbst THEN 'selbst' ELSE 'geprueft' END AS pruefung,
+      pr.geprueft_am, (SELECT name FROM benutzer WHERE id = pr.geprueft_von) AS geprueft_name
+    FROM buchungen b JOIN konten s ON s.id = b.soll_id JOIN konten h ON h.id = b.haben_id
+      LEFT JOIN buchung_pruefung pr ON pr.buchung_id = coalesce(b.gruppe, b.id)`;
+  // Bookings waiting for a check: neither cancelled nor a cancellation.
+  const UNGEPRUEFT = `buchung_pruefung p JOIN buchungen b ON b.id = p.buchung_id WHERE p.geprueft_am IS NULL
+    AND NOT EXISTS (SELECT 1 FROM buchungen x WHERE x.storno_von = b.id)`;
 
   // Open items of a contract account on a reference date (default: today).
   // Charges are grouped by due date: one monthly charge (rent + advance payments, or house money) is one item.
@@ -843,6 +857,32 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
       if (einheitId && !get('SELECT 1 FROM einheiten WHERE id = ? AND objekt_id = ?', einheitId, b.objekt_id)) throw new Error('Die Einheit gehört nicht zu diesem Objekt.');
       if (b.gruppe) db.prepare('UPDATE buchungen SET einheit_id = ? WHERE gruppe = ?').run(einheitId || null, b.gruppe);
       else db.prepare('UPDATE buchungen SET einheit_id = ? WHERE id = ?').run(einheitId || null, id);
+      if (get('SELECT 1 FROM buchung_pruefung WHERE buchung_id = ?', b.gruppe ?? id)) pruefungOeffnen(b.gruppe ?? id);
+    }),
+
+    // What waits for a check, oldest first: one entry per booking with its postings.
+    buchungenPruefliste: (objektId) => all(`SELECT b.id, b.datum, b.beleg, b.text, b.art, b.journal_nr, p.erfasst_von IS ? AS eigene,
+        (SELECT name FROM benutzer WHERE id = p.erfasst_von) AS erfasst_name FROM ${UNGEPRUEFT} AND b.objekt_id = ? ORDER BY b.datum, b.id`,
+    kontext('benutzer') == null ? null : Number(kontext('benutzer')), objektId).map((b) => {
+      const teile = all(`${BUCHUNG_SQL} WHERE coalesce(b.gruppe, b.id) = ? ORDER BY b.id`, b.id);
+      return { ...b, eigene: !!b.eigene, teile, dok_id: teile[0].dok_id, dok_datei: teile[0].dok_datei, betrag_ct: teile.reduce((s, t) => s + t.betrag_ct, 0) };
+    }),
+    buchungenUngeprueft: (bis = '9999-12-31') => get(`SELECT count(*) AS n FROM ${UNGEPRUEFT} AND b.datum <= ? AND ${welt.objektSql('b.objekt_id')}`, bis).n,
+    // Confirms bookings (any posting stands for its whole split booking) and logs who did; returns how many were open.
+    buchungenPruefen: (ids) => tx(() => {
+      if (kontext('quelle') === 'claude') throw new Error('Buchungen prüft ein Mensch, nicht Claude.');
+      const wer = kontext('benutzer') == null ? null : Number(kontext('benutzer'));
+      const koepfe = new Set((ids ?? []).map((id) => get('SELECT coalesce(gruppe, id) AS k FROM buchungen WHERE id = ?', Number(id))?.k).filter(Boolean));
+      let n = 0;
+      for (const id of koepfe) {
+        if (!db.prepare(`UPDATE buchung_pruefung SET geprueft_am = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), geprueft_von = ?1, selbst = erfasst_von IS ?1
+          WHERE buchung_id = ?2 AND geprueft_am IS NULL`).run(wer, id).changes) continue;
+        const { selbst } = get('SELECT selbst FROM buchung_pruefung WHERE buchung_id = ?', id);
+        db.prepare(`INSERT INTO protokoll (quelle, geraet, benutzer, tabelle, datensatz, aktion, neu) VALUES (?, ?, ?, 'buchungen', ?, 'geprüft', ?)`)
+          .run(kontext('quelle') ?? 'app', kontext('geraet'), wer, id, JSON.stringify({ selbst_geprueft: selbst }));
+        n++;
+      }
+      return n;
     }),
 
     buchungLoeschen: (id) => tx(() => {
@@ -1186,6 +1226,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
           : Number(db.prepare(`INSERT INTO buchungen (objekt_id, datum, text, betrag_ct, soll_id, haben_id, art, import_ref)
           VALUES (?, ?, ?, ?, ?, ?, 'bank', ?)`).run(objektId, z.datum, text,
           Math.abs(z.betrag_ct), ein ? geldKontoId : z.konto_id, ein ? z.konto_id : geldKontoId, z.ref).lastInsertRowid);
+        if (teile.length < 2) pruefungOeffnen(id);
         n++;
         if (ein && z.zuordnung?.length && teile.length < 2) zahlungZuordnen(id, z.zuordnung);
         // A recurring expense paid: linked, and its next day moves on.
