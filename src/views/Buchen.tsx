@@ -45,7 +45,7 @@ export function Buchen(props: { objekt: Row }) {
       {offen && konten && (
         <Buchungsmaske objekt={props.objekt} konten={konten} einheiten={einheiten ?? []} onDone={() => { reload(); ladeKonten(); }} onClose={() => setOffen(false)} />
       )}
-      <Tabs tabs={[['alle', 'Alle Buchungen'], ['pruefen', `Zu prüfen (${ungeprueft?.length ?? 0})`]]} value={ansicht} onChange={setAnsicht} />
+      <div className="toolbar"><Tabs tabs={[['alle', 'Alle Buchungen'], ['pruefen', `Zu prüfen (${ungeprueft?.length ?? 0})`]]} value={ansicht} onChange={setAnsicht} /></div>
       {ansicht === 'pruefen' && ungeprueft && <Pruefliste rows={ungeprueft} onChange={() => { reload(); ladeKonten(); }} />}
       {ansicht === 'alle' && <>
       <div className="toolbar">

@@ -3,6 +3,17 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.38.0',
+    punkte: [
+      'Offene Posten zeigen, wann ein Rückstand frühestens verjährt. Ab Oktober warnt die Übersicht vor allem, was am Jahresende verjährt.',
+      'Nach einem Auszug erinnert die App an die Sechs-Monats-Frist für Schäden an der Wohnung, auch direkt bei der Kaution.',
+      'Projekte: Angebote stehen nebeneinander, mit Abstand zum günstigsten. „Annehmen“ macht daraus den Auftrag, der Vergleich lässt sich als PDF ausgeben.',
+      'Alle Seiten passen jetzt in die Breite des Handys.',
+      'Projekte: Der Strich für das Budget im Balken war ein großes Rechteck und ist wieder ein Strich.',
+      'Das Gebäudeenergiegesetz heißt seit Juli 2026 Gebäudemodernisierungsgesetz; die App nennt den neuen Namen.',
+    ],
+  },
+  {
     version: '0.37.0',
     punkte: [
       'Passwort vergessen? Ein kurzer Code vom Verwalter oder ein eigener Notfallcode genügt, um wieder hineinzukommen.',

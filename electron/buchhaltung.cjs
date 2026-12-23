@@ -1,6 +1,7 @@
 // Bookkeeping: chart of accounts, postings, charges (Sollstellung), open items, dunning, meters and bank import.
 const kalender = require('./kalender.cjs');
 const { betragPruefen, tagPruefen } = require('./eingaben.cjs');
+const { regelmaessig } = require('./verjaehrung.cjs');
 const ortszeit = require('./zeit.cjs');
 const welt = require('./welt.cjs');
 const bz = require('./basiszins.cjs');
@@ -431,6 +432,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     }
     const guthaben = Math.max(0, zahlungen);
     offen.sort((a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : a.id - b.id));
+    for (const o of offen) o.verjaehrt_am = regelmaessig(o.datum);
     return { offen, guthaben_ct: guthaben, summe_ct: offen.reduce((s, o) => s + o.offen_ct, 0) - guthaben };
   }
 

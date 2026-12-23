@@ -34,11 +34,11 @@ const KATALOG = [
     hinweis: 'Freiwillig, aber hilfreich bei Versicherungsfragen. Regelmäßig durchgeführt als sonstige Betriebskosten umlagefähig, wenn der Mietvertrag es vorsieht (BGH VIII ZR 123/06).' },
   { art: 'gas', titel: 'Gasleitungen prüfen', monate: 144, kategorie: 'instandhaltung',
     hinweis: 'Gebrauchsfähigkeitsprüfung der Gasleitungen im Haus, empfohlen alle 12 Jahre. Bei so langem Turnus ist die Umlage fraglich – im Zweifel nicht umlegen.' },
-  { art: 'geg_heizungspruefung', titel: 'Heizungsprüfung und -optimierung (§ 60b GEG)', monate: null, kategorie: 'bk04',
+  { art: 'geg_heizungspruefung', titel: 'Heizungsprüfung und -optimierung (§ 60b GModG)', monate: null, kategorie: 'bk04',
     hinweis: 'Für Gas- und Ölheizungen in Gebäuden mit mindestens 6 Wohnungen: Prüfung und Optimierung durch eine fachkundige Person, bei Anlagen, die vor dem 1.10.2009 eingebaut wurden, bis 30.9.2027, sonst innerhalb eines Jahres nach Ablauf von 15 Jahren seit Einbau. Das Ergebnis den Mietern mitteilen. Den Termin laut Anlage eintragen.' },
-  { art: 'geg_abgleich', titel: 'Hydraulischer Abgleich (§ 60c GEG)', monate: null, kategorie: 'instandhaltung',
+  { art: 'geg_abgleich', titel: 'Hydraulischer Abgleich (§ 60c GModG)', monate: null, kategorie: 'instandhaltung',
     hinweis: 'Gebäude mit mindestens 6 Wohnungen und Wasser als Wärmeträger: hydraulischer Abgleich nach dem Einbau einer neuen Heizung (Wärmepumpe oder Heizung mit erneuerbaren Energien), dokumentiert. Einmalige Pflicht – nach Erledigung pausieren.' },
-  { art: 'geg_waermepumpe', titel: 'Wärmepumpe: Betriebsprüfung (§ 60a GEG)', monate: 60, kategorie: 'bk04',
+  { art: 'geg_waermepumpe', titel: 'Wärmepumpe: Betriebsprüfung (§ 60a GModG)', monate: 60, kategorie: 'bk04',
     hinweis: 'Wärmepumpen in Gebäuden mit mindestens 6 Wohnungen: Betriebsprüfung nach Ablauf einer vollständigen Heizperiode, spätestens zwei Jahre nach Inbetriebnahme, danach alle fünf Jahre (entfällt bei Fernüberwachung).' },
   { art: 'dach', titel: 'Dach prüfen (Ziegel, Rinnen, Schneefang)', monate: 60, kategorie: 'instandhaltung',
     hinweis: 'Sichtprüfung durch einen Dachdecker – bei älteren Dächern jährlich. Lose Ziegel und Schneelawinen sind Fälle der Verkehrssicherungspflicht.' },
@@ -51,7 +51,7 @@ const KATALOG = [
   { art: 'begehung', titel: 'Hausbegehung mit Protokoll', monate: 12, kategorie: 'verwaltung',
     hinweis: 'Jährliche Begehung von Treppenhaus, Keller, Dach, Außenanlagen – dokumentiert die Verkehrssicherung. Wird automatisch erledigt, wenn eine Begehung abgeschlossen wird.' },
   { art: 'energieausweis', titel: 'Energieausweis erneuern', monate: 120, kategorie: 'sonstige',
-    hinweis: 'Ein Energieausweis gilt zehn Jahre (GEG). Bei Neuvermietung musst du ihn Interessenten vorlegen und die Kennwerte in die Anzeige schreiben. Nicht umlagefähig.' },
+    hinweis: 'Ein Energieausweis gilt zehn Jahre (GModG). Bei Neuvermietung musst du ihn Interessenten vorlegen und die Kennwerte in die Anzeige schreiben. Nicht umlagefähig.' },
 ];
 
 const plusTage = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);

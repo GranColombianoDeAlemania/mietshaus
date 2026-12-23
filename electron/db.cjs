@@ -16,6 +16,7 @@ const auswertung = require('./auswertung.cjs');
 const akten = require('./akten.cjs');
 const darlehen = require('./darlehen.cjs');
 const mieterwechsel = require('./mieterwechsel.cjs');
+const verjaehrung = require('./verjaehrung.cjs');
 const mitteilungenModul = require('./mitteilungen.cjs');
 const aufgabenModul = require('./aufgaben.cjs');
 const pflichtenModul = require('./pflichten.cjs');
@@ -812,8 +813,9 @@ function api(db) {
   const ak = akten({ db, all, get, PERSON_NAME, bh });
   const dl = darlehen({ db, all, get, tx, bh });
   const mw = mieterwechsel({ db, all, get, tx, PERSON_NAME });
-  const kz = kennzahlen({ db, all, get, PERSON_NAME, bh, aw, ab, vw, dl, da });
-  const au = automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, einstellungen: basis.einstellungen });
+  const vj = verjaehrung({ all, get, wl, PERSON_NAME });
+  const kz = kennzahlen({ db, all, get, PERSON_NAME, bh, aw, ab, vw, dl, da, vj });
+  const au = automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, einstellungen: basis.einstellungen });
   const pr = pruefung({ all, get, PERSON_NAME, bh, aw, einstellungen: basis.einstellungen });
   // Undoes one entry of the change log: a new record is removed, a change reversed, a deleted record comes back. Only
   // while the record still looks as that entry left it – a later change has to be undone first. A booking is cancelled
@@ -912,7 +914,7 @@ function api(db) {
   };
 
   const alles = {
-    ...bh, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...pr, ...kz, ...basis, ...vorschlaege,
+    ...bh, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...vj, ...pr, ...kz, ...basis, ...vorschlaege,
     protokollRueckgaengig: rueckgaengig,
     // The notice letter and the hand-over protocol (with the meters and keys of its lists) only from the unit's world (F-060).
     kuendigungDokument: (vertragId, dokumentId) => {

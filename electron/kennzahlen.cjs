@@ -60,7 +60,7 @@ const KOSTENGRUPPEN = [
 const ZAEHLER = { kaltwasser: 'Kaltwasser', warmwasser: 'Warmwasser', waerme: 'Wärme', heizkostenverteiler: 'Heizkostenverteiler', strom: 'Strom', gas: 'Gas', sonstig: 'Sonstiger Zähler' };
 const GRUND = { index: 'Indexmiete', staffel: 'Staffelmiete', erhoehung: 'Mieterhöhung', modernisierung: 'Modernisierungszuschlag', nk_anpassung: 'Neue Vorauszahlungen', manuell: 'Mietänderung' };
 
-module.exports = function kennzahlen({ all, get, PERSON_NAME, bh, aw, ab, vw, dl, da }) {
+module.exports = function kennzahlen({ all, get, PERSON_NAME, bh, aw, ab, vw, dl, da, vj }) {
   // Archived houses are left out of the cockpit.
   const objekteFuer = (modus) => all('SELECT * FROM objekte WHERE art IN (?, ?) AND archiviert IS NULL ORDER BY bezeichnung', ...artenFuer(modus));
   const idListe = (objekte) => (objekte.length ? objekte.map((o) => Number(o.id)).join(',') : '-1');
@@ -791,6 +791,8 @@ module.exports = function kennzahlen({ all, get, PERSON_NAME, bh, aw, ab, vw, dl
         const nkf = nkFaellig(get, o.id, t);
         if (nkf) add(nkf.frist, `Betriebskostenabrechnung ${nkf.name} muss beim Mieter sein (${o.bezeichnung})`, { wichtig: true, ziel: { seite: 'nk', objektId: o.id } });
       }
+      for (const o of objekte.filter((o) => o.art !== 'weg')) for (const x of vj.rueckgabeFristen(o.id, t, tage))
+        add(x.frist, `Ansprüche wegen Schäden bei ${x.name} (${x.einheit}) verjähren (§ 548 BGB)`, { wichtig: true, ziel: { vertrag: x.vertrag_id, typ: 'miete' }, kurz: `Ansprüche wegen Schäden ${x.einheit} verjähren (§ 548 BGB)` });
       for (const a of all(`SELECT a.*, e.bezeichnung AS einheit, e.objekt_id, ${PERSON_NAME} AS name FROM anpassungen a JOIN mietverhaeltnisse m ON a.vertrag_typ = 'miete' AND m.id = a.vertrag_id
           JOIN einheiten e ON e.id = m.einheit_id JOIN personen p ON p.id = m.person_id WHERE e.objekt_id IN (${ids}) AND a.gueltig_ab > ? AND a.gueltig_ab <= ? ORDER BY a.gueltig_ab`, t, bisD)) {
         const alt = bh.betraege('miete', a.vertrag_id, vorTag(a.gueltig_ab));

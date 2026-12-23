@@ -63,7 +63,7 @@ function Rendite(props: { objekt: Row }) {
           <Kennzahl titel={`Mietausfall ${letzte.jahr}`} breite={2}><div className="kz-wert">{euro0(letzte.ausfall_ct)}</div><div className="kz-text">Soll – Ist</div></Kennzahl>
         </div>
       )}
-      <table>
+      <div className="scroll-x"><table>
         <thead><tr><th>Jahr</th><th className="num">Kaltmiete Soll</th><th className="num">Kaltmiete Ist</th><th className="num">Umlagen erhalten</th>
           <th className="num">Umlagefähige Kosten</th><th className="num">Nicht umlagefähig</th><th className="num">Überschuss</th>
           <th className="num">Brutto</th><th className="num">Netto</th><th className="num">Kosten/m²·Monat</th></tr></thead>
@@ -81,7 +81,7 @@ function Rendite(props: { objekt: Row }) {
           })}
           {!z.length && <tr><td colSpan={10} className="hinweis">Noch keine Mieteinnahmen gebucht.</td></tr>}
         </tbody>
-      </table>
+      </table></div>
       <p className="hinweis klein">Überschuss = erhaltene Kaltmiete und Umlagen minus alle Kosten, vor Finanzierung und Abschreibung. Ist-Werte nach Zahlungseingang (ältere Forderungen werden zuerst getilgt).
         {r.selbstnutzung && ' Vermieteter Teil: Kosten des ganzen Hauses nach Fläche und Tagen, Kosten einer vermieteten Einheit voll, der eigenen Wohnung gar nicht; Kaufpreis anteilig. Als ob vermietet: plus Vergleichsmiete der eigenen Wohnung und ihr Betriebskostenanteil.'}</p>
     </>

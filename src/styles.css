@@ -228,6 +228,19 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent-fill); 
 .zeitraum { display: inline-flex; align-items: center; gap: 6px; }
 .zeitraum input, .toolbar input[type='date'], .toolbar input[type='month'], .toolbar select, .toolbar input.kurz { padding: 5px 8px; border: 1px solid var(--line-stark); border-radius: 7px; }
 input.kurz { width: 76px; }
+/* Phones: a row of tabs wraps, the period takes one full row and its fields shrink with it (F-085). */
+@media (max-width: 760px) {
+  .tabs { display: flex; flex-wrap: wrap; }
+  .tabs button { flex: 1 1 auto; }
+  .zeitraum { display: flex; flex: 1 1 100%; min-width: 0; gap: 4px; }
+  .zeitraum input { flex: 1 1 0; min-width: 0; padding: 5px 6px; }
+  .zeitraum button { flex: none; padding: 5px 10px; }
+  /* A long word as page title („Betriebskostenabrechnung“) is hyphenated; buttons of a hint go below its text. */
+  .toolbar h1, .detailtext h1 { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+  .hinweisliste li { flex-wrap: wrap; }
+  .hinweisliste li > .inhalt { flex: 1 1 70%; }
+  .hinweisliste .aktionen { margin-left: auto; }
+}
 .suche { padding: 6px 10px; border: 1px solid var(--line-stark); border-radius: 7px; min-width: 240px; }
 .suche.gross { flex: 1; font-size: 15px; padding: 9px 13px; }
 
@@ -257,6 +270,11 @@ td.aktionen { text-align: right; white-space: nowrap; }
 td.aktionen button { padding: 2px 10px; margin-left: 6px; font-size: var(--klein-2); opacity: 0; transition: opacity 0.12s; }
 tr:hover td.aktionen button, tr:focus-within td.aktionen button, td.aktionen button:focus-visible { opacity: 1; }
 @media (hover: none) { td.aktionen button { opacity: 1; } }
+.angebotsvergleich td.aktionen button { opacity: 1; }
+/* Three buttons per row: they wrap instead of leaving the picture. */
+.op-tabelle td.aktionen { white-space: normal; }
+.op-tabelle td.aktionen button { margin-top: 2px; margin-bottom: 2px; }
+.op-tabelle th, .op-tabelle td { padding-left: 9px; padding-right: 9px; }
 table.kompakt { border: 0; background: transparent; margin: 6px 0 2px; }
 table.kompakt th { position: static; background: transparent; padding: 5px 8px; }
 table.kompakt td { padding: 6px 8px; }
@@ -386,12 +404,10 @@ label.eingerueckt { margin-left: 22px; }
 .maske { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 14px; margin-bottom: 12px; }
 .maske.zwei { grid-template-columns: 1fr 1fr; }
 .maske label.breit { grid-column: span 2; }
-/* Phones: two columns, wide fields over the whole row; a row of tabs in a form may wrap instead of running off. */
+/* Phones: two columns, wide fields over the whole row. */
 @media (max-width: 760px) {
   .maske { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .maske label.breit { grid-column: 1 / -1; }
-  .maske .tabs { display: flex; flex-wrap: wrap; }
-  .maske .tabs button { flex: 1 1 auto; }
 }
 textarea.brieftext { width: 100%; padding: 10px 12px; border: 1px solid var(--line-stark); border-radius: 7px; font: 14px/1.55 var(--schrift); resize: vertical; color: var(--ink); }
 
@@ -582,7 +598,7 @@ ul.maengel li { display: flex; align-items: center; gap: 6px; color: var(--rot);
 .budget { position: relative; height: 8px; background: var(--line); border-radius: 4px; margin-top: 6px; }
 .budget .prognose { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c1-hell); border-radius: 4px; }
 .budget .ist { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c1); border-radius: 4px; }
-.budget .marke { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--accent); }
+.budget .budgetstrich { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--accent); }
 .budget .ueber { position: absolute; right: 0; top: 12px; font-size: var(--klein-3); color: var(--rot); white-space: nowrap; }
 
 /* Kanban (letting, cases) */

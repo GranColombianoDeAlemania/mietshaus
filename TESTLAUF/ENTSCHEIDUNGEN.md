@@ -169,3 +169,14 @@ Umsetzung:
   - Das große Bild, die Blatt- und Kirschfiguren und das Du bei den Texten sind nicht übernommen.
 - **Schriften:** Barlow und Big Shoulders Display (SIL OFL 1.1) liegen in der App, Lizenz in public/lizenzen. Kein Abruf bei einem Schriftdienst, keine neue Abhängigkeit. Geladen werden sie nur in diesem Stil.
 - **Für alle Stile geändert:** Die Linie „heute“ im Zeitplan hatte eine feste Farbe und nimmt jetzt das Rot des Stils.
+
+## E-24 · Verjährung, Schäden nach Auszug, Angebotsvergleich (2026-12-23)
+- **Anlass:** Der Eigentümer wollte weitere Verbesserungen, ohne früher Abgelehntes. Vorgelegt als Katalog.
+- **Gewählt:** Verjährung von Rückständen, Schäden nach Auszug, Angebotsvergleich im Projekt.
+- **Nicht gewählt:** Gewährleistung nach Arbeiten, Hinweis zu fernablesbaren Zählern in der Übersicht, monatliche Verbrauchsinfo (§ 6a HeizkostenV), Steckersolar und Wallbox.
+- **Mietrechtsreform:** Erst bauen, wenn der endgültige Text im Bundesgesetzblatt steht. Stand 2026-12-23: vom Bundestag am 17.12.2026 beschlossen, noch nicht in Kraft. Im Code ist nichts geändert.
+- **Verjährung (§§ 195, 199 BGB):** Gezeigt wird der früheste Tag, drei Jahre ab Ende des Jahres der Fälligkeit. Hemmung (§ 204), Neubeginn (§ 212) und titulierte Forderungen (§ 197) kennt die App nicht; das steht im Fenster „Offene Posten“. Lieber zu früh gewarnt als zu spät. Warnung ab Oktober, im Dezember rot; nicht, wenn der Fall beim Anwalt liegt.
+- **Schäden (§ 548 Abs. 1 BGB):** Sechs Monate ab dem abgeschlossenen Auszugsprotokoll. Fehlt es, rechnet die App ab Vertragsende und sagt das dazu. Warnung 60 Tage vorher, rot in den letzten 14 Tagen.
+- **Angebote:** Zusammen stehen Angebote mit derselben Aufgabe, ohne Aufgabe die mit gleicher Bezeichnung. Verglichen wird nur der Preis. „Annehmen“ legt den Auftrag an und lehnt die übrigen offenen Angebote der Gruppe ab; Firmen werden nicht benachrichtigt. Die Seite verlangt keine drei Angebote, denn eine solche Regel gibt es in der WEG nicht (BGH, 27.03.2026, V ZR 7/25).
+- **Rechtliche Angaben** am 2026-12-23 gegen gesetze-im-internet.de geprüft. Das ist keine Rechtsberatung.
+- **Keine neue Abhängigkeit, keine Änderung am Datenbankschema.**

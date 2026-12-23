@@ -178,7 +178,7 @@ export function Darlehen(props: { objekt: Row }) {
         Vor dem Ende der Zinsbindung meldet sich das Cockpit.
       </p>
       {liste?.filter((d) => d.warnung).map((d) => <p key={d.id} className="fehler">{d.bank}: {d.warnung}</p>)}
-      <table>
+      <div className="scroll-x"><table>
         <thead><tr><th>Bank</th><th className="num">Betrag</th><th className="num">Zins</th><th className="num">Rate</th><th className="num">Restschuld lt. Plan</th><th className="num">Restschuld lt. Buchhaltung</th><th>Zinsbindung</th><th /></tr></thead>
         <tbody>
           {liste?.map((d) => (
@@ -194,7 +194,7 @@ export function Darlehen(props: { objekt: Row }) {
           ))}
           {liste && !liste.length && <tr><td colSpan={8} className="hinweis">Keine Darlehen.</td></tr>}
         </tbody>
-      </table>
+      </table></div>
       {edit && <FormDialog title={edit.id ? 'Darlehen bearbeiten' : 'Neues Darlehen'} row={edit} fields={DARLEHEN_FELDER}
         onSave={(r) => call('darlehenSpeichern', { ...r, objekt_id: props.objekt.id, zinssatz: parseZahl(r.zinssatz), tilgung_satz: parseZahl(r.tilgung_satz) })}
         onDelete={() => call('remove', 'darlehen', edit.id)} onClose={() => { setEdit(null); reload(); }} />}

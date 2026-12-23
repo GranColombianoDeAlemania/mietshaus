@@ -76,6 +76,10 @@ app.whenReady().then(async () => {
     }
   };
 
+  // A page never scrolls sideways as a whole; wide tables scroll on their own (F-085). Says by how much, and what sticks out.
+  const zuBreit = () => js(`(() => { const m = document.querySelector('main'), d = m ? m.scrollWidth - m.clientWidth : 0; if (d <= 2) return null;
+    const rand = m.getBoundingClientRect().left + m.clientWidth, e = [...m.querySelectorAll('*')].find((x) => x.offsetParent && x.getBoundingClientRect().right > rand + 1);
+    return d + ' px' + (e ? ' (' + e.tagName.toLowerCase() + (e.getAttribute('class') ? '.' + e.getAttribute('class').split(' ')[0] : '') + ')' : ''); })()`);
   const ohneHaus = (m) => m === 'projekt' || m === 'finanz';
   console.log(`Umfang: ${U.voll ? 'voll' : 'Auswahl'} (${U.grund})${U.voll ? '' : `; Klicks auf: ${[...U.seiten].join(', ') || 'keiner Seite'}, alle übrigen Seiten nur geöffnet`}`);
   // ---------- 1. Every page, every button (in a selection: every page opened, buttons only on changed pages) ----------
@@ -111,6 +115,8 @@ app.whenReady().then(async () => {
       // The sidebar and the page use the same word (F-075): the heading starts with the entry's label.
       if (h1 && !passt(h1))
         meldeFehler(`Seitenleiste „${eintrag}“, Überschrift „${h1}“: ${modus}`);
+      const breite = await zuBreit();
+      if (breite) meldeFehler(`Seite zu breit: ${modus} / ${eintrag}: ${breite}`);
       // Every visible form field has a name a screen reader can say (WCAG 1.3.1 / 4.1.2, F-068).
       const namenlos = await js(`[...document.querySelectorAll('main input:not([type=hidden]):not([type=checkbox]):not([type=radio]), main select, main textarea')]
         .filter((e) => e.offsetParent !== null && !e.closest('.overlay') && !(e.labels && e.labels.length) && !e.getAttribute('aria-label') && !e.getAttribute('aria-labelledby') && !e.getAttribute('title'))
@@ -171,7 +177,17 @@ app.whenReady().then(async () => {
       else if (frei.length) meldeFehler(`Handy: ${id} lässt bearbeiten: ${frei.slice(0, 5).join(', ')}`);
       await shot(`handy-${id}`);
     }
-    console.log(`Handy-Runde: ${kurz.length} Menüseiten, 4 Seiten nur zum Ansehen.`);
+    // Every page of both worlds, also those behind "Alle Seiten": search and links open them on the phone too.
+    let gemessen = 0;
+    for (const [modus, objektId, welt] of [['miete', o, 'privat'], ['projekt', null, 'privat'], ['finanz', null, 'privat'], ['weg', w, 'weg']]) {
+      await zu({ seite: modus === 'projekt' ? 'pcockpit' : modus === 'finanz' ? 'fcockpit' : 'uebersicht', modus, welt, ...(objektId ? { objektId } : {}) });
+      for (const id of await js(`[...document.querySelectorAll('nav .eintrag:not(.kind)')].map((b) => b.dataset.seite ?? '').filter(Boolean)`) ?? []) {
+        await zu({ seite: id, modus, welt, ...(objektId ? { objektId } : {}) }); gemessen++;
+        const breite = await zuBreit();
+        if (breite) meldeFehler(`Handy: Seite zu breit: ${modus} / ${id}: ${breite}`);
+      }
+    }
+    console.log(`Handy-Runde: ${kurz.length} Menüseiten, 4 Seiten nur zum Ansehen, ${gemessen} Seiten auf Breite gemessen.`);
     win.setContentSize(breit, hoch); await wait(600);
     await zu({ seite: 'uebersicht', modus: 'miete', welt: 'privat', objektId: o });
   }

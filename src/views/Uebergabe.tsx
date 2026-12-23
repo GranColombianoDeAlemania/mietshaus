@@ -223,6 +223,7 @@ const SCHRITTE: [string, string][] = [
 
 function Mieterwechsel(props: { vertragId: number; objekt: Row; onClose: () => void; oeffneUebergabe: (id: number) => void }) {
   const [m, reload] = useLoad<Row>(() => call('mieterwechsel', props.vertragId), [props.vertragId]);
+  const [frist] = useLoad<Row | null>(() => call('rueckgabeFrist', props.vertragId), [props.vertragId, m]);
   const [w, setW] = useState<Row | null>(null);
   useEffect(() => { if (m) setW(m.wechsel ?? { kuendigung_eingang: heute(), kuendigung_durch: 'mieter', schritte: {} }); }, [m?.vertrag?.id]);
   if (!m || !w) return null;
@@ -266,7 +267,7 @@ function Mieterwechsel(props: { vertragId: number; objekt: Row; onClose: () => v
     termin: <button onClick={async () => { await call('save', 'termine', { titel: `Wohnungsübergabe ${v.einheit} (${v.name})`, datum: v.ende ?? heute(), uhrzeit: '10:00', objekt_id: props.objekt.id, person_id: v.person_id }); setze('termin'); }}>Termin am Vertragsende anlegen</button>,
     uebergabe: auszug ? <button onClick={() => props.oeffneUebergabe(auszug.id)}>Auszugsprotokoll öffnen</button>
       : <button onClick={async () => props.oeffneUebergabe(await call('uebergabeNeu', { einheit_id: v.einheit_id, vertrag_id: v.id, art: 'auszug', datum: v.ende ?? heute() }))}>Auszugsprotokoll beginnen</button>,
-    kaution: <span className="klein">Bestand {euro(m.kaution?.bestand ?? 0)}{m.konto_id ? ' · offene Forderungen werden unter „Kautionen“ verrechnet' : ''}</span>,
+    kaution: <span className="klein">Bestand {euro(m.kaution?.bestand ?? 0)}{m.konto_id ? ' · offene Forderungen werden unter „Kautionen“ verrechnet' : ''}{frist && <> · Schäden geltend machen bis <b>{datum(frist.frist)}</b> (§ 548 BGB)</>}</span>,
     nachmieter: m.nachmieter ? <span className="klein">Nachmieter: <b>{m.nachmieter.name}</b> ab {datum(m.nachmieter.beginn)}</span> : <span className="klein hinweis">Interessenten unter „Vermietung“ verwalten, dann Mietverhältnis anlegen.</span>,
     einzug: m.nachmieter ? (einzug ? <button onClick={() => props.oeffneUebergabe(einzug.id)}>Einzugsprotokoll öffnen</button>
       : <button onClick={async () => props.oeffneUebergabe(await call('uebergabeNeu', { einheit_id: v.einheit_id, vertrag_id: m.nachmieter.id, art: 'einzug', datum: m.nachmieter.beginn }))}>Einzugsprotokoll beginnen</button>) : null,

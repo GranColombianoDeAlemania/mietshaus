@@ -133,8 +133,41 @@ module.exports = function projekte({ db, all, get, tx, bh, wl }) {
     return { posten, summe_ct: summe, einheit_ct: einheitAnteil, ins_postfach: !!(dokument_id && einheiten.length) };
   });
 
+  // Quotes to compare (E-24): those for the same step; without a step, those with the same title – so the scaffold never
+  // stands against the roof. All of a group, the cheapest first, with what each costs more than that.
+  const angebotGruppe = (x) => (x.aufgabe_id ? `schritt:${x.aufgabe_id}` : `titel:${String(x.titel).trim().toLocaleLowerCase('de')}`);
+  function angebotsvergleich(projektId) {
+    const gruppen = new Map();
+    for (const x of all(`SELECT pp.*, a.titel AS schritt, d.datei FROM projektposten pp LEFT JOIN projektaufgaben a ON a.id = pp.aufgabe_id
+        LEFT JOIN dokumente d ON d.id = pp.dokument_id WHERE pp.projekt_id = ? AND pp.art = 'angebot' ORDER BY pp.id`, projektId)) {
+      const k = angebotGruppe(x);
+      if (!gruppen.has(k)) gruppen.set(k, { schluessel: k, titel: x.schritt ?? x.titel.trim(), angebote: [] });
+      gruppen.get(k).angebote.push(x);
+    }
+    return [...gruppen.values()].map((g) => {
+      const min = Math.min(...g.angebote.map((x) => x.betrag_ct));
+      const angebote = g.angebote.sort((a, b) => a.betrag_ct - b.betrag_ct || a.id - b.id)
+        .map((x) => ({ ...x, abstand_ct: x.betrag_ct - min, abstand_prozent: min > 0 ? Math.round((x.betrag_ct - min) / min * 1000) / 10 : 0 }));
+      return { ...g, angebote, angenommen: angebote.some((x) => x.status === 'angenommen') };
+    });
+  }
+
   return {
     projektListe,
+    // Accepting a quote makes the order with the same details (and the same document) and turns the open others of its
+    // group down. Returns the order's id.
+    angebotAnnehmen: (id, datum = ortszeit.heute()) => tx(() => {
+      const x = get('SELECT * FROM projektposten WHERE id = ?', id);
+      if (x?.art !== 'angebot') throw new Error('Das ist kein Angebot (mehr).');
+      wl.zugriff('projekt', x.projekt_id);
+      const gruppe = angebotsvergleich(x.projekt_id).find((g) => g.schluessel === angebotGruppe(x));
+      if (gruppe.angenommen) throw new Error(`Für „${gruppe.titel}“ ist schon ein Angebot angenommen. Ändere zuerst dessen Status und den Auftrag.`);
+      const auftrag = Number(db.prepare(`INSERT INTO projektposten (projekt_id, art, datum, firma, person_id, titel, betrag_ct, status, aufgabe_id, dokument_id, notiz)
+        VALUES (?, 'auftrag', ?, ?, ?, ?, ?, 'offen', ?, ?, ?)`).run(x.projekt_id, datum, x.firma, x.person_id, x.titel, x.betrag_ct, x.aufgabe_id, x.dokument_id, x.notiz).lastInsertRowid);
+      const setzen = db.prepare('UPDATE projektposten SET status = ? WHERE id = ?');
+      for (const y of gruppe.angebote) if (y.id === x.id) setzen.run('angenommen', y.id); else if (y.status === 'offen') setzen.run('abgelehnt', y.id);
+      return auftrag;
+    }),
     einkaufsliste: (projektId = null) => {
       const liste = einkaeufe(projektId);
       const offen = liste.filter((v) => v.status !== 'erledigt');
@@ -193,6 +226,7 @@ module.exports = function projekte({ db, all, get, tx, bh, wl }) {
         aufgaben: all('SELECT * FROM projektaufgaben WHERE projekt_id = ? ORDER BY sort, beginn, id', id),
         posten: all(`SELECT pp.*, d.datei, d.titel AS dokument FROM projektposten pp LEFT JOIN dokumente d ON d.id = pp.dokument_id
           WHERE pp.projekt_id = ? ORDER BY coalesce(pp.datum, '') DESC, pp.id DESC`, id),
+        angebotsvergleich: angebotsvergleich(id),
       };
     },
 

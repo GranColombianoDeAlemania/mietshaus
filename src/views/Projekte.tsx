@@ -7,6 +7,7 @@ import { FormDialog, type Field } from '../Form';
 import { Gantt, type GanttZeile } from '../Gantt';
 import { Tabs } from '../ui';
 import { DokumentDialog } from './Archiv';
+import { Angebotsvergleich } from './Angebotsvergleich';
 import { Galerie } from '../Galerie';
 import { SYMBOL } from '../icons';
 import { bestaetigen } from '../frage';
@@ -38,7 +39,7 @@ function BudgetBalken(props: { p: Row }) {
     <div className="budget" title={`Berechnet ${euro(p.rechnungen_ct)} · Prognose ${euro(p.prognose_ct)} · Budget ${euro(p.budget_ct)}`}>
       <span className="prognose" style={{ width: pct(p.prognose_ct) }} />
       <span className="ist" style={{ width: pct(p.rechnungen_ct) }} />
-      {p.budget_ct ? <span className="marke" style={{ left: pct(p.budget_ct) }} /> : null}
+      {p.budget_ct ? <span className="budgetstrich" style={{ left: pct(p.budget_ct) }} /> : null}
       {ueber && <span className="ueber">+{euro(p.prognose_ct - p.budget_ct)} über Budget</span>}
     </div>
   );
@@ -251,6 +252,8 @@ export function ProjektKosten(props: { projekt: Row }) {
         {p.objekt ? `Rechnungen werden in der Buchhaltung von „${p.objekt}“ gebucht.` : 'Eigenständiges Projekt: Kosten werden nur hier geführt.'}
         {' '}Rechnungen und Angebote kannst du auch ins Postfach ziehen und in Claude „ordne das dem Projekt zu“ sagen.
       </p>
+      {/* The comparison already lists every quote; the plain list would only repeat them. */}
+      {tab === 'angebot' && zeilen.length > 0 ? <Angebotsvergleich projekt={p} onBeleg={setDok} onBearbeiten={setEdit} reload={reload} /> : (
       <table>
         <thead><tr><th>Datum</th><th>Art</th><th>Firma</th><th>Bezeichnung</th><th className="num">Betrag</th><th>Status</th><th /></tr></thead>
         <tbody>
@@ -268,6 +271,7 @@ export function ProjektKosten(props: { projekt: Row }) {
           {!zeilen.length && <tr><td colSpan={7} className="hinweis">Keine Einträge.</td></tr>}
         </tbody>
       </table>
+      )}
       {edit && <FormDialog title={edit.id ? 'Posten bearbeiten' : 'Neuer Posten'} row={edit} fields={felder}
         onSave={(r) => call('save', 'projektposten', { ...r, projekt_id: p.id })} onDelete={() => call('remove', 'projektposten', edit.id)}
         onClose={() => { setEdit(null); reload(); }} />}

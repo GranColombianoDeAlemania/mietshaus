@@ -580,16 +580,16 @@ export function FinAuswertung() {
               <h3>Vergleich mit dem Zeitraum davor</h3>
               <Vergleich von={von} bis={bis} />
               <h3>Monate</h3>
-              <table><thead><tr><th>Monat</th><th className="num">Einnahmen</th><th className="num">Ausgaben</th><th className="num">Überschuss</th></tr></thead>
-                <tbody>{d.monate.map((m: Row) => <tr key={m.monat}><td>{monatName(m.monat)}</td><td className="num">{euro(m.ein_ct)}</td><td className="num">{euro(m.aus_ct)}</td><td className={zahlKlasse(m.ein_ct - m.aus_ct)}>{euro(m.ein_ct - m.aus_ct)}</td></tr>)}</tbody></table>
+              <div className="scroll-x"><table><thead><tr><th>Monat</th><th className="num">Einnahmen</th><th className="num">Ausgaben</th><th className="num">Überschuss</th></tr></thead>
+                <tbody>{d.monate.map((m: Row) => <tr key={m.monat}><td>{monatName(m.monat)}</td><td className="num">{euro(m.ein_ct)}</td><td className="num">{euro(m.aus_ct)}</td><td className={zahlKlasse(m.ein_ct - m.aus_ct)}>{euro(m.ein_ct - m.aus_ct)}</td></tr>)}</tbody></table></div>
             </div>
             <div className="panel spalte">
               <h3>Für die Steuererklärung</h3>
               {Object.keys(d.steuer).length ? <table><tbody>{Object.entries(d.steuer as Record<string, number>).map(([k, ct]) => <tr key={k}><td>{STEUER.find(([s]) => s === k)?.[1] ?? k}</td><td className="num">{euro(ct)}</td></tr>)}</tbody></table>
                 : <p className="hinweis klein">Kategorien mit einem Steuer-Merkmal (unter „Konten & Kategorien“) werden hier summiert.</p>}
               <h3>Prognose aus den Verträgen</h3>
-              <table><thead><tr><th>Monatsende</th><th className="num">Einnahmen</th><th className="num">Ausgaben</th><th className="num">Kontostand</th></tr></thead>
-                <tbody>{prognose?.map((p) => <tr key={p.monat}><td>{monatName(p.monat)}</td><td className="num">{euro(p.ein_ct)}</td><td className="num">{euro(p.aus_ct)}</td><td className={zahlKlasse(p.stand_ct)}>{euro(p.stand_ct)}</td></tr>)}</tbody></table>
+              <div className="scroll-x"><table><thead><tr><th>Monatsende</th><th className="num">Einnahmen</th><th className="num">Ausgaben</th><th className="num">Kontostand</th></tr></thead>
+                <tbody>{prognose?.map((p) => <tr key={p.monat}><td>{monatName(p.monat)}</td><td className="num">{euro(p.ein_ct)}</td><td className="num">{euro(p.aus_ct)}</td><td className={zahlKlasse(p.stand_ct)}>{euro(p.stand_ct)}</td></tr>)}</tbody></table></div>
             </div>
           </div>
         </>
@@ -605,14 +605,14 @@ function Vergleich(props: { von: string; bis: string }) {
   if (!d) return null;
   if (!d.zeilen.length) return <p className="hinweis klein">Noch keine Ausgaben zum Vergleichen.</p>;
   return (
-    <table>
+    <div className="scroll-x"><table>
       <thead><tr><th>Kategorie</th><th className="num">Zeitraum</th><th className="num">Vorjahr</th><th className="num">Unterschied</th></tr></thead>
       <tbody>
         {d.zeilen.slice(0, 10).map((r: Row) => <tr key={r.name}><td>{r.name}</td><td className="num">{euro(r.a_ct)}</td><td className="num">{euro(r.b_ct)}</td>
           <td className={r.diff_ct > 0 ? 'num negativ' : 'num'}>{r.diff_ct > 0 ? '+' : ''}{euro(r.diff_ct)}{r.prozent != null ? ` (${r.prozent > 0 ? '+' : ''}${String(r.prozent).replace('.', ',')} %)` : ''}</td></tr>)}
         <tr><td><b>Ausgaben gesamt</b></td><td className="num"><b>{euro(d.a.aus_ct)}</b></td><td className="num"><b>{euro(d.b.aus_ct)}</b></td><td className={d.a.aus_ct > d.b.aus_ct ? 'num negativ' : 'num'}>{euro(d.a.aus_ct - d.b.aus_ct)}</td></tr>
       </tbody>
-    </table>
+    </table></div>
   );
 }
 

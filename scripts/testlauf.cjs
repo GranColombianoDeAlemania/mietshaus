@@ -1913,6 +1913,112 @@ async function robustheit() {
   gleich('Warm dunkel setzt jede Farbe der hellen Fassung neu', Object.keys(hell).filter((k) => !(k in dunkel) && !nurHell.includes(k)), []);
 }
 
+// E-24 Limitation of arrears (§§ 195, 199 Abs. 1 BGB: three years, from the end of the year the claim arose) and of claims for
+// damage to the flat (§ 548 Abs. 1 BGB: six months from getting the flat back; § 188 Abs. 2, 3 BGB for the last day).
+{
+  const ortszeit = require('../electron/zeit.cjs');
+  let V = {};
+  try { V = require('../electron/verjaehrung.cjs'); } catch { /* not there yet: red */ }
+  gleich('E-24 Verjährung: drei Jahre zum Jahresende', ['2023-03-03', '2023-12-31', '2024-01-01'].map((d) => V.regelmaessig?.(d)), ['2026-12-31', '2026-12-31', '2027-12-31']);
+  gleich('E-24 Schäden: sechs Monate ab Rückgabe, fehlt der Tag, gilt der Monatsletzte', ['2026-06-30', '2026-08-31', '2027-08-31', '2026-09-15'].map((d) => V.rueckgabeFrist?.(d)),
+    ['2026-12-30', '2027-02-28', '2028-02-29', '2027-03-15']);
+
+  const r = open(':memory:'), t = api(r);
+  const { ob, bank } = mietshaus(t);
+  const ertrag = t.konten(ob).find((k) => Number(k.nr) === 60000).id;
+  const wohnung = (nr) => t.save('einheiten', { objekt_id: ob, nr, bezeichnung: `W${nr}`, art: 'Wohnung', wohnflaeche: 50 });
+  const mieter = (nr, name, x) => t.save('mietverhaeltnisse', { einheit_id: wohnung(nr), person_id: t.save('personen', { anrede: 'Frau', vorname: 'T', nachname: name }), kaltmiete_ct: 50000, ...x });
+  const v = mieter(1, 'Altschuld', { beginn: '2022-01-01', ende: '2024-12-31' });
+  const konto = t.kontoVon('miete', v).id;
+  const fordern = (datum, ct) => t.buchen({ objekt_id: ob, datum, text: 'Forderung', positionen: [{ soll_id: konto, haben_id: ertrag, betrag_ct: ct }] });
+  fordern('2023-05-03', 40000); fordern('2023-11-03', 30000); fordern('2024-02-03', 20000);
+  // 400 + 300 + 200 = 900 charged, 150 paid: settles the oldest first, so 250 + 300 = 550 of 2023 stay open.
+  t.buchen({ objekt_id: ob, datum: '2023-06-01', text: 'Zahlung', positionen: [{ soll_id: bank, haben_id: konto, betrag_ct: 15000 }] });
+  const am = (tag) => t.offenePosten(ob, tag, 'miete').find((x) => x.konto.id === konto);
+  gleich('E-24 Offene Posten nennen den Ablauf', am('2026-10-15').offen.map((o) => [o.datum, o.offen_ct, o.verjaehrt_am]),
+    [['2023-05-03', 25000, '2026-12-31'], ['2023-11-03', 30000, '2026-12-31'], ['2024-02-03', 20000, '2027-12-31']]);
+  const droht = (tag, x = {}) => { const d = V.verjaehrungDroht?.({ ...am(tag), ...x }, tag); return d && [d.betrag_ct, d.am, d.jahr]; };
+  gleich('E-24 Warnung ab Oktober des letzten Jahres, nur für dessen Posten', [droht('2026-09-30'), droht('2026-10-01'), droht('2026-12-31'), droht('2027-01-01'), droht('2027-10-01')],
+    [null, [55000, '2026-12-31', 2023], [55000, '2026-12-31', 2023], null, [20000, '2027-12-31', 2024]]);
+  gleich('E-24 Guthaben mindert den drohenden Betrag', droht('2026-10-01', { summe_ct: 5000 }), [5000, '2026-12-31', 2023]);
+  // The cockpit uses today: three years ago is due this year, so there is a hint from October on.
+  const jahr = new Date().getFullYear(), abOktober = new Date().getMonth() >= 9;
+  const v2 = mieter(2, 'Heute', { beginn: `${jahr - 4}-01-01` });
+  t.buchen({ objekt_id: ob, datum: `${jahr - 3}-04-03`, text: 'Forderung', positionen: [{ soll_id: t.kontoVon('miete', v2).id, haben_id: ertrag, betrag_ct: 12300 }] });
+  const warnt = () => t.hinweise({ alle: true }).filter((h) => h.schluessel.startsWith(`verj:${t.kontoVon('miete', v2).id}:`));
+  gleich('E-24 Übersicht warnt ab Oktober', warnt().map((h) => [/123,00/.test(h.text), h.text.includes(`31.12.${jahr}`), h.ziel]), abOktober ? [[true, true, 'op']] : []);
+  r.prepare(`UPDATE konten SET mahn_status = 'anwalt' WHERE id = ?`).run(t.kontoVon('miete', v2).id);
+  gleich('E-24 beim Anwalt keine Warnung', warnt().length, 0);
+
+  // Claims for damage. A: protocol finished 31.08. with defects; B: no protocol, deposit held, contract ended 30.06.;
+  // C: moved out, no defects, no deposit; D: protocol only begun; E: still living there.
+  const protokoll = (vertrag, datum, zustand, fertig) => {
+    const einheit = r.prepare('SELECT einheit_id FROM mietverhaeltnisse WHERE id = ?').get(vertrag).einheit_id;
+    const u = t.uebergabeNeu({ einheit_id: einheit, vertrag_id: vertrag, art: 'auszug', datum });
+    const alt = t.uebergabe(u);
+    t.uebergabeSpeichern({ ...alt, raeume: alt.raeume.map((x) => (x.name === 'Bad' ? { ...x, zustand } : x)) });
+    if (fertig) t.uebergabeAbschliessen(u, null);
+  };
+  const a = mieter(3, 'Mangel', { beginn: '2020-01-01', ende: '2026-08-15' }), b = mieter(4, 'Kaution', { beginn: '2020-01-01', ende: '2026-06-30', kaution_ct: 100000 });
+  const c = mieter(5, 'Sauber', { beginn: '2020-01-01', ende: '2026-08-31' }), d = mieter(6, 'Begonnen', { beginn: '2020-01-01', ende: '2026-07-31' }), e = mieter(7, 'Bewohnt', { beginn: '2020-01-01' });
+  protokoll(a, '2026-08-31', 'maengel', true); protokoll(c, '2026-08-31', 'gut', true); protokoll(d, '2026-07-15', 'maengel', false);
+  t.save('kautionsbewegungen', { kaution_id: t.kautionAnlegen(b), datum: '2020-01-01', art: 'einzahlung', betrag_ct: 100000 });
+  const frist = (id) => { const x = t.rueckgabeFrist?.(id); return x && [x.rueckgabe, x.geschaetzt, x.frist, x.maengel, x.kaution_ct]; };
+  gleich('E-24 Frist ab dem fertigen Protokoll, sonst ab dem Vertragsende', [a, b, c, d, e].map(frist),
+    [['2026-08-31', false, '2027-02-28', ['Bad'], 0], ['2026-06-30', true, '2026-12-30', [], 100000], ['2026-08-31', false, '2027-02-28', [], 0], ['2026-07-31', true, '2027-01-31', ['Bad'], 0], null]);
+  const f = mieter(8, 'Baldfrist', { beginn: '2020-01-01', ende: ortszeit.inTagen(-150) });
+  protokoll(f, ortszeit.inTagen(-150), 'maengel', true);
+  const g = mieter(9, 'Frisch', { beginn: '2020-01-01', ende: ortszeit.inTagen(-10) });
+  protokoll(g, ortszeit.inTagen(-10), 'maengel', true);
+  const rueck = () => t.hinweise({ alle: true }).filter((h) => h.schluessel.startsWith('rueckgabe:'));
+  gleich('E-24 Übersicht warnt zwei Monate vor Ablauf, nur mit Mängeln oder Kaution', [rueck().some((h) => h.schluessel === `rueckgabe:${f}` && /Baldfrist/.test(h.text) && /Bad/.test(h.text)),
+    rueck().some((h) => [`rueckgabe:${g}`, `rueckgabe:${c}`].includes(h.schluessel))], [true, false]);
+  gleich('E-24 Fristenliste nennt den Ablauf', t.cockpitKennzahlen('miete')?.fristen?.some((x) => /Baldfrist/.test(x.text) && /§ 548/.test(x.text)), true);
+}
+
+// E-24 Comparing quotes: those of the same step stand together (without a step: the same title), the cheapest first.
+// Accepting one makes the order and turns the others of its group down.
+{
+  const r = open(':memory:'), t = api(r);
+  const p = t.save('projekte', { titel: 'Dach' }), p2 = t.save('projekte', { titel: 'Anderes' });
+  const schritt = t.save('projektaufgaben', { projekt_id: p, titel: 'Eindecken', beginn: '2027-03-01', ende: '2027-03-20' });
+  const angebot = (projekt_id, firma, titel, betrag_ct, x = {}) => t.save('projektposten', { projekt_id, art: 'angebot', firma, titel, betrag_ct, datum: '2027-01-10', status: 'offen', ...x });
+  const teuer = angebot(p, 'Firma A', 'Angebot 17', 1200000, { aufgabe_id: schritt }), billig = angebot(p, 'Firma B', 'Eindeckung', 1000000, { aufgabe_id: schritt, notiz: 'ohne Rinne' });
+  const g1 = angebot(p, 'Firma C', 'Gerüst', 300000), g2 = angebot(p, 'Firma D', ' gerüst ', 330000), fremd = angebot(p2, 'Firma E', 'Gerüst', 100000);
+  const gruppen = () => (t.projekt(p).angebotsvergleich ?? []).map((g) => [g.titel, g.angebote.map((x) => [x.firma, x.abstand_ct, x.abstand_prozent])]);
+  gleich('E-24 Angebote je Schritt oder gleicher Bezeichnung, günstigstes zuerst', gruppen(),
+    [['Eindecken', [['Firma B', 0, 0], ['Firma A', 200000, 20]]], ['Gerüst', [['Firma C', 0, 0], ['Firma D', 30000, 10]]]]);
+  const auftrag = t.angebotAnnehmen?.(teuer, '2027-01-20');
+  const status = (id) => r.prepare('SELECT status FROM projektposten WHERE id = ?').get(id).status;
+  gleich('E-24 Annehmen: Auftrag mit denselben Angaben', r.prepare('SELECT projekt_id, art, firma, titel, betrag_ct, aufgabe_id, datum, status FROM projektposten WHERE id = ?').get(auftrag ?? -1) ?? null,
+    { projekt_id: p, art: 'auftrag', firma: 'Firma A', titel: 'Angebot 17', betrag_ct: 1200000, aufgabe_id: schritt, datum: '2027-01-20', status: 'offen' });
+  gleich('E-24 Annehmen: nur die Mitbewerber derselben Gruppe abgelehnt', [teuer, billig, g1, g2, fremd].map(status), ['angenommen', 'abgelehnt', 'offen', 'offen', 'offen']);
+  gleich('E-24 Kein zweiter Auftrag aus derselben Gruppe', [/schon ein Angebot angenommen/.test(fehlerVon(() => t.angebotAnnehmen(billig))), /schon ein Angebot angenommen/.test(fehlerVon(() => t.angebotAnnehmen(teuer))),
+    /kein Angebot/.test(fehlerVon(() => t.angebotAnnehmen(auftrag))), r.prepare(`SELECT count(*) AS n FROM projektposten WHERE art = 'auftrag'`).get().n], [true, true, true, 1]);
+  gleich('E-24 Beauftragt zählt, Angebote zählen nicht', [t.projekt(p).auftraege_ct, t.projekt(p).prognose_ct], [1200000, 1200000]);
+}
+
+// F-086: the energy act has been called GModG since 2026-07-29 (its sections 60a to 60c, 80 and 87 stayed); no text says GEG any more.
+{
+  const fs = require('fs');
+  const texte = ['electron', 'src', 'src/views'].flatMap((o) => fs.readdirSync(o).filter((f) => /\.(cjs|tsx?)$/.test(f)).map((f) => `${o}/${f}`));
+  gleich('F-086 Kein Text nennt noch das GEG', [texte.length > 100, texte.filter((f) => /\bGEG\b/.test(fs.readFileSync(f, 'utf8')))], [true, []]);
+}
+
+// F-087: the budget mark in the bar of a project shared its class name with the logo's header and became a large block.
+{
+  const fs = require('fs');
+  const css = fs.readFileSync('src/styles.css', 'utf8'), tsx = fs.readFileSync('src/views/Projekte.tsx', 'utf8');
+  const name = tsx.match(/p\.budget_ct \? <span className="([a-z-]+)"/)?.[1];
+  gleich('F-087 Budget-Strich: eigener Klassenname, 2 px breit', [new RegExp(`^\\.${name} \\{`, 'm').test(css), new RegExp(`^\\.budget \\.${name} \\{[^}]*width: 2px`, 'm').test(css)], [false, true]);
+}
+
+// F-085: on a phone the rows of tabs wrap and the period fits the screen. The click test measures every page; this is the quick check.
+{
+  const css = require('fs').readFileSync('src/styles.css', 'utf8');
+  gleich('F-085 Handy: Reiter brechen um, Zeitraum schrumpft', [/^  \.tabs \{ display: flex; flex-wrap: wrap; \}/m.test(css), /^  \.zeitraum \{[^}]*min-width: 0/m.test(css), /^  \.zeitraum input \{[^}]*min-width: 0/m.test(css)], [true, true, true]);
+}
+
 // E-23 Stil „Kaffee Mosaik“: chosen in the settings only – without a choice, or with an unknown stored value, the look stays
 // classic. Colours readable (WCAG 4.5:1) in light and dark, also the writing on filled areas, which is dark in the dark
 // theme. Hand values: white on #3f6a45 6.25:1, #1b2216 on #a1bd8a 7.96:1.

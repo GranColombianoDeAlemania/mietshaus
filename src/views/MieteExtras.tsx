@@ -40,9 +40,23 @@ export function Kautionen(props: { objekt: Row }) {
   );
 }
 
+// Claims for damage lapse six months after the flat came back (§ 548 BGB, E-24); shown before the deposit is settled.
+export function RueckgabeFrist(props: { x: Row | null | undefined }) {
+  const x = props.x;
+  if (!x) return null;
+  const vorbei = x.frist < heute();
+  return (
+    <p className={`hinweisbox ${vorbei ? 'fehler' : ''}`}>
+      Ansprüche wegen Schäden an der Wohnung {vorbei ? 'sind spätestens seit dem Ablauf des' : 'verjähren mit Ablauf des'} <b>{datum(x.frist)}</b>{vorbei ? ' verjährt, wenn die Frist nicht gehemmt war' : ''} (sechs Monate ab {x.geschaetzt ? 'Vertragsende, weil kein abgeschlossenes Auszugsprotokoll vorliegt' : 'Rückgabe'}, § 548 BGB).
+      {!vorbei && ' Ein Forderungsschreiben allein hält die Frist nicht an.'}{x.maengel.length > 0 && ` Mängel laut Protokoll: ${x.maengel.join(', ')}.`}
+    </p>
+  );
+}
+
 function KautionDetail(props: { k: Row; objekt: Row; onClose: () => void }) {
   const [k, ladeK] = useLoad<Row>(() => call('get', 'kautionen', props.k.kaution_id), [props.k.kaution_id]);
   const [bew, reload] = useLoad<Row[]>(() => call('kautionsbewegungen', props.k.kaution_id), [props.k.kaution_id]);
+  const [rueckgabe] = useLoad<Row | null>(() => call('rueckgabeFrist', props.k.vertrag_id), [props.k.vertrag_id]);
   const [edit, setEdit] = useState<Row | null>(null);
   const [anlage, setAnlage] = useState(false);
   const stand = (bew ?? []).reduce((s, b) => s + (['einzahlung', 'zinsen'].includes(b.art) ? b.betrag_ct : -b.betrag_ct), 0);
@@ -79,6 +93,7 @@ function KautionDetail(props: { k: Row; objekt: Row; onClose: () => void }) {
       <button className="primary" onClick={() => setEdit({ kaution_id: props.k.kaution_id, datum: heute(), art: 'einzahlung' })}>Bewegung erfassen</button></>}>
       <p>Vereinbart: <b>{euro(props.k.soll_ct)}</b> · Bestand: <b>{euro(stand)}</b>
         {k?.bank && <> · {KAUTION_ARTEN.find(([a]) => a === k.art)?.[1]} bei {k.bank} {k.iban}</>}{k?.zinssatz ? ` · Zinssatz ${zahl(k.zinssatz)} %` : ''}</p>
+      <RueckgabeFrist x={rueckgabe} />
       <table>
         <thead><tr><th>Datum</th><th>Vorgang</th><th>Text</th><th className="num">Betrag</th></tr></thead>
         <tbody>

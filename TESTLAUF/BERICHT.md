@@ -178,5 +178,13 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Im Browser gemessen:** 54 Seiten der Welt Privat, hell und dunkel, je rund 6.400 Textstellen: Schrift ab 4,5:1. Beträge stehen bündig (alle Ziffern gleich breit).
 - **Klicktest (Auswahl, klassischer Stil):** 0 Fehler.
 - **Nur einzeln angesehen:** Cockpit in der WEG-Welt; am Handy Cockpit und Betriebskosten.
-- **Dabei gefunden:** F-085 (älter, offen).
+- **Dabei gefunden:** F-085 (älter, seit 0.38.0 behoben).
 - **Klicktest für das Release (Version 0.37.0, Auswahl):** 149 Seiten, 483 Knöpfe, 25 Dialoge, 0 Fehler.
+
+## Verjährung, Schäden nach Auszug, Angebotsvergleich (E-24, 2026-12-23, Version 0.38.0 vorbereitet)
+- **Neu:** Spalte „Verjährt am“ in Offene Posten, Frist nach § 548 BGB bei Kaution und Mieterwechsel, Warnungen in der Übersicht, Angebotsvergleich im Projekt mit PDF.
+- **Behoben:** F-085, F-086, F-087.
+- **Tests:** Rechentest 816, Sicherung 31, Claude 37, Server 297, FinTS 23, Testlauf 508, alle grün.
+- **Im Browser angesehen:** alle neuen Ansichten; Angebotsvergleich in allen drei Stilen und am Handy; ein Angebot angenommen (Auftrag angelegt, übrige abgelehnt).
+- **PDF:** Inhalt der Vergleichsseite angesehen, nicht die fertige PDF-Datei.
+- **Klicktest für das Release (Version 0.38.0, voll):** 149 Seiten, 1103 Knöpfe, 219 Dialoge, 0 Fehler; am Handy 114 Seiten auf Breite gemessen, keine zu breit (vorher 12 Fehler).

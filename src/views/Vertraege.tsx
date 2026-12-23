@@ -199,7 +199,7 @@ export function Vertraege(props: { modus: Modus; objekt: Row; objekte?: Row[] })
         <Leer symbol="mieter" text={`Noch keine ${nurAktuell ? 'aktuellen ' : ''}${a.titel} für dieses Objekt.`} aktion={<button className="primary" onClick={neu}>{a.neu}</button>} />
       )}
       {sichtbar.length > 0 && (
-        <table>
+        <div className="scroll-x"><table>
           <thead>
             <tr>
               <SortTh k="einheit_nr" s={sort} set={setSort}>Einheit</SortTh><SortTh k="name" s={sort} set={setSort}>{a.person}</SortTh>
@@ -245,7 +245,7 @@ export function Vertraege(props: { modus: Modus; objekt: Row; objekte?: Row[] })
               <td className="num"><b>{euro(gesamt)}</b></td>{typ === 'miete' && <><td /><td /></>}<td />
             </tr>
           </tfoot>
-        </table>
+        </table></div>
       )}
       {sichtbar.length > 0 && <p className="hinweis klein">Klick auf eine Zeile öffnet den Vertrag, Klick auf Namen oder Einheit deren Steckbrief.</p>}
       {edit && (

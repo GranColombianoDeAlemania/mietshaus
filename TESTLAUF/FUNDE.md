@@ -985,8 +985,26 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Beleg:** testlauf „GiroCode: Fassung für den Browser“, vorher rot. Alte und neue Version zeichnen drei Probe-Codes Punkt für Punkt gleich.
 - **Status:** behoben.
 
-## F-085 · Drei Seiten sind am Handy etwas zu breit
-- **Schwere:** niedrig · **Typ:** VERBESSERUNG.
-- **Ort:** Buchungen und Export (Zeitraum, 38 px), Betriebskosten (Schritte), bei 375 px Breite.
-- **Ablauf:** Die Seite lässt sich seitlich verschieben. Im klassischen Stil gemessen, also nicht durch E-23 entstanden. Im Stil „Kaffee Mosaik“ brechen die Schritte der Betriebskosten um; der Zeitraum ragt auch dort hinaus.
-- **Status:** offen.
+## F-085 · Seiten ragen über die Breite hinaus
+- **Schwere:** niedrig · **Typ:** BUG. Mehr Seiten als zuerst gemeldet: Der Klicktest misst die Breite jetzt auf jeder Seite.
+- **Ort bei 375 px:** Buchungen, Export und Rücklagen (116 px), Betriebskosten (82 px), Prüfbericht (4 px). **Bei normaler Breite:** Darlehen (177 px), Mieter (48 px), Offene Posten (120 px), Rendite & Steuer (234 px).
+- **Ursachen:** Zeitraum und Reiter brachen nicht um; ein langes Wort als Überschrift; breite Tabellen ohne eigenen Rollbereich.
+- **Fix:** src/styles.css (Regeln bis 760 px), `scroll-x` um die Tabellen, Reiter der Buchungen in eigener Zeile. Im Prüfbericht stehen die Knöpfe am Handy unter dem Text.
+- **Beleg:** Klicktest voll, vorher 12 Fehler, nachher 0; testlauf F-085, vorher rot.
+- **Status:** behoben.
+
+## F-086 · Die App nannte noch das Gebäudeenergiegesetz
+- **Schwere:** niedrig · **Typ:** BUG (veralteter Text).
+- **Ort:** electron/pflichten.cjs, src/views/Vermietung.tsx (6 Stellen).
+- **Ablauf:** Seit 29.07.2026 heißt das Gesetz Gebäudemodernisierungsgesetz (GModG). Die genannten Paragrafen 60a, 60b, 60c, 80 und 87 tragen dieselbe Nummer und passen weiter zu den Texten (gesetze-im-internet.de, geprüft 2026-12-23).
+- **Fix:** Name ersetzt, Pflichten und Fristen unverändert.
+- **Beleg:** testlauf F-086, vorher rot.
+- **Status:** behoben.
+
+## F-087 · Budget-Strich im Projekt war ein großes Rechteck
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** src/views/Projekte.tsx, src/styles.css.
+- **Ablauf:** Der Strich im Budgetbalken hieß `.marke`, genau wie der Kopf mit dem Logo, und erbte dessen Höhe und Abstände. Er lag als Block von rund 36 × 52 px über der Kachel.
+- **Fix:** eigener Klassenname `.budgetstrich`.
+- **Beleg:** testlauf F-087, vorher rot; im Browser angesehen.
+- **Status:** behoben.

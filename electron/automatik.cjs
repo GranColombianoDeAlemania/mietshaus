@@ -2,6 +2,7 @@
 // or is missing. Each hint has a stable key so it can be snoozed or marked as done.
 const { tageZwischen, selbstSql, nkFaellig } = require('./buchhaltung.cjs');
 const ortszeit = require('./zeit.cjs');
+const { verjaehrungDroht } = require('./verjaehrung.cjs');
 const { NICHT_ZAEHLEND } = require('./verwaltung.cjs');
 
 const heute = () => ortszeit.heute();
@@ -21,7 +22,7 @@ const plusMonateTag = (iso, n) => {
 const euro = (ct) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format((ct ?? 0) / 100);
 const { datumDe } = require('./zeit.cjs');
 
-module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, einstellungen }) {
+module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, einstellungen }) {
   const einst = () => einstellungen();
 
   // Monthly charges up to the current month for all objects. Starts with the month automation was switched on,
@@ -155,6 +156,11 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
         const ueberfaellig = op.offen.filter((x) => x.verzug >= 1);
         const betrag = Math.max(0, ueberfaellig.reduce((s, x) => s + x.offen_ct, 0) - op.guthaben_ct);
         if (!betrag) continue;
+        // Arrears that lapse at the end of this year (E-24) – also when set aside or on a plan, only not with the lawyer.
+        const droht = k.mahn_status === 'anwalt' ? null : verjaehrungDroht(op, t);
+        if (droht) add({ modus: k.vertrag_typ, schluessel: `verj:${k.id}:${t.slice(0, 7)}`, stufe: monat === 12 ? 'rot' : 'orange', kategorie: k.vertrag_typ === 'weg' ? 'Hausgeld' : 'Miete',
+          text: `Verjährung droht bei ${k.bezeichnung}: ${euro(droht.betrag_ct)} aus ${droht.jahr} verjähren spätestens mit Ablauf des ${datumDe(droht.am)} (§§ 195, 199 BGB). Eine Mahnung stoppt das nicht – nötig sind ein Anerkenntnis, eine Klage oder ein zugestellter Mahnbescheid.`,
+          ...ziel('op'), links: k.vertrag_id ? [{ text: k.bezeichnung, ziel: { vertrag: k.vertrag_id, typ: k.vertrag_typ } }] : [] });
         // With the lawyer, set aside or with a later payment date: no hint until that day.
         if (k.mahn_status === 'anwalt' || (k.mahn_status && k.mahn_bis && k.mahn_bis >= t)) continue;
         const alt = Math.max(...ueberfaellig.map((x) => x.verzug));
@@ -266,6 +272,13 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
             text: `Mietende ${v.name} (${v.einheit}) am ${datumDe(v.ende)}: Übergabe, Zählerstände, Kautionsabrechnung planen.` });
           if (v.lastschrift && (!get('SELECT iban FROM personen WHERE id = ?', v.person_id)?.iban || !v.sepa_mandat))
             add({ modus: 'miete', schluessel: `ls:${v.id}`, stufe: 'orange', kategorie: 'Bank', ...ziel('vertraege'), links, text: `Lastschrift bei ${v.name}: IBAN oder Mandatsreferenz fehlt.` });
+        }
+        // Claims for damage after moving out lapse six months after the flat came back (§ 548 BGB, E-24).
+        for (const x of vj.rueckgabeFristen(o.id, t)) {
+          const grund = [x.maengel.length ? `Mängel laut Protokoll: ${x.maengel.join(', ')}` : '', x.kaution_ct > 0 ? `Kaution ${euro(x.kaution_ct)} noch nicht abgerechnet` : ''].filter(Boolean).join('; ');
+          add({ modus: 'miete', schluessel: `rueckgabe:${x.vertrag_id}`, stufe: x.frist <= plusTage(t, 14) ? 'rot' : 'orange', kategorie: 'Miete', ...ziel(x.kaution_ct > 0 ? 'kaution' : 'uebergabe'),
+            links: [{ text: x.name, ziel: { vertrag: x.vertrag_id, typ: 'miete' } }],
+            text: `Auszug ${x.name} (${x.einheit}): Ansprüche wegen Schäden an der Wohnung verjähren mit Ablauf des ${datumDe(x.frist)} (§ 548 BGB). ${grund}.${x.geschaetzt ? ' Gerechnet ab dem Vertragsende, weil kein abgeschlossenes Auszugsprotokoll vorliegt.' : ''}` });
         }
         // Advance payments too low: last statement asked for a large back payment and nothing was adjusted since.
         const nk = get(`SELECT * FROM abrechnungen WHERE objekt_id = ? AND typ = 'nk' ORDER BY bis DESC LIMIT 1`, o.id);

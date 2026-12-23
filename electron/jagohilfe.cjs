@@ -130,6 +130,8 @@ module.exports = [
   T('Mahngebühr', 'mahngebühr gebühr mahnkosten', 'op', 'Eine Mahngebühr wird mit der Mahnung als Forderung gebucht und zählt als sonstige Einnahme.'),
   T('Zahlung zuordnen', 'zahlung zuordnen ausgleichen verrechnen', 'op', 'Eine Zahlung gleicht die ältesten offenen Forderungen aus; im Kontoauszug-Import lässt sie sich einem anderen Mieter zuordnen.'),
   T('Zahlung buchen', 'zahlung erfassen bar überweisung mieter', 'vertraege', 'Am Vertrag „Zahlung buchen“ oder über den Kontoauszug-Import.'),
+  T('Verjährung von Rückständen', 'verjährung verjährt drei jahre rückstand frist jahresende', 'op', 'Offene Posten zeigt in „Verjährt am“ den frühesten Tag: drei Jahre ab dem Ende des Jahres der Fälligkeit. Ab Oktober warnt die Übersicht vor dem, was am Jahresende verjährt.'),
+  T('Schäden nach Auszug', 'schäden auszug sechs monate frist verjährung 548 wohnung rückgabe', 'uebergabe', 'Ansprüche wegen Schäden verjähren sechs Monate nach der Rückgabe (§ 548 BGB). Die Frist steht im Mieterwechsel und bei der Kaution; zwei Monate vorher warnt die Übersicht.', 'miete'),
   T('Kündigung wegen Zahlungsverzug', 'zahlungsverzug zwei monatsmieten fristlos rückstand', 'op', 'Offene Posten zeigt den Rückstand; ab zwei Monatsmieten ist eine fristlose Kündigung möglich – rechtlich bitte prüfen lassen.'),
 
   // ---------- bank ----------
@@ -308,6 +310,7 @@ module.exports = [
   T('Privat an Hausverwaltung übergeben', 'übergeben privat projekt haus buchung', 'fbuchungen', 'Eine private Buchung lässt sich an ein Projekt oder Haus übergeben, z. B. eine privat bezahlte Rechnung.', 'finanz'),
 
   // ---------- projects ----------
+  T('Angebote vergleichen', 'angebot angebote vergleich günstigstes auftrag handwerker', 'pkosten', 'Im Projekt unter Kosten & Budget → Angebote: Angebote zur selben Aufgabe stehen nebeneinander. „Annehmen“ macht daraus den Auftrag; der Vergleich lässt sich als PDF ausgeben.', 'projekt'),
   T('Projekt anlegen', 'projekt neu renovierung umbau sanierung', 'projekte', 'Unter Alle Projekte ein Projekt mit Haus, Budget und Zeitraum anlegen.', 'projekt'),
   T('Zeitplan', 'zeitplan gantt aufgaben termine projekt', 'zeitplan', 'Der Zeitplan zeigt die Aufgaben des Projekts als Balken mit Abhängigkeiten.', 'projekt'),
   T('Projektkosten', 'kosten budget projekt ausgaben', 'pkosten', 'Unter Kosten & Budget stehen Posten, Rechnungen und der Stand gegenüber dem Budget.', 'projekt'),

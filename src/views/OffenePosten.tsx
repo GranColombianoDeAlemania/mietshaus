@@ -19,6 +19,20 @@ const plusTage = (iso: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
+// The day a claim lapses at the earliest: past or this year from October on it stands out, also without the colour.
+function Verjaehrung(props: { am?: string; stichtag: string }) {
+  const { am, stichtag } = props;
+  if (!am) return null;
+  if (am < stichtag) return <span className="chip rot" title="Früheste Verjährung vorbei – prüfen, ob die Frist gehemmt war oder neu begonnen hat">{datum(am)} vorbei</span>;
+  return am.slice(0, 4) === stichtag.slice(0, 4) && stichtag.slice(5, 7) >= '10' ? <span className="chip gelb">{datum(am)} bald</span> : <>{datum(am)}</>;
+}
+
+// For one account: the earliest day already past and the next one to come – the past one must not hide what lapses soon.
+const verjaehrungsTage = (offen: Row[], stichtag: string): string[] => {
+  const tage: string[] = offen.map((o) => o.verjaehrt_am).filter(Boolean).sort();
+  return [tage.find((d) => d < stichtag), tage.find((d) => d >= stichtag)].filter((d): d is string => !!d);
+};
+
 export function OffenePosten(props: { objekt: Row; modus: Modus }) {
   const [stichtag, setStichtag] = useState(heute());
   const [rows, reload] = useLoad<Row[]>(() => call('offenePosten', props.objekt.id, stichtag, props.modus), [props.objekt.id, stichtag, props.modus]);
@@ -60,8 +74,8 @@ export function OffenePosten(props: { objekt: Row; modus: Modus }) {
           ))}
         </div>
       )}
-      <table>
-        <thead><tr><th>Konto</th><th>Name</th><th>Offene Monate</th><th className="num">Ältester Verzug</th><th>Letzte Mahnung</th><th>Stand</th><th className="num">Rückstand</th><th /></tr></thead>
+      <div className="scroll-x"><table className="op-tabelle">
+        <thead><tr><th>Konto</th><th>Name</th><th>Offene Monate</th><th className="num">Ältester Verzug</th><th>Verjährt am</th><th>Letzte Mahnung</th><th>Stand</th><th className="num">Rückstand</th><th /></tr></thead>
         <tbody>
           {sichtbar.map((r) => (
             <tr key={r.konto.id} onDoubleClick={() => setDetail(r)} data-ziel={r.konto.vertrag_id ? `vertrag:${r.konto.vertrag_typ}:${r.konto.vertrag_id}` : `konto:${r.konto.id}`}>
@@ -69,6 +83,7 @@ export function OffenePosten(props: { objekt: Row; modus: Modus }) {
               <td>{r.konto.vertrag_id ? <L zu={{ vertrag: r.konto.vertrag_id, typ: r.konto.vertrag_typ }}>{r.konto.bezeichnung}</L> : r.konto.bezeichnung}</td>
               <td className="klein">{r.offen.map((o: Row) => (o.monat ? `${o.monat.slice(5)}/${o.monat.slice(2, 4)}${o.status === 'teilweise bezahlt' ? ' (teilw.)' : ''}` : o.text)).join(', ')}</td>
               <td className="num">{Math.max(0, ...r.offen.map((o: Row) => o.verzug))} Tage</td>
+              <td>{verjaehrungsTage(r.offen, stichtag).map((am) => <div key={am}><Verjaehrung am={am} stichtag={stichtag} /></div>)}</td>
               <td>{r.konto.mahnstufe != null ? `${STUFEN[Math.min(r.konto.mahnstufe, 3)]} am ${datum(r.konto.letzte_mahnung)}` : '–'}</td>
               <td><span className={`chip ${GRUPPE_CHIP[r.vorrat?.gruppe] ?? ''}`} title={r.konto.mahn_notiz ?? undefined}>{r.vorrat?.text}</span></td>
               <td className="num"><b>{euro(r.summe_ct)}</b></td>
@@ -79,9 +94,9 @@ export function OffenePosten(props: { objekt: Row; modus: Modus }) {
               </td>
             </tr>
           ))}
-          {!rueckstand.length && <tr><td colSpan={8} className="hinweis">Keine Rückstände.</td></tr>}
+          {!rueckstand.length && <tr><td colSpan={9} className="hinweis">Keine Rückstände.</td></tr>}
         </tbody>
-      </table>
+      </table></div>
       {guthaben.length > 0 && (
         <>
           <h3>Guthaben</h3>
@@ -100,7 +115,7 @@ export function OffenePosten(props: { objekt: Row; modus: Modus }) {
         <Dialog titel={`Offene Posten ${detail.konto.bezeichnung}`} onClose={() => setDetail(null)} breit
           aktionen={detail.konto.vertrag_id ? <L zu={{ vertrag: detail.konto.vertrag_id, typ: detail.konto.vertrag_typ }} className="weiter">Vertrag öffnen →</L> : undefined}>
           <table>
-            <thead><tr><th>Fällig am</th><th>Forderung</th><th className="num">Soll</th><th className="num">bezahlt</th><th className="num">offen</th><th>Status</th><th className="num">Verzug</th></tr></thead>
+            <thead><tr><th>Fällig am</th><th>Forderung</th><th className="num">Soll</th><th className="num">bezahlt</th><th className="num">offen</th><th>Status</th><th className="num">Verzug</th><th>Verjährt am</th></tr></thead>
             <tbody>
               {detail.offen.map((o: Row) => (
                 <tr key={o.id}>
@@ -110,12 +125,14 @@ export function OffenePosten(props: { objekt: Row; modus: Modus }) {
                   <td className="num"><b>{euro(o.offen_ct)}</b></td>
                   <td><span className={`tag ${o.status === 'nicht bezahlt' ? 'fehlertext' : ''}`}>{o.status}</span></td>
                   <td className="num">{o.verzug ? `${o.verzug} T.` : 'heute fällig'}</td>
+                  <td><Verjaehrung am={o.verjaehrt_am} stichtag={stichtag} /></td>
                 </tr>
               ))}
             </tbody>
-            <tfoot><tr><td colSpan={4}>Summe {detail.guthaben_ct > 0 ? `(abzgl. ${euro(detail.guthaben_ct)} Guthaben)` : ''}</td><td className="num"><Betrag ct={detail.summe_ct} fett /></td><td colSpan={2} /></tr></tfoot>
+            <tfoot><tr><td colSpan={4}>Summe {detail.guthaben_ct > 0 ? `(abzgl. ${euro(detail.guthaben_ct)} Guthaben)` : ''}</td><td className="num"><Betrag ct={detail.summe_ct} fett /></td><td colSpan={3} /></tr></tfoot>
           </table>
           <p className="klein hinweis">Zahlungen werden immer auf den ältesten offenen Monat angerechnet. „Teilweise bezahlt“ heißt: Für diesen Monat ist ein Teil eingegangen, der Rest fehlt.</p>
+          <p className="klein hinweis">„Verjährt am“ ist der früheste mögliche Tag: drei Jahre ab dem Ende des Jahres der Fälligkeit (§§ 195, 199 BGB). Eine Mahnung hält die Frist nicht an. Klage und zugestellter Mahnbescheid hemmen sie (§ 204 BGB), eine Rate oder ein anderes Anerkenntnis lässt sie neu beginnen (§ 212 BGB). Gerichtlich festgestellte Forderungen verjähren erst nach 30 Jahren (§ 197 BGB). Das alles berücksichtigt die Anzeige nicht.</p>
         </Dialog>
       )}
       {mahnen && <Mahnlauf objekt={props.objekt} faelle={mahnen} stichtag={stichtag} onClose={() => { setMahnen(null); reload(); }} />}

@@ -59,8 +59,8 @@ function EinheitVermietung(props: { einheit: Row; objekt: Row; reload: () => voi
       : `Die Miete übersteigt die ortsübliche Vergleichsmiete um mehr als 10 %. Zulässig ist sie, weil die Vormiete ${euro(mpb.vormiete_ct)} monatlich (Nettokaltmiete) betrug (§ 556e Abs. 1 BGB).`;
 
   async function expose() {
-    // The energy certificate's key figures belong in every advert (§ 87 GEG).
-    if (!a.energie.trim() && !await bestaetigen('Das Feld „Energieausweis“ ist leer. Anzeigen müssen Art des Ausweises, Kennwert, Energieträger, Baujahr und Effizienzklasse nennen (§ 87 GEG). Trotzdem erstellen?')) return;
+    // The energy certificate's key figures belong in every advert (§ 87 GModG).
+    if (!a.energie.trim() && !await bestaetigen('Das Feld „Energieausweis“ ist leer. Anzeigen müssen Art des Ausweises, Kennwert, Energieträger, Baujahr und Effizienzklasse nennen (§ 87 GModG). Trotzdem erstellen?')) return;
     if (mpb?.ok === false && !await bestaetigen(`Die Miete liegt über der Mietpreisbremse: zulässig sind höchstens ${euro(mpb.zulaessig_ct)}. Der Mieter kann den Rest zurückverlangen (§ 556g BGB). Trotzdem erstellen?`)) return;
     await speichern();
     const o = props.objekt;
