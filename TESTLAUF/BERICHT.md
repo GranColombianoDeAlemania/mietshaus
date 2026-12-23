@@ -188,3 +188,4 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Im Browser angesehen:** alle neuen Ansichten; Angebotsvergleich in allen drei Stilen und am Handy; ein Angebot angenommen (Auftrag angelegt, übrige abgelehnt).
 - **PDF:** Inhalt der Vergleichsseite angesehen, nicht die fertige PDF-Datei.
 - **Klicktest für das Release (Version 0.38.0, voll):** 149 Seiten, 1103 Knöpfe, 219 Dialoge, 0 Fehler; am Handy 114 Seiten auf Breite gemessen, keine zu breit (vorher 12 Fehler).
+- **Nicht im Klicktest:** der Angebotsvergleich, denn dessen Beispieldaten enthalten keine Angebote. Belegt ist er durch den Testlauf (E-24) und von Hand im Browser.
