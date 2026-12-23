@@ -181,7 +181,7 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Dabei gefunden:** F-085 (älter, seit 0.38.0 behoben).
 - **Klicktest für das Release (Version 0.37.0, Auswahl):** 149 Seiten, 483 Knöpfe, 25 Dialoge, 0 Fehler.
 
-## Verjährung, Schäden nach Auszug, Angebotsvergleich (E-24, 2026-12-23, Version 0.38.0 vorbereitet)
+## Verjährung, Schäden nach Auszug, Angebotsvergleich (E-24, 2026-12-23, Release 0.38.0)
 - **Neu:** Spalte „Verjährt am“ in Offene Posten, Frist nach § 548 BGB bei Kaution und Mieterwechsel, Warnungen in der Übersicht, Angebotsvergleich im Projekt mit PDF.
 - **Behoben:** F-085, F-086, F-087.
 - **Tests:** Rechentest 816, Sicherung 31, Claude 37, Server 297, FinTS 23, Testlauf 508, alle grün.
