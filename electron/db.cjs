@@ -16,6 +16,7 @@ const auswertung = require('./auswertung.cjs');
 const akten = require('./akten.cjs');
 const darlehen = require('./darlehen.cjs');
 const mieterwechsel = require('./mieterwechsel.cjs');
+const kautionModul = require('./kaution.cjs');
 const verjaehrung = require('./verjaehrung.cjs');
 const mitteilungenModul = require('./mitteilungen.cjs');
 const aufgabenModul = require('./aufgaben.cjs');
@@ -226,6 +227,19 @@ function api(db) {
       if (v && (b.datum < plus(v.beginn, -31) || (v.ende && b.datum > plus(v.ende, 400))))
         rueckfrage(`Am ${de(b.datum)} gibt es für ${v.bezeichnung} keinen laufenden Mietvertrag (${de(v.beginn)} bis ${v.ende ? de(v.ende) : 'offen'}). Trotzdem auf dieses Mieterkonto buchen?`);
     }
+  }
+  // Money held for the tenant cannot go below nothing (F-105): a payout or set-off above the balance is refused.
+  const abrechnungsBewegung = (alt) => {
+    if (alt?.abrechnung_id) throw new Error('Diese Bewegung gehört zur Kautionsabrechnung und lässt sich nicht einzeln ändern. Nimm die Abrechnung zurück, solange sie nicht überwiesen ist.');
+  };
+  function kautionBestandPruefen(row) {
+    const alt = row.id ? get('SELECT * FROM kautionsbewegungen WHERE id = ?', row.id) : null;
+    abrechnungsBewegung(alt);
+    const x = { ...alt, ...row };
+    const wert = (b) => (!b ? 0 : ['einzahlung', 'zinsen'].includes(b.art) ? Number(b.betrag_ct) : -Number(b.betrag_ct));
+    const stand = get(`SELECT coalesce(sum(CASE WHEN art IN ('einzahlung', 'zinsen') THEN betrag_ct ELSE -betrag_ct END), 0) AS s FROM kautionsbewegungen WHERE kaution_id = ?`, x.kaution_id).s;
+    if (wert(x) < wert(alt) && stand - wert(alt) + wert(x) < 0)
+      throw new Error(`Das wäre mehr, als da ist: Die Kaution hat einen Bestand von ${((stand - wert(alt)) / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}.`);
   }
   function zaehlerPruefen(zaehlerId, datum, stand) {
     if (stand == null || stand === '') return;
@@ -471,6 +485,7 @@ function api(db) {
         const jahre = { kaltwasser: 6, warmwasser: 5, waerme: 5, gas: 8, strom: 8 }[art];
         if (jahre) row = { ...row, eichung_bis: `${Number(String(row.einbau).slice(0, 4)) + jahre}-12-31` };
       }
+      if (table === 'kautionsbewegungen') kautionBestandPruefen(row);
       if (table === 'zaehlerstaende' && row?.zaehler_id) zaehlerPruefen(row.zaehler_id, row.datum, row.stand);
       // A contested or annulled resolution keeps its wording and announced result; only status, note and court change
       // (§ 24 Abs. 7 S. 3, § 44 WEG – owner's decision on F-028).
@@ -501,6 +516,8 @@ function api(db) {
       if (table === 'projekte' && !row.id) db.prepare('UPDATE projekte SET bereich = ? WHERE id = ?').run(wl.fuerNeu(row.objekt_id), id);
       if (SYNC.has(table)) bh.syncKonten();
       sollNachziehen(vertragVon(table, id));
+      // A new tenant entered by hand ticks the step of the running change as well.
+      if (table === 'mietverhaeltnisse') mw.wechselAbgleich(get('SELECT einheit_id FROM mietverhaeltnisse WHERE id = ?', id).einheit_id);
       return id;
     }),
     remove: (table, id) => {
@@ -510,6 +527,7 @@ function api(db) {
         const alt = get(`SELECT * FROM ${table} WHERE id = ?`, id) ?? {};
         for (const [art, spalte] of WELT_VERWEISE[table]) if (alt[spalte] != null) wl.zugriff(art, alt[spalte]);
       }
+      if (table === 'kautionsbewegungen') abrechnungsBewegung(get('SELECT * FROM kautionsbewegungen WHERE id = ?', id));
       // Recorded deposit payments are the tenant's money held in trust (§ 551 Abs. 3 BGB): they keep the contract, its
       // unit and its house, as payments in the books do (F-031). A deposit only set up, without payments, does not.
       const kautionDran = { mietverhaeltnisse: 'k.vertrag_id = ?1', einheiten: 'k.vertrag_id IN (SELECT id FROM mietverhaeltnisse WHERE einheit_id = ?1)',
@@ -815,10 +833,11 @@ function api(db) {
   const aw = auswertung({ db, all, get, tx, bh, ab });
   const ak = akten({ db, all, get, PERSON_NAME, bh });
   const dl = darlehen({ db, all, get, tx, bh });
-  const mw = mieterwechsel({ db, all, get, tx, PERSON_NAME });
+  const mw = mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME });
+  const ka = kautionModul({ db, all, get, tx, wl, bh, vw, mw, PERSON_NAME });
   const vj = verjaehrung({ all, get, wl, PERSON_NAME });
   const kz = kennzahlen({ db, all, get, PERSON_NAME, bh, aw, ab, vw, dl, da, vj });
-  const au = automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, einstellungen: basis.einstellungen });
+  const au = automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, ka, einstellungen: basis.einstellungen });
   const pr = pruefung({ all, get, PERSON_NAME, bh, aw, einstellungen: basis.einstellungen });
   // Undoes one entry of the change log: a new record is removed, a change reversed, a deleted record comes back. Only
   // while the record still looks as that entry left it – a later change has to be undone first. A booking is cancelled
@@ -836,6 +855,10 @@ function api(db) {
           namen.add(ANHANG_NAMEN[name] ?? name);
     return [...namen];
   }
+  function kautionsbuchungFragen(id) {
+    const a = ka.kautionZuBuchung(id);
+    if (a) rueckfrage(`Diese Buchung gehört zur Kautionsabrechnung vom ${datumDe(a.datum)}. Nimm besser die Abrechnung unter „Kautionen“ zurück, sonst passen Mieterkonto und Kaution nicht mehr zusammen. Trotzdem nur die Buchung stornieren?`);
+  }
   function rueckgaengig(protokollId) {
     return tx(() => {
       const p = get('SELECT * FROM protokoll WHERE id = ?', protokollId);
@@ -849,6 +872,7 @@ function api(db) {
         if (p.aktion !== 'angelegt') throw new Error('Bei Buchungen lässt sich nur eine neue Buchung zurücknehmen – durch eine Stornobuchung.');
         if (!jetzt) throw new Error('Die Buchung gibt es nicht mehr.');
         if (get('SELECT 1 FROM buchungen WHERE storno_von = ?', p.datensatz)) throw new Error('Die Buchung ist bereits storniert.');
+        kautionsbuchungFragen(p.datensatz);
         bh.buchungStornieren(p.datensatz);
         return 'storniert';
       }
@@ -917,7 +941,7 @@ function api(db) {
   };
 
   const alles = {
-    ...bh, ...za, ...mo, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...vj, ...pr, ...kz, ...basis, ...vorschlaege,
+    ...bh, ...za, ...mo, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...vj, ...pr, ...kz, ...basis, ...vorschlaege,
     protokollRueckgaengig: rueckgaengig,
     // The notice letter and the hand-over protocol (with the meters and keys of its lists) only from the unit's world (F-060).
     kuendigungDokument: (vertragId, dokumentId) => {
@@ -931,6 +955,16 @@ function api(db) {
       for (const k of JSON.parse(u?.schluessel || '[]')) teile.push(['objekt', get('SELECT objekt_id FROM schluessel WHERE id = ?', k?.schluessel_id)?.objekt_id]);
       wl.gleich(...teile);
       return mw.uebergabeAbschliessen(id, dokumentId);
+    },
+    buchungStornieren: (id, datum) => {
+      kautionsbuchungFragen(id);
+      return bh.buchungStornieren(id, datum);
+    },
+    // Asked before the protocol is made: a reading lower than the last one, or far from the usual use.
+    uebergabePruefen: (id) => {
+      mw.uebergabePruefen(id);
+      const u = get('SELECT datum, zaehler FROM uebergaben WHERE id = ?', id);
+      for (const z of JSON.parse(u.zaehler)) if (z.stand != null && z.stand !== '') zaehlerPruefen(z.zaehler_id, u.datum, Number(z.stand));
     },
     // Proof and booking of a duty only from its house's world: linking both worlds is refused always (F-060).
     pflichtErledigen: (id, o = {}) => {
@@ -1008,6 +1042,7 @@ function api(db) {
         r.folgemonat = { name: info.doppelt.name, ende: info.doppelt.ende };
       }
       sollNachziehen({ typ: 'miete', id: r.vertrag_id });
+      mw.wechselAbgleich(v.einheit_id);
       return r;
     },
     kuendigungErfassen: (x) => {

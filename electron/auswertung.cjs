@@ -80,10 +80,13 @@ module.exports = function auswertung({ db, all, get, tx, bh, ab }) {
 
   // Cash received in a period on a tenant account, split by income type in first-in-first-out order:
   // payments settle the oldest charges first. Credit notes (e.g. a statement credit) count negatively.
+  // Set off with the deposit counts as received on that day (F-106): the booking runs against „Kautionen“ instead of a
+  // money account, known by its kind 'kaution' (and by its cancellation).
+  const VERRECHNET = `(b.art = 'kaution' OR EXISTS (SELECT 1 FROM buchungen o WHERE o.id = b.storno_von AND o.art = 'kaution'))`;
   function zufluss(kontoId, von, bis) {
     const zahlung = (bisDatum) => get(`SELECT
-        coalesce((SELECT sum(b.betrag_ct) FROM buchungen b JOIN konten g ON g.id = b.soll_id WHERE b.haben_id = ?1 AND g.klasse = 'geld' AND b.datum <= ?2), 0) -
-        coalesce((SELECT sum(b.betrag_ct) FROM buchungen b JOIN konten g ON g.id = b.haben_id WHERE b.soll_id = ?1 AND g.klasse = 'geld' AND b.datum <= ?2), 0) AS s`,
+        coalesce((SELECT sum(b.betrag_ct) FROM buchungen b JOIN konten g ON g.id = b.soll_id WHERE b.haben_id = ?1 AND (g.klasse = 'geld' OR ${VERRECHNET}) AND b.datum <= ?2), 0) -
+        coalesce((SELECT sum(b.betrag_ct) FROM buchungen b JOIN konten g ON g.id = b.haben_id WHERE b.soll_id = ?1 AND (g.klasse = 'geld' OR ${VERRECHNET}) AND b.datum <= ?2), 0) AS s`,
     kontoId, bisDatum).s;
     // 10-day rule (§ 11 Abs. 1 S. 2 EStG): a payment in the last ten days of a year for a charge due in the first ten days of
     // the next (January rent paid before New Year) belongs to the year it is for.
@@ -100,7 +103,7 @@ module.exports = function auswertung({ db, all, get, tx, bh, ab }) {
     // VAT charged on commercial rents counts as received VAT ('ust').
     const posten = all(`SELECT b.datum, b.id, e.kategorie, CASE WHEN b.soll_id = ?1 THEN b.betrag_ct ELSE -b.betrag_ct END AS ct
       FROM buchungen b JOIN konten e ON e.id = CASE WHEN b.soll_id = ?1 THEN b.haben_id ELSE b.soll_id END
-      WHERE (b.soll_id = ?1 OR b.haben_id = ?1) AND (e.klasse = 'einnahme' OR (e.klasse = 'steuer' AND e.kategorie IN ('ust19', 'ust7'))) ORDER BY b.datum, b.id`, kontoId);
+      WHERE (b.soll_id = ?1 OR b.haben_id = ?1) AND (e.klasse = 'einnahme' OR (e.klasse = 'steuer' AND e.kategorie IN ('ust19', 'ust7'))) AND NOT ${VERRECHNET} ORDER BY b.datum, b.id`, kontoId);
     const out = {};
     let c = 0;
     for (const p of posten) {

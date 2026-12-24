@@ -220,3 +220,23 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Klicktest (Auswahl, mit Bank, Offene Posten, Cockpit, Verträge, Einstellungen):** 0 Fehler.
 - **Nicht geprüft:** Auszüge einer echten Bank (Wortlaut der Gebühr und der Kennungen ist angenommen), Ablage als PDF in der Mac-App (im Browser wird HTML abgelegt), WEG-Mahnlauf im Browser, die Stile klassisch und warm sowie dunkel.
 - **Offen notiert:** Das Zählerfoto öffnet sich in einem neuen Tab; das gehört zur Zählerablesung.
+
+## Mieterwechsel: Kündigung bis Kaution und Neuvermietung (E-27, 2026-12-24, nicht veröffentlicht)
+- **Neu:** eine Schrittliste mit Fristen, die sich selbst abhakt und eine Aufgabe führt; geführte Kautionsabrechnung mit Freigabe, Schreiben, Überweisungsdatei und „Zurücknehmen“; Einbehalt aus der letzten Nachzahlung; Angebot mit den Werten des Vormieters; Zustand beim Einzug mit Foto neben jedem Raum; Wohnungsgeberbestätigung nach dem Einzug abgelegt; „Alle Räume in Ordnung“.
+- **Behoben:** F-101 bis F-111. Am wichtigsten ist F-105: Die Verrechnung der Kaution kam nie auf dem Mieterkonto an.
+- **Handgriffe (Klick, Auswahl oder Eingabe je eins):**
+
+| Schritt | vorher | jetzt |
+|---|---|---|
+| Zustand von 10 Räumen, einer mit Mangel (ohne Bemerkung) | 10 | 2 |
+| Miete, zwei Vorauszahlungen und Kaution im Angebot | 4 | 0 |
+| Kaution mit offener Miete, einem Schaden und Auszahlung | mindestens 12, das Mieterkonto blieb trotzdem offen | 4, mit Schreiben, Überweisungsdatei und Mieterkonto |
+| Wohnungsgeberbestätigung | von Hand unter „Briefe“ | 0 |
+
+  „Jetzt“ ist im Browser gezählt. „Vorher“ stammt bei Räumen und Angebot aus dem Durchspielen des alten Stands, bei der Kaution aus dem alten Code (drei Bewegungen mit je Öffnen, Vorgang, Betrag, Speichern). Keine Zeit gemessen.
+- **Im Browser durchgespielt, erfundene Daten:** Auszugsübergabe mit Mangel und fehlendem Schlüssel, Kautionsabrechnung freigegeben, überwiesen vermerkt und in einem zweiten Durchgang zurückgenommen, Interessent, Zusage, Einzug mit Foto, Bestätigung abgelegt, Wechsel und Aufgabe geschlossen; neue Kündigung über die Liste; Weg von der Aufgabe zur Liste. Breite 1280 und 390 px, klassisch, warm und Mosaik in hell und dunkel.
+- **Umstellung:** Datenbank mit dem alten Code angelegt (Stand 66) und mit dem neuen geöffnet: Aufgaben übernommen, Fremdschlüssel und Integrität in Ordnung.
+- **Tests:** Testlauf 617, Rechentest 816, Server 297, Sicherung 31, Claude 37, FinTS 23, alle grün.
+- **Klicktest (Auswahl):** 0 Fehler, auf dem endgültigen Stand. Er öffnet Seiten und Fenster; den ganzen Wechsel spielt er nicht durch. Das Schema der Lastschriftdatei hat er nicht geprüft (Schemadatei nicht vorhanden).
+- **Nicht geprüft:** Ablage als PDF in der Mac-App (im Browser wird HTML abgelegt), die Überweisungsdatei bei einer echten Bank, Unterschrift mit dem Finger auf einem echten Handy.
+- **Offen:** F-112 (blasse graue Schrift in Fenstern mit Glas, hell); eine Rechtsfrage und eine Frage für den Steuerberater, siehe E-27. Das Zählerfoto öffnet sich weiter in einem neuen Tab.

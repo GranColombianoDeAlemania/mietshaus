@@ -2895,6 +2895,174 @@ async function belegeingang() {
   gleich('E-26 offene Posten aller Häuser: jede Zeile mit ihrem Haus, WEG nicht dabei', [...new Set(t.offenePostenAlle('miete', '2026-12-24').map((x) => x.objekt.id))].includes(weg), false);
 }
 
+// E-27: the tenant change as one run – keys, meters, one list that ticks itself, deposit settled in one window, offer and
+// acceptance, confirmation for the registration office. Invented people; every value worked out by hand below.
+{
+  const r = open(':memory:'), t = api(r);
+  t.setzeEinstellungen({ bundesland: 'BE', auto_soll: '0' });
+  const { ob, bank, kat } = mietshaus(t, { bezeichnung: 'Wechselhof' });
+  const p = (n) => t.save('personen', { anrede: 'Frau', vorname: 'Eva', nachname: n });
+  const w = (nr, art = 'Wohnung') => t.save('einheiten', { objekt_id: ob, nr, bezeichnung: `W${nr}`, art, wohnflaeche: 60 });
+  const miete = { kaltmiete_ct: 60000, bk_vz_ct: 10000, hk_vz_ct: 5000, kaution_ct: 180000 }; // 750,00 € a month
+  const e1 = w(1), e2 = w(2), e3 = w(3), alt = p('Alt'), nachbar = p('Nachbar');
+  const v = t.save('mietverhaeltnisse', { einheit_id: e1, person_id: alt, beginn: '2024-01-01', ...miete });
+  const vn = t.save('mietverhaeltnisse', { einheit_id: e2, person_id: nachbar, beginn: '2024-01-01', ...miete });
+  t.save('mietverhaeltnisse', { einheit_id: e3, person_id: p('Dritt'), beginn: '2024-01-01', ...miete });
+  const wechsel = () => t.mieterwechsel(v), schritt = (k) => wechsel().schritte.find((x) => x.schluessel === k);
+  const vorgaenge = () => t.liste('vorgaenge').filter((x) => x.kategorie === 'Mieterwechsel');
+
+  // One case per change, also when the notice is recorded again (a corrected date).
+  const k1 = t.kuendigungErfassen({ vertrag_id: v, durch: 'mieter', art: 'ordentlich', zugang: '2026-09-02', zum: '2026-12-31' });
+  const k2 = t.kuendigungErfassen({ vertrag_id: v, durch: 'mieter', art: 'ordentlich', zugang: '2026-09-02', zum: '2026-11-30' });
+  gleich('F-101 Kündigung zweimal erfasst: ein Vorgang, mit dem neuen Datum', [vorgaenge().length, k1.vorgang_id === k2.vorgang_id, /30\.11\.2026/.test(vorgaenge()[0].titel), vorgaenge()[0].faellig], [1, true, true, '2026-10-31']);
+  // 30 days before 30.11. = 31.10.; deposit 30 days after = 30.12.
+  gleich('E-27 Schrittliste: Fristen aus dem Vertragsende, Kündigung hakt sich selbst ab', wechsel().schritte.map((x) => [x.schluessel, x.faellig, x.fertig]),
+    [['kuendigung', '2026-09-02', true], ['termin', '2026-10-31', false], ['vorabnahme', '2026-10-31', false], ['uebergabe', '2026-11-30', false], ['kaution', '2026-12-30', false],
+      ['nachmieter', '2026-11-30', false], ['einzug', null, false], ['meldung', null, false]]);
+  t.mieterwechselTermin(v, '2026-11-30', '10:00');
+  gleich('E-27 Termin angelegt: Schritt erledigt', [schritt('termin').fertig, t.liste('termine').length], [true, 1]);
+  t.mieterwechselSchritt(v, 'vorabnahme', true);
+  gleich('E-27 von Hand abgehakt: der Vorgang zeigt den nächsten Schritt', [schritt('vorabnahme').fertig, vorgaenge()[0].faellig], [true, '2026-11-30']);
+
+  // Keys: 3 front door and 2 cellar keys issued, 2 + 2 come back. The neighbour's own key is not on the list.
+  const s = (bezeichnung) => t.save('schluessel', { objekt_id: ob, bezeichnung, anzahl: 9 });
+  const haustuer = s('Haustür'), keller = s('Keller W1'), fremd = s('Wohnung W2');
+  const gib = (sid, person, anzahl) => t.save('schluesselausgaben', { schluessel_id: sid, person_id: person, anzahl, ausgabe: '2024-01-01' });
+  gib(haustuer, alt, 3); gib(keller, alt, 2); gib(haustuer, nachbar, 3); gib(fremd, nachbar, 2);
+  const zaehler = t.save('zaehler', { objekt_id: ob, einheit_id: e1, art: 'kaltwasser', nummer: 'K1', einheit: 'm³' });
+  t.save('zaehlerstaende', { zaehler_id: zaehler, datum: '2025-12-31', stand: 100 });
+  // The move-in protocol of 2024: the kitchen had a scratch.
+  const ein = t.uebergabeNeu({ einheit_id: e1, vertrag_id: v, art: 'einzug', datum: '2024-01-01' });
+  const e0 = t.uebergabe(ein);
+  t.uebergabeSpeichern({ ...e0, zaehler: [], schluessel: [], raeume: [{ name: 'Küche', zustand: 'maengel', bemerkung: 'Kratzer Arbeitsplatte', fotos: [] }, { name: 'Bad', zustand: 'gut', bemerkung: '', fotos: [] }] });
+  t.uebergabeAbschliessen(ein, null);
+  const aus = t.uebergabeNeu({ einheit_id: e1, vertrag_id: v, art: 'auszug', datum: '2026-11-30' });
+  const u = () => t.uebergabe(aus);
+  gleich('F-102 Auszug: nur die Schlüssel des Mieters, die übrigen lassen sich nachtragen', [u().schluessel.map((x) => [x.bezeichnung, x.anzahl]), u().schluessel_weitere.map((x) => x.bezeichnung)], [[['Haustür', 3], ['Keller W1', 2]], ['Wohnung W2']]);
+  gleich('E-27 Auszug: Räume des Einzugs und was damals notiert wurde', [u().raeume.map((x) => x.name), u().einzug.datum, u().einzug.raeume.map((x) => [x.name, x.zustand, x.bemerkung])],
+    [['Küche', 'Bad'], '2024-01-01', [['Küche', 'maengel', 'Kratzer Arbeitsplatte'], ['Bad', 'gut', '']]]);
+  const stand = (x) => t.uebergabeSpeichern({ ...u(), zaehler: u().zaehler.map((z) => ({ ...z, stand: x })), schluessel: u().schluessel.map((x) => ({ ...x, anzahl: 2 })) });
+  stand('1x2');
+  gleich('F-103 Zählerstand ohne Zahl: verständlich abgelehnt', [fehlerVon(() => t.uebergabePruefen(aus)), fehlerVon(() => t.uebergabeAbschliessen(aus, null))], Array(2).fill('Der Zählerstand „1x2“ für Zähler K1 ist keine Zahl.'));
+  stand(90);
+  kontextSetzen(r, { rueckfrage: '1' });
+  gleich('F-103 Zählerstand kleiner als der letzte: Rückfrage', /ist kleiner als der vom 31\.12\.2025/.test(fehlerVon(() => t.uebergabePruefen(aus))), true);
+  stand(140);
+  gleich('F-103 plausibler Stand: keine Rückfrage', fehlerVon(() => t.uebergabePruefen(aus)), 'kein Fehler');
+  kontextSetzen(r, { rueckfrage: null });
+  t.uebergabeAbschliessen(aus, null);
+  const bei = (sid) => r.prepare(`SELECT anzahl, rueckgabe FROM schluesselausgaben WHERE schluessel_id = ? AND person_id = ? ORDER BY rueckgabe IS NULL, id`).all(sid, alt).map((x) => [x.anzahl, x.rueckgabe]);
+  gleich('F-102 zwei von drei Schlüsseln zurück: einer bleibt ausgegeben', [bei(haustuer), bei(keller)], [[[2, '2026-11-30'], [1, null]], [[2, '2026-11-30']]]);
+  gleich('F-104 abgeschlossene Übergabe nicht noch einmal abschließen', fehlerVon(() => t.uebergabeAbschliessen(aus, null)), 'Diese Übergabe ist schon abgeschlossen.');
+  gleich('E-27 Mängel laut Protokoll mit Bemerkung für die Kautionsabrechnung', (() => {
+    const merk = r.prepare('SELECT raeume FROM uebergaben WHERE id = ?').get(aus).raeume;
+    r.prepare('UPDATE uebergaben SET raeume = ? WHERE id = ?').run(JSON.stringify([{ name: 'Küche', zustand: 'maengel', bemerkung: ' Türblatt eingedrückt ' }, { name: 'Bad', zustand: 'maengel', bemerkung: '' }]), aus);
+    const x = t.rueckgabeFrist(v).maengel_text;
+    r.prepare('UPDATE uebergaben SET raeume = ? WHERE id = ?').run(merk, aus);
+    return x;
+  })(), ['Küche: Türblatt eingedrückt', 'Bad']);
+  gleich('E-27 Übergabe hakt sich ab', [schritt('uebergabe').fertig, vorgaenge()[0].faellig], [true, '2026-11-30']); // still open: successor by 30.11.
+
+  // Deposit 1.800,00 €. Rent October and November charged (1.500,00 €), 750,00 € paid → 750,00 € open.
+  const kau = t.kautionAnlegen(v), konto = t.kontoVon('miete', v).id;
+  t.save('kautionsbewegungen', { kaution_id: kau, datum: '2024-01-05', art: 'einzahlung', betrag_ct: 180000 });
+  t.sollstellung(ob, '2026-10', '2026-11', false, ['miete']);
+  t.buchen({ objekt_id: ob, datum: '2026-10-02', text: 'Miete', positionen: [{ soll_id: bank, haben_id: konto, betrag_ct: 75000 }] });
+  // Statement 2025: 300,00 € back payment for 12 months; 2026 is open from January to November = 11 months: 300 × 11/12 = 275,00 €.
+  const abr = (jahr, bis, ergebnis_ct) => t.abrechnungSpeichern(ob, 'nk', `${jahr}-01-01`, `${jahr}-12-31`, `BK ${jahr}`, { ergebnisse: [{ segment: { vertrag: { id: v }, von: `${jahr}-01-01`, bis }, ergebnis_ct }] });
+  gleich('E-27 Einbehalt ohne Abrechnung: 0 € mit Begründung', (({ betrag_ct, monate }) => [betrag_ct, monate])(t.kautionVorschlag(v, '2026-12-15').einbehalt), [0, 23]); // 2025 + 11 months of 2026; 2024 could only be billed until 31.12.2025 (§ 556 Abs. 3 BGB)
+  {
+    // Last statement 2023 with 300,00 € back payment: 2024 is out of time, 2025 and 2026 are open = 23 months: 300 × 23/12 = 575,00 €.
+    const alt = abr(2023, '2023-12-31', 30000);
+    gleich('E-27 Einbehalt: Jahre, deren Abrechnungsfrist vorbei ist, zählen nicht mit', (({ betrag_ct, monate, von, verfristet_bis }) => [betrag_ct, monate, von, verfristet_bis])(t.kautionVorschlag(v, '2026-12-15').einbehalt), [57500, 23, '2025-01-01', '2024-12-31']);
+    gleich('E-27 Einbehalt: am letzten Tag der Frist zählt das Jahr noch mit', (({ monate, von, verfristet_bis }) => [monate, von, verfristet_bis])(t.kautionVorschlag(v, '2025-12-31').einbehalt), [35, '2024-01-01', null]);
+    r.prepare('DELETE FROM abrechnungen WHERE id = ?').run(alt?.id ?? alt);
+  }
+  abr(2025, '2025-12-31', 30000);
+  const vor = t.kautionVorschlag(v, '2026-12-15');
+  gleich('E-27 Vorschlag: Bestand, offene Posten, Einbehalt anteilig aus der letzten Nachzahlung', [vor.stand_ct, vor.offen.map((x) => [x.offen_ct, x.monat]), (({ betrag_ct, monate, basis_monate, nachzahlung_ct }) => [betrag_ct, monate, basis_monate, nachzahlung_ct])(vor.einbehalt)],
+    [180000, [[75000, '2026-11']], [27500, 11, 12, 30000]]);
+  gleich('E-27 kein Abrechnen, solange der Mieter wohnt', /läuft noch/.test(fehlerVon(() => t.kautionAbrechnen(vn, { datum: '2026-12-15' }))), true);
+  const posten = [{ posten_id: vor.offen[0].id, betrag_ct: 75000 }];
+  gleich('F-105 nicht mehr verrechnen und einbehalten, als da ist', fehlerVon(() => t.kautionAbrechnen(v, { datum: '2026-12-15', posten, schaeden: [{ text: 'Parkett', betrag_ct: 200000 }] })), 'Verrechnung und Einbehalt (2.750,00 €) sind höher als die Kaution (1.800,00 €).');
+  gleich('F-105 nicht mehr verrechnen, als offen ist', /mehr als offen/.test(fehlerVon(() => t.kautionAbrechnen(v, { datum: '2026-12-15', posten: [{ ...posten[0], betrag_ct: 75001 }] }))), true);
+  gleich('F-105 nach einer Ablehnung ist nichts gebucht', [t.kautionen(ob).find((x) => x.vertrag_id === v).ist_ct, t.offenePostenKonto(konto, '2026-12-31').summe_ct], [180000, 75000]);
+  // Interest 20,00 € → 1.820,00 €; rent 750,00 € and a door leaf 200,00 € set off = 950,00 €; kept 275,00 €; paid out 595,00 €.
+  const a1 = t.kautionAbrechnen(v, { datum: '2026-12-15', zinsen_ct: 2000, posten, schaeden: [{ text: 'Türblatt Bad', betrag_ct: 20000 }], einbehalt_ct: 27500 });
+  const ist = () => t.kautionen(ob).find((x) => x.vertrag_id === v).ist_ct;
+  const saldo = (id) => r.prepare('SELECT coalesce(sum(CASE WHEN soll_id = ?1 THEN betrag_ct ELSE -betrag_ct END), 0) AS s FROM buchungen WHERE soll_id = ?1 OR haben_id = ?1').get(id).s;
+  gleich('F-105 verrechnet: Mieterkonto ausgeglichen, Gegenkonto Kautionen, Rest noch da', [a1.auszahlung_ct, t.offenePostenKonto(konto, '2026-12-31').offen.length, saldo(konto), saldo(kat('kaution')), ist()], [59500, 0, 0, 95000, 87000]);
+  gleich('F-105 vor der Überweisung: Schritt offen, keine zweite Abrechnung', [schritt('kaution').fertig, /noch offen/.test(fehlerVon(() => t.kautionAbrechnen(v, { datum: '2026-12-16' })))], [false, true]);
+  // Income 2026 (§ 11 EStG: set off = received): cold rent 2 × 600 + damages 200 = 1.400,00 €; advance payments 2 × 150 = 300,00 €.
+  gleich('F-106 verrechnete Miete zählt als Einnahme', t.anlageV(ob, 2026).einnahmen.slice(0, 2).map((x) => x[1]), [140000, 30000]);
+  t.kautionAusgezahlt(a1.id, '2026-12-18');
+  gleich('E-27 überwiesen: der Einbehalt bleibt, Schritt erledigt', [ist(), schritt('kaution').fertig], [27500, true]);
+  gleich('F-105 keine Bewegung über den Bestand hinaus', /mehr, als da ist/.test(fehlerVon(() => t.save('kautionsbewegungen', { kaution_id: kau, datum: '2026-12-19', art: 'auszahlung', betrag_ct: 27501 }))), true);
+  gleich('E-27 Einbehalt noch nicht fällig, solange 2026 nicht abgerechnet ist', t.einbehalteFaellig(ob, '2027-03-01'), []);
+  // Statement 2026: 120,00 € back payment → set off, 275 − 120 = 155,00 € paid out. Then taken back.
+  abr(2026, '2026-11-30', 12000);
+  t.abrechnungBuchen(ob, 'nk_ergebnis', '2026-12-20', 'BK 2026', [{ konto_id: konto, ergebnis_ct: 12000 }]);
+  gleich('E-27 nach der Abrechnung: Einbehalt ist abzurechnen', t.einbehalteFaellig(ob, '2027-03-01').map((x) => [x.vertrag_id, x.stand_ct]), [[v, 27500]]);
+  const vor2 = t.kautionVorschlag(v, '2026-12-22');
+  gleich('E-27 zweite Abrechnung: nichts mehr einzubehalten', [vor2.stand_ct, vor2.offen.map((x) => x.offen_ct), vor2.einbehalt.betrag_ct], [27500, [12000], 0]);
+  const a2 = t.kautionAbrechnen(v, { datum: '2026-12-22', posten: [{ posten_id: vor2.offen[0].id, betrag_ct: 12000 }] });
+  gleich('E-27 zweite Abrechnung', [a2.auszahlung_ct, ist(), t.offenePostenKonto(konto, '2026-12-31').summe_ct], [15500, 15500, 0]);
+  t.kautionZuruecknehmen(a2.id);
+  gleich('E-27 zurückgenommen: Bestand und Forderung wie vorher', [ist(), t.offenePostenKonto(konto, '2099-01-01').summe_ct, t.kautionVorschlag(v, '2026-12-24').abrechnungen.length], [27500, 12000, 1]);
+  gleich('E-27 ausgezahlte Abrechnung bleibt', /schon überwiesen/.test(fehlerVon(() => t.kautionZuruecknehmen(a1.id))), true);
+  gleich('F-106 zurückgenommen: Einnahmen wie vorher', t.anlageV(ob, 2026).einnahmen.slice(0, 2).map((x) => x[1]), [140000, 30000]);
+
+  // Letting: the previous tenant's amounts are the proposal; the old offer's amounts are not.
+  const frei = () => t.vermietung(ob).find((x) => x.id === e1);
+  gleich('E-27 Angebot vorbelegt mit den Werten des Vormieters', (({ kaltmiete_ct, bk_vz_ct, hk_vz_ct, kaution_ct, name }) => [kaltmiete_ct, bk_vz_ct, hk_vz_ct, kaution_ct, /Alt/.test(name)])(frei().vormieter), [60000, 10000, 5000, 180000, true]);
+  const i1 = t.save('interessenten', { einheit_id: e1, name: 'Nora Neu' }), i2 = t.save('interessenten', { einheit_id: e1, name: 'Zoe Zweit' });
+  gleich('F-107 Zusage ohne Angebot: kein Vertrag über 0 €', [/Kaltmiete/.test(fehlerVon(() => t.zusage(i1, '2027-01-01'))), t.liste('mietverhaeltnisse', { einheit_id: e1 }).length], [true, 1]);
+  t.angebotSpeichern(e1, { kaltmiete_ct: 65000, bk_vz_ct: 10000, hk_vz_ct: 5000, kaution_ct: 195000, frei_ab: '2027-01-01' });
+  gleich('F-107 Zusage in die Mietzeit des Vormieters', /Alt/.test(fehlerVon(() => t.zusage(i1, '2026-11-15'))), true);
+  const neu = t.zusage(i1, '2027-01-01');
+  gleich('F-107 zweite Zusage für dieselbe Wohnung und dieselbe Person', [/schon zugesagt/.test(fehlerVon(() => t.zusage(i1, '2027-02-01'))), /Neu/.test(fehlerVon(() => t.zusage(i2, '2027-02-01'))), t.liste('mietverhaeltnisse', { einheit_id: e1 }).length], [true, true, 2]);
+  gleich('E-27 Nachmieter: Schritt erledigt, Einzug und Meldung mit Frist (zwei Wochen, § 19 BMG)', ['nachmieter', 'einzug', 'meldung'].map((x) => [schritt(x).faellig, schritt(x).fertig]), [['2026-11-30', true], ['2027-01-01', false], ['2027-01-15', false]]);
+  const ei = t.uebergabeNeu({ einheit_id: e1, vertrag_id: neu.vertrag_id, art: 'einzug', datum: '2027-01-01' });
+  gleich('F-102 Einzug: Schlüssel der Nachbarwohnung stehen nicht in der Liste', t.uebergabe(ei).schluessel.map((x) => x.bezeichnung), ['Haustür', 'Keller W1']);
+  t.uebergabeAbschliessen(ei, null);
+  const dok = t.dokumentNeu({ titel: 'Wohnungsgeberbestätigung', datei: 'wgb-e27.pdf', name: 'wgb-e27.pdf', groesse: 1, sha256: 'e27', objekt_id: ob }).id;
+  gleich('E-27 vor der Bestätigung läuft der Wechsel noch', [t.laufendeWechsel(ob).map((x) => [x.vertrag_id, x.einheit_id, x.erledigt, x.gesamt]), vorgaenge()[0].status], [[[v, e1, 7, 8]], 'offen']);
+  t.uebergabeBestaetigung(ei, dok);
+  gleich('F-108 alles erledigt: Vorgang geschlossen, Wechsel nicht mehr in der Liste', [wechsel().schritte.every((x) => x.fertig), vorgaenge().map((x) => x.status), t.laufendeWechsel(ob).length], [true, ['erledigt'], 0]);
+
+  // Without a successor (own use, sale): ticking „Nachmieter“ by hand settles move-in and registration as well.
+  t.kuendigungErfassen({ vertrag_id: vn, durch: 'mieter', art: 'ordentlich', zugang: '2026-09-02', zum: '2026-11-30' });
+  t.mieterwechselSchritt(vn, 'nachmieter', true);
+  gleich('E-27 kein Nachmieter: Einzug und Meldung entfallen', t.mieterwechsel(vn).schritte.filter((x) => x.fertig).map((x) => x.schluessel), ['kuendigung', 'nachmieter', 'einzug', 'meldung']);
+
+  // Movements of a settlement belong together: not changed one by one, and its bookings ask before they are cancelled.
+  const bewegung = r.prepare('SELECT * FROM kautionsbewegungen WHERE abrechnung_id = ? ORDER BY id').get(a1.id);
+  gleich('F-105 Bewegung einer Abrechnung: nicht einzeln ändern oder löschen', [() => t.save('kautionsbewegungen', { id: bewegung.id, betrag_ct: 1 }), () => t.remove('kautionsbewegungen', bewegung.id)].map((f) => /gehört zur Kautionsabrechnung/.test(fehlerVon(f))), [true, true]);
+  kontextSetzen(r, { rueckfrage: '1' });
+  gleich('F-105 Buchung einer Abrechnung stornieren: Rückfrage', /gehört zur Kautionsabrechnung/.test(fehlerVon(() => t.buchungStornieren(JSON.parse(r.prepare('SELECT buchungen FROM kautionsabrechnungen WHERE id = ?').get(a1.id).buchungen).at(-1)))), true);
+  kontextSetzen(r, { rueckfrage: null });
+  // A guarantee holds no money: nothing to set off, only the document goes back.
+  t.kuendigungErfassen({ vertrag_id: vn, durch: 'mieter', art: 'ordentlich', zugang: '2026-09-02', zum: '2026-11-30' });
+  const kb = t.kautionAnlegen(vn);
+  t.save('kautionen', { id: kb, art: 'buergschaft' });
+  t.save('kautionsbewegungen', { kaution_id: kb, datum: '2024-01-05', art: 'einzahlung', betrag_ct: 180000 });
+  gleich('E-27 Bürgschaft: keine Verrechnung', /Bürgschaft/.test(fehlerVon(() => t.kautionAbrechnen(vn, { datum: '2026-12-15', schaeden: [{ text: 'Tür', betrag_ct: 100 }] }))), true);
+  const ab = t.kautionAbrechnen(vn, { datum: '2026-12-15' });
+  // Notes in the cockpit: a payout nobody has entered yet, and a part kept back that is due.
+  const hinweise = () => t.hinweise(ob).map((x) => x.schluessel);
+  gleich('E-27 Hinweise: offene Auszahlung und fälliger Einbehalt', [hinweise().includes(`kauaus:${ab.id}`), hinweise().includes(`kaueinb:${v}`)], [true, true]);
+  gleich('E-27 abgerechnete Kaution: Frist-Hinweis nennt sie nicht mehr als offen', t.rueckgabeFristen(ob, '2027-05-20').map((x) => x.vertrag_id), []);
+  gleich('E-27 von der Aufgabe zum Mieterwechsel', [t.vorgangWechsel(k1.vorgang_id), t.vorgangWechsel(999)], [{ vertrag_id: v, objekt_id: ob }, null]);
+
+  // The world limit holds for the new functions too.
+  gleich('E-27 Welt: Kaution und Wechsel sind aus der Welt WEG nicht erreichbar', (() => {
+    kontextSetzen(r, { welt: 'weg' });
+    const x = [() => t.kautionVorschlag(v, '2026-12-24'), () => t.kautionAbrechnen(v, { datum: '2026-12-24' }), () => t.kautionAusgezahlt(a1.id, '2026-12-24'), () => t.kautionZuruecknehmen(a1.id), () => t.uebergabeBestaetigung(ei, dok)].map((f) => /Welt Privat/.test(fehlerVon(f)));
+    kontextSetzen(r, { welt: null });
+    return x;
+  })(), Array(5).fill(true));
+}
+
 // The GiroCode with the build of the QR library that the screens get (the one for `import`, not for `require`): version 2
 // lacks a function there that the other build has, which would have stopped the app while loading.
 async function girocodeWieImBrowser() {

@@ -1354,6 +1354,29 @@ const MIGRATIONS = [
    CREATE INDEX bank_umsaetze_objekt ON bank_umsaetze (objekt_id, verworfen);
    ALTER TABLE mahnungen ADD COLUMN dokument_id INTEGER REFERENCES dokumente(id) ON DELETE SET NULL;
    ALTER TABLE mahnungen ADD COLUMN gebuehr_buchung_id INTEGER REFERENCES buchungen(id) ON DELETE SET NULL;`,
+  // Tenant change (E-27). A released settlement of a deposit (daten: what it consists of, buchungen: its postings; the
+  // payout counts once ausgezahlt_am is set); the one task of a change and the date it was last set to; the confirmation
+  // for the registration office made from a move-in protocol. Running changes keep the task made for them.
+  `CREATE TABLE kautionsabrechnungen (
+     id INTEGER PRIMARY KEY,
+     kaution_id INTEGER NOT NULL REFERENCES kautionen(id) ON DELETE CASCADE,
+     datum TEXT NOT NULL,
+     daten TEXT NOT NULL,
+     einbehalt_ct INTEGER NOT NULL DEFAULT 0,
+     auszahlung_ct INTEGER NOT NULL DEFAULT 0,
+     buchungen TEXT NOT NULL DEFAULT '[]',
+     dokument_id INTEGER REFERENCES dokumente(id) ON DELETE SET NULL,
+     ausgezahlt_am TEXT,
+     geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER);
+   CREATE INDEX kautionsabrechnungen_kaution ON kautionsabrechnungen (kaution_id);
+   ALTER TABLE kautionsbewegungen ADD COLUMN abrechnung_id INTEGER REFERENCES kautionsabrechnungen(id) ON DELETE SET NULL;
+   ALTER TABLE uebergaben ADD COLUMN bestaetigung_dokument_id INTEGER REFERENCES dokumente(id) ON DELETE SET NULL;
+   ALTER TABLE mieterwechsel ADD COLUMN vorgang_id INTEGER REFERENCES vorgaenge(id) ON DELETE SET NULL;
+   ALTER TABLE mieterwechsel ADD COLUMN schritt_faellig TEXT;
+   UPDATE mieterwechsel SET kuendigung_durch = 'aufhebung' WHERE kuendigung_durch = 'einvernehmlich';
+   UPDATE mieterwechsel SET vorgang_id = (SELECT g.id FROM vorgaenge g JOIN mietverhaeltnisse m ON m.id = mieterwechsel.vertrag_id
+     WHERE g.kategorie = 'Mieterwechsel' AND g.titel LIKE 'Mieterwechsel %' AND g.eltern_id IS NULL AND g.einheit_id = m.einheit_id AND g.person_id = m.person_id
+     ORDER BY g.status = 'erledigt', g.id DESC LIMIT 1);`,
 ];
 
 module.exports = { MIGRATIONS };

@@ -22,7 +22,7 @@ const plusMonateTag = (iso, n) => {
 const euro = (ct) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format((ct ?? 0) / 100);
 const { datumDe } = require('./zeit.cjs');
 
-module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, einstellungen }) {
+module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, ka, einstellungen }) {
   const einst = () => einstellungen();
 
   // Monthly charges up to the current month for all objects. Starts with the month automation was switched on,
@@ -280,6 +280,13 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
             links: [{ text: x.name, ziel: { vertrag: x.vertrag_id, typ: 'miete' } }],
             text: `Auszug ${x.name} (${x.einheit}): Ansprüche wegen Schäden an der Wohnung verjähren mit Ablauf des ${datumDe(x.frist)} (§ 548 BGB). ${grund}.${x.geschaetzt ? ' Gerechnet ab dem Vertragsende, weil kein abgeschlossenes Auszugsprotokoll vorliegt.' : ''}` });
         }
+        // Deposits (E-27): a released payout not entered as paid, and a part kept back that can be settled by now.
+        for (const x of ka.offeneAuszahlungen(o.id)) add({ modus: 'miete', schluessel: `kauaus:${x.id}`, stufe: 'orange', kategorie: 'Miete', ...ziel('kaution'),
+          links: [{ text: x.name, ziel: { vertrag: x.vertrag_id, typ: 'miete' } }],
+          text: `Kaution ${x.name} (${x.einheit}): ${euro(x.auszahlung_ct)} laut Abrechnung vom ${datumDe(x.datum)} sind noch nicht als überwiesen eingetragen.` });
+        for (const x of ka.einbehalteFaellig(o.id, t)) add({ modus: 'miete', schluessel: `kaueinb:${x.vertrag_id}`, stufe: 'orange', kategorie: 'Miete', ...ziel('kaution'),
+          links: [{ text: x.name, ziel: { vertrag: x.vertrag_id, typ: 'miete' } }],
+          text: `Kaution ${x.name} (${x.einheit}): ${euro(x.stand_ct)} sind für Betriebskosten einbehalten. ${x.abgerechnet ? 'Die Abrechnung liegt vor' : 'Die Abrechnungsfrist ist vorbei'} – jetzt abrechnen.` });
         // Advance payments too low: last statement asked for a large back payment and nothing was adjusted since.
         const nk = get(`SELECT * FROM abrechnungen WHERE objekt_id = ? AND typ = 'nk' ORDER BY bis DESC LIMIT 1`, o.id);
         if (nk) {

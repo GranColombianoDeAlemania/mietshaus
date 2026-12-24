@@ -39,9 +39,12 @@ module.exports = function verjaehrung({ all, get, wl, PERSON_NAME }) {
     let raeume = [];
     try { raeume = JSON.parse(protokoll?.raeume ?? '[]'); } catch { /* a damaged protocol only loses its list of rooms */ }
     const kaution_ct = get(`SELECT coalesce(sum(CASE WHEN b.art IN ('einzahlung', 'zinsen') THEN b.betrag_ct ELSE -b.betrag_ct END), 0) AS s
-      FROM kautionsbewegungen b JOIN kautionen k ON k.id = b.kaution_id WHERE k.vertrag_id = ?`, v.id).s;
+      FROM kautionsbewegungen b JOIN kautionen k ON k.id = b.kaution_id WHERE k.vertrag_id = ?
+        AND NOT EXISTS (SELECT 1 FROM kautionsabrechnungen a WHERE a.kaution_id = k.id)`, v.id).s;
+    const maengel = raeume.filter((r) => r.zustand === 'maengel');
+    // kaution_ct: a deposit not settled yet (what is kept back after a settlement has a note of its own).
     return { vertrag_id: v.id, objekt_id: v.objekt_id, einheit: v.einheit, name: v.name, rueckgabe, geschaetzt: !fertig, frist: rueckgabeFrist(rueckgabe),
-      maengel: raeume.filter((r) => r.zustand === 'maengel').map((r) => r.name), kaution_ct };
+      maengel: maengel.map((r) => r.name), maengel_text: maengel.map((r) => [r.name, String(r.bemerkung ?? '').trim()].filter(Boolean).join(': ')), kaution_ct };
   }
   const VERTRAG = `SELECT m.id, m.ende, m.einheit_id, e.objekt_id, e.bezeichnung AS einheit, ${PERSON_NAME} AS name FROM mietverhaeltnisse m
     JOIN einheiten e ON e.id = m.einheit_id JOIN personen p ON p.id = m.person_id`;

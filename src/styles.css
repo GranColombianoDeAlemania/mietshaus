@@ -615,12 +615,26 @@ ul.maengel li { display: flex; align-items: center; gap: 6px; color: var(--rot);
 .raum .kopfzeile { display: flex; gap: 10px; align-items: center; }
 .zustand button { padding: 4px 10px; }
 .zustand button.gewaehlt { background: var(--accent-fill); color: var(--auf-farbe); border-color: var(--accent-fill); }
+/* Room by room: what the move-in protocol said. */
+.damals { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; padding-left: 10px; border-left: 3px solid var(--line-stark); color: var(--muted); }
+.damals img { display: block; width: 72px; height: 54px; object-fit: cover; border-radius: 6px; }
+/* Settling a deposit. */
+.kau-rechnung td { vertical-align: middle; }
+.kau-rechnung .kau-kopf th { padding-top: 14px; }
+.kau-rechnung input:not([type=checkbox]) { border: 1px solid var(--line-stark); border-radius: 6px; padding: 5px 8px; background: var(--feld); color: var(--ink); }
+.kau-rechnung input:disabled { opacity: .55; }
+.kau-rechnung .kau-text { width: 100%; }
+.kau-rechnung tfoot td { border-top: 2px solid var(--line-stark); font-weight: 700; padding-top: 10px; }
+.kau-offen { border: 1px solid var(--line-stark); border-radius: var(--radius); padding: 12px 14px; margin: 10px 0; }
+.kau-offen .buttons { align-items: end; flex-wrap: wrap; }
+.kau-tag { display: flex; flex-direction: column; gap: 4px; font-size: var(--klein-1); }
 .unterschrift-feld { border: 1px solid var(--line-stark); border-radius: 10px; background: #ffffff; touch-action: none; display: block; width: 100%; height: 150px; cursor: crosshair; }
 .schritte { list-style: none; margin: 0; padding: 0; counter-reset: s; }
 .schritte li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .schritte li .nr { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--line-stark); color: var(--muted); display: flex; align-items: center; justify-content: center; font-weight: 600; flex-shrink: 0; }
 .schritte li.fertig .nr { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--auf-farbe); }
 .schritte li .inhalt { flex: 1; }
+.schritte li > .check { flex: none; white-space: nowrap; }
 
 /* Narrow windows: the sidebar gets slimmer and the header drops the object icon. */
 @media (max-width: 1180px) {

@@ -581,7 +581,7 @@ export function VertragSeite(props: { typ: 'miete' | 'weg'; id: number }) {
               </Panel>
             )}
             {a.kuendigung && (a.kuendigung.kuendigung_eingang || a.kuendigung.kuendigung_zum) && (
-              <Panel titel="Kündigung" aktion={<L zu={{ seite: 'uebergabe', objektId: e.objekt_id }}>Mieterwechsel →</L>}>
+              <Panel titel="Kündigung" aktion={<L zu={{ seite: 'uebergabe', objektId: e.objekt_id, aktion: `mieterwechsel:${v.id}` }}>Mieterwechsel →</L>}>
                 <div className="fakten einspaltig">
                   <Fakt l="Durch">{a.kuendigung.kuendigung_durch === 'vermieter' ? 'Vermieter' : a.kuendigung.kuendigung_durch === 'aufhebung' ? 'Aufhebungsvertrag' : 'Mieter'}</Fakt>
                   <Fakt l="Eingegangen am">{datum(a.kuendigung.kuendigung_eingang)}</Fakt>

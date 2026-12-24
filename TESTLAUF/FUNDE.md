@@ -1107,3 +1107,93 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Offene Zeilen bleiben gespeichert, bis sie gebucht oder auf „Nicht buchen“ gesetzt sind. Die Auswahl von Hand bleibt.
 - **Beleg:** testlauf E-26 und im Browser.
 - **Status:** behoben.
+
+## F-101 · Kündigung noch einmal erfasst: zweite Aufgabe, dazu eine dritte Liste
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/mieterwechsel.cjs `kuendigungErfassen`, src/views/Vertragsaktionen.tsx.
+- **Ablauf:** Eine korrigierte Kündigung legte einen zweiten Vorgang an. Daneben bot die Oberfläche noch den Ablauf „Mieterwechsel“ an, also drei Listen für dasselbe.
+- **Fix:** Ein Vorgang je Wechsel. Er zeigt den nächsten Schritt mit Frist und schließt sich am Ende selbst. Die Frage nach dem Ablauf entfällt.
+- **Beleg:** testlauf F-101. Eine mit dem alten Code angelegte Datenbank (Stand 66) übernimmt laufende Wechsel mit ihrer Aufgabe, ohne eine neue anzulegen.
+- **Status:** behoben. Schon doppelt angelegte Aufgaben bleiben stehen und müssen von Hand geschlossen werden.
+
+## F-102 · Schlüssel: zwei von drei zurück, alle drei als zurück gebucht
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/mieterwechsel.cjs `uebergabe`, `uebergabeAbschliessen`.
+- **Ablauf:** Bei der Rückgabe galt immer die ganze Ausgabe als zurück. In der Liste standen auch die Schlüssel der Nachbarwohnungen.
+- **Fix:** Fehlende Schlüssel bleiben beim Mieter ausgegeben und stehen im Protokoll. Fremde Schlüssel sind nur noch über „+ Weiterer Schlüssel“ wählbar.
+- **Beleg:** testlauf F-102 und im Browser.
+- **Status:** behoben. Frühere Übergaben ändert das nicht.
+
+## F-103 · Zählerstand im Protokoll ungeprüft
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/mieterwechsel.cjs `uebergabeAbschliessen`.
+- **Ablauf:** Text und ein kleinerer Stand als zuletzt wurden angenommen. Der Stand geht in die Betriebskostenabrechnung.
+- **Fix:** Keine Zahl wird abgelehnt, ein kleinerer Stand fragt nach. Geprüft wird, bevor das Protokoll als PDF entsteht.
+- **Beleg:** testlauf F-103; im Browser abgebrochen und berichtigt, es blieb kein Protokoll übrig.
+- **Status:** behoben.
+
+## F-104 · Abgeschlossene Übergabe ließ sich noch einmal abschließen
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** electron/mieterwechsel.cjs `uebergabeAbschliessen`.
+- **Fix:** Der zweite Abschluss wird abgelehnt.
+- **Beleg:** testlauf F-104.
+- **Status:** behoben.
+
+## F-105 · Kautionsabrechnung: Mieterkonto blieb offen, Auszahlung über den Bestand möglich
+- **Schwere:** hoch · **Typ:** BUG.
+- **Ort:** src/views/MieteExtras.tsx `abrechnung`, electron/db.cjs.
+- **Ablauf:** „Verrechnung mit Forderungen“ war nur eine Zeile bei der Kaution. Die Miete stand weiter als offen und wäre gemahnt worden. Bewegungen über den Bestand hinaus gingen durch. Das Schreiben ging an die alte Wohnung und wurde nicht abgelegt.
+- **Fix:** Ein Fenster mit Zinsen, offenen Posten, Schäden und Einbehalt (electron/kaution.cjs, src/views/Kautionsabrechnung.tsx). Erst die Freigabe bucht und legt das Schreiben ab. Mehr als der Bestand oder der offene Betrag geht nicht. Die Abrechnung lässt sich zurücknehmen, solange nicht überwiesen ist.
+- **Beleg:** testlauf F-105/E-27; im Browser 1.800 € + 54,14 € Zinsen − 750 € − 200 € − 100 € = 804,14 €, Betrag in Brief und Überweisungsdatei gleich.
+- **Status:** behoben. Früher von Hand eingetragene Verrechnungen ändert das nicht.
+
+## F-106 · Mit der Kaution verrechnete Miete fehlte bei den Einnahmen
+- **Schwere:** mittel · **Typ:** RISIKO.
+- **Ort:** electron/auswertung.cjs.
+- **Ablauf:** Die Auswertung zählt Zahlungen auf Geldkonten. Eine Verrechnung läuft über das Kautionskonto und wäre herausgefallen.
+- **Fix:** Verrechnung und ihr Storno zählen als Zahlung.
+- **Beleg:** testlauf F-106. Ob verrechnete Schäden in der Anlage V richtig stehen, ist eine Frage für den Steuerberater (siehe E-27).
+- **Status:** behoben.
+
+## F-107 · Zusage ohne Angebot, doppelt oder in die Mietzeit des Vormieters
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/mieterwechsel.cjs `zusage`.
+- **Ablauf:** Es entstand ein Vertrag über 0 €, ein zweiter für dieselbe Person oder einer, der sich mit dem Vormieter überschnitt.
+- **Fix:** Alle drei Fälle werden mit Begründung abgelehnt.
+- **Beleg:** testlauf F-107.
+- **Status:** behoben.
+
+## F-108 · Erledigte Mieterwechsel standen für immer in der Liste
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** electron/mieterwechsel.cjs `laufendeWechsel`.
+- **Beleg:** testlauf F-108 und im Browser.
+- **Status:** behoben.
+
+## F-109 · Mieterwechsel rechnete bei Gewerbe die Frist für Wohnungen
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** src/views/Uebergabe.tsx (Assistent).
+- **Ablauf:** Bei Gewerbe schlug der Assistent den 31.03.2027 vor (§ 573c BGB), „Kündigung erfassen“ beim Vertrag den 30.06.2027 (§ 580a Abs. 2 BGB).
+- **Fix:** Der Assistent nutzt denselben Dialog wie der Vertrag.
+- **Beleg:** am alten Stand nachgestellt; die Frist selbst prüft der testlauf, den gemeinsamen Dialog kein automatischer Test.
+- **Status:** behoben.
+
+## F-110 · Aufhebungsvertrag hieß an zwei Stellen verschieden
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** src/views/Uebergabe.tsx, electron/migrationen.cjs.
+- **Ablauf:** Der Assistent speicherte „einvernehmlich“, der Vertrag „aufhebung“.
+- **Fix:** Ein Wert; alte Einträge stellt die Umstellung um.
+- **Beleg:** Datenbank aus dem alten Code geöffnet.
+- **Status:** behoben.
+
+## F-111 · Eingaben während eines Foto-Uploads konnten verloren gehen
+- **Schwere:** niedrig · **Typ:** RISIKO.
+- **Ort:** src/views/Uebergabe.tsx.
+- **Ablauf:** Nach dem Upload wurde der Stand von vor dem Upload zurückgeschrieben. Im Code gelesen, am alten Stand nicht nachgestellt.
+- **Beleg:** im Browser mit verzögertem Upload: Foto und die währenddessen gewählten Zustände sind beide da.
+- **Status:** behoben.
+
+## F-112 · Graue Schrift in Fenstern bei Glas und hellem Thema zu blass
+- **Schwere:** niedrig · **Typ:** VERBESSERUNG.
+- **Ort:** src/styles.css, Fenster bei eingeschaltetem Glas.
+- **Ablauf:** Der dunkle Hintergrund scheint durch. Gerechnet am Kautionsfenster: Kontrast 3,72 (klassisch) und ab 3,93 (warm), nötig sind 4,5. Ohne Glas, dunkel und im Stil Mosaik keine Abweichung.
+- **Status:** offen. Der Stil der Fenster war schon vorher so; eine Änderung betrifft das Aussehen aller Fenster.

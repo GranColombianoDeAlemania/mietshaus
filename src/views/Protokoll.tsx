@@ -24,7 +24,7 @@ const protokollZiel = (r: Row): Ziel | null => {
 
 const TABELLEN: Record<string, string> = {
   buchungen: 'Buchungen', konten: 'Konten', personen: 'Personen', mietverhaeltnisse: 'Mietverhältnisse', eigentum: 'Eigentum',
-  objekte: 'Objekte', einheiten: 'Einheiten', anpassungen: 'Mietanpassungen', kautionen: 'Kautionen', kautionsbewegungen: 'Kautionsbewegungen',
+  objekte: 'Objekte', einheiten: 'Einheiten', anpassungen: 'Mietanpassungen', kautionen: 'Kautionen', kautionsbewegungen: 'Kautionsbewegungen', kautionsabrechnungen: 'Kautionsabrechnungen',
   dokumente: 'Dokumente', darlehen: 'Darlehen', beschluesse: 'Beschlüsse', projekte: 'Projekte', projektposten: 'Projektposten',
   zaehlerstaende: 'Zählerstände', mahnungen: 'Mahnungen', abrechnungen: 'Abrechnungen',
   pflichten: 'Pflichten', pflicht_erledigt: 'Erledigte Pflichten', inventar: 'Inventar', begehungen: 'Begehungen',

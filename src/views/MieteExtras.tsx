@@ -1,6 +1,6 @@
 // Deposits, rent adjustments (index, stepped, increase), keys and insurance policies.
 import { useEffect, useState } from 'react';
-import { anrede, call, datum, euro, fehler, heute, inTagen, monatJetzt, parseZahl, personName, zahl, type Row } from '../api';
+import { call, datum, euro, fehler, heute, inTagen, monatJetzt, parseZahl, personName, zahl, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
 import { Liste } from '../Liste';
@@ -8,15 +8,18 @@ import { Dialog, Tabs } from '../ui';
 import { FormDialog, type Field } from '../Form';
 import { AnpassungBrief } from './Mietbriefe';
 import { sollNachfrage } from './Sollstellung';
-import { absaetze, absenderAus, alsPdf, brief, esc, tabelle, empfaengerVon } from '../dokument';
+import { Kautionsabrechnung } from './Kautionsabrechnung';
 import { bestaetigen, hinweis } from '../frage';
 
 const KAUTION_ARTEN: [string, string][] = [['konto', 'Kautionskonto (Sparbuch)'], ['bar', 'Barkaution'], ['buergschaft', 'Bankbürgschaft'], ['verpfaendung', 'Verpfändetes Konto']];
 const BEWEGUNGEN: [string, string][] = [['einzahlung', 'Einzahlung'], ['zinsen', 'Zinsen'], ['verrechnung', 'Verrechnung mit Forderungen'], ['auszahlung', 'Auszahlung an Mieter']];
+// 'einbehalt' only from earlier entries: today what is kept back stays in the balance until it is settled.
+const BEWEGUNG_NAME: Record<string, string> = { ...Object.fromEntries(BEWEGUNGEN), einbehalt: 'Einbehalt' };
 
 export function Kautionen(props: { objekt: Row }) {
   const [rows, reload] = useLoad<Row[]>(() => call('kautionen', props.objekt.id), [props.objekt.id]);
   const [offen, setOffen] = useState<Row | null>(null);
+  const [abrechnen, setAbrechnen] = useState<number | null>(null);
   return (
     <section>
       <div className="toolbar"><h1>Kautionen</h1></div>
@@ -30,11 +33,13 @@ export function Kautionen(props: { objekt: Row }) {
               <td>{KAUTION_ARTEN.find(([k]) => k === r.art)?.[1] ?? '–'}</td>
               <td className="num">{euro(r.soll_ct)}</td>
               <td className={`num ${r.ist_ct < r.soll_ct && (!r.ende || r.ende >= heute()) ? 'fehlertext' : ''}`}>{euro(r.ist_ct)}</td>
-              <td className="aktionen"><button onClick={async () => { const id = await call('kautionAnlegen', r.vertrag_id); setOffen({ ...r, kaution_id: id }); }}>Verwalten</button></td>
+              <td className="aktionen">{r.ende && r.ende <= heute() && r.kaution_id && <button onClick={() => setAbrechnen(r.vertrag_id)}>Abrechnen</button>}
+                <button onClick={async () => { const id = await call('kautionAnlegen', r.vertrag_id); setOffen({ ...r, kaution_id: id }); }}>Verwalten</button></td>
             </tr>
           ))}
         </tbody>
       </table>
+      {abrechnen && <Kautionsabrechnung vertragId={abrechnen} objekt={props.objekt} onClose={() => { setAbrechnen(null); reload(); }} />}
       {offen && <KautionDetail k={offen} objekt={props.objekt} onClose={() => { setOffen(null); reload(); }} />}
     </section>
   );
@@ -61,35 +66,9 @@ function KautionDetail(props: { k: Row; objekt: Row; onClose: () => void }) {
   const [anlage, setAnlage] = useState(false);
   const stand = (bew ?? []).reduce((s, b) => s + (['einzahlung', 'zinsen'].includes(b.art) ? b.betrag_ct : -b.betrag_ct), 0);
 
-  async function abrechnung() {
-    // Interest since the last interest entry belongs to the tenant (§ 551 Abs. 3 S. 3, 4 BGB): suggested and, when
-    // confirmed, booked before the letter, so the remaining amount includes it (owner's decision on F-032).
-    let liste = bew ?? [];
-    if (k?.zinssatz) {
-      const zins = await call('kautionZinsVorschlag', props.k.kaution_id, heute());
-      if (zins > 0 && await bestaetigen(`Seit der letzten Zinsbuchung sind ${euro(zins)} Zinsen (${zahl(k.zinssatz)} %) aufgelaufen. Als Zinsen buchen und in die Abrechnung aufnehmen?`)) {
-        await call('save', 'kautionsbewegungen', { kaution_id: props.k.kaution_id, datum: heute(), art: 'zinsen', betrag_ct: zins, text: `Zinsen ${zahl(k.zinssatz)} %` });
-        liste = await call('kautionsbewegungen', props.k.kaution_id);
-        reload();
-      }
-    }
-    const stand = liste.reduce((s, b) => s + (['einzahlung', 'zinsen'].includes(b.art) ? b.betrag_ct : -b.betrag_ct), 0);
-    const einst = await call('einstellungen');
-    const v = await call('get', 'mietverhaeltnisse', props.k.vertrag_id);
-    const p = await empfaengerVon(v);
-    const z = liste.map((b) => [datum(b.datum), esc(BEWEGUNGEN.find(([a]) => a === b.art)?.[1] ?? b.art), esc(b.text ?? ''),
-      `#r${euro(['einzahlung', 'zinsen'].includes(b.art) ? b.betrag_ct : -b.betrag_ct)}`]);
-    await alsPdf([brief({ absender: absenderAus(einst), empfaenger: p, betreff: `Kautionsabrechnung – ${props.objekt.bezeichnung}, ${props.k.einheit}`,
-      info: [['Objekt', props.objekt.bezeichnung], ['Einheit', props.k.einheit]],
-      inhalt: `<p>${esc(anrede(p))}</p><p>wir rechnen Ihre Mietkaution wie folgt ab:</p>${tabelle(['Datum', 'Vorgang', 'Text', '#rBetrag'], z, { summe: ['', '', 'Verbleibender Betrag', `#r${euro(stand)}`] })}
-        ${absaetze(stand > 0 ? `Den verbleibenden Betrag von ${euro(stand)} überweisen wir auf Ihr Konto${p.iban ? ` (IBAN ${p.iban})` : ''}.` : 'Es verbleibt kein auszuzahlender Betrag.')}
-        <p class="unterschrift">Mit freundlichen Grüßen<br><br>${esc(einst.verwalter_name ?? '')}</p>` })], `Kautionsabrechnung ${props.k.name}`);
-  }
-
   return (
     <Dialog titel={`Kaution ${props.k.name} – ${props.k.einheit}`} onClose={props.onClose} breit aktionen={<>
       <button onClick={() => setAnlage(true)}>Anlage bearbeiten</button>
-      <button onClick={abrechnung}>Kautionsabrechnung (PDF)</button>
       <button className="primary" onClick={() => setEdit({ kaution_id: props.k.kaution_id, datum: heute(), art: 'einzahlung' })}>Bewegung erfassen</button></>}>
       <p>Vereinbart: <b>{euro(props.k.soll_ct)}</b> · Bestand: <b>{euro(stand)}</b>
         {k?.bank && <> · {KAUTION_ARTEN.find(([a]) => a === k.art)?.[1]} bei {k.bank} {k.iban}</>}{k?.zinssatz ? ` · Zinssatz ${zahl(k.zinssatz)} %` : ''}</p>
@@ -98,8 +77,8 @@ function KautionDetail(props: { k: Row; objekt: Row; onClose: () => void }) {
         <thead><tr><th>Datum</th><th>Vorgang</th><th>Text</th><th className="num">Betrag</th></tr></thead>
         <tbody>
           {bew?.map((b) => (
-            <tr key={b.id} onDoubleClick={() => setEdit(b)}>
-              <td>{datum(b.datum)}</td><td>{BEWEGUNGEN.find(([a]) => a === b.art)?.[1]}</td><td>{b.text}</td>
+            <tr key={b.id} onDoubleClick={() => (b.abrechnung_id ? hinweis('Diese Bewegung gehört zu einer Kautionsabrechnung. Ändern lässt sie sich nur, indem du die Abrechnung zurücknimmst.') : setEdit(b))}>
+              <td>{datum(b.datum)}</td><td>{BEWEGUNG_NAME[b.art] ?? b.art}</td><td>{b.text}</td>
               <td className="num">{euro(['einzahlung', 'zinsen'].includes(b.art) ? b.betrag_ct : -b.betrag_ct)}</td>
             </tr>
           ))}
@@ -111,7 +90,8 @@ function KautionDetail(props: { k: Row; objekt: Row; onClose: () => void }) {
         else hinweis('Keine Zinsen seit der letzten Buchung.');
       }}>Zinsen bis heute berechnen</button> : null}
       {edit && <FormDialog title="Kautionsbewegung" row={edit} fields={[
-        { key: 'datum', label: 'Datum', type: 'date', required: true }, { key: 'art', label: 'Vorgang', type: 'select', required: true, options: BEWEGUNGEN },
+        { key: 'datum', label: 'Datum', type: 'date', required: true }, { key: 'art', label: 'Vorgang', type: 'select', required: true,
+          options: BEWEGUNGEN.map(([k, l]) => [k, k === 'verrechnung' ? 'Verrechnung (bucht nicht im Mieterkonto)' : l]) },
         { key: 'betrag_ct', label: 'Betrag', type: 'money', required: true }, { key: 'text', label: 'Text', wide: true }]}
         onSave={(r) => call('save', 'kautionsbewegungen', { ...r, kaution_id: props.k.kaution_id })}
         onDelete={() => call('remove', 'kautionsbewegungen', edit.id)} onClose={() => { setEdit(null); reload(); }} />}

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import * as I from 'lucide-react';
 import { call, datum, euro, fehler, heute, parseCent, zahl, type Row } from '../api';
 import { useLoad } from '../useLoad';
+import { aktionSetzen } from '../aktion';
 import { Dialog } from '../ui';
 import { FormDialog, type Field } from '../Form';
 import { absenderAus, alsPdf, bericht, esc, tabelle } from '../dokument';
@@ -36,9 +37,13 @@ export function Vermietung(props: { objekt: Row; oeffne: (seite: string, id?: nu
 
 function EinheitVermietung(props: { einheit: Row; objekt: Row; reload: () => void; oeffne: (seite: string, id?: number) => void }) {
   const e = props.einheit;
+  // Amounts of the last tenant as the proposal (E-27) – also when the only offer is the one that tenant moved in on.
+  const vm = e.vormieter;
+  const vorbelegt = !!vm && (!e.angebot?.kaltmiete_ct || (!!vm.ende && !!e.angebot.frei_ab && e.angebot.frei_ab < vm.ende));
+  const werte = vorbelegt ? vm : e.angebot;
   const [a, setA] = useState<Row>(() => ({ titel: e.angebot?.titel ?? `${e.zimmer ? zahl(e.zimmer) + '-Zimmer-' : ''}${e.art} – ${e.bezeichnung}`,
-    kaltmiete: cent2(e.angebot?.kaltmiete_ct), bk: cent2(e.angebot?.bk_vz_ct), hk: cent2(e.angebot?.hk_vz_ct), kaution: cent2(e.angebot?.kaution_ct),
-    frei_ab: e.angebot?.frei_ab ?? (e.letztes_ende && e.letztes_ende >= heute() ? new Date(Date.parse(e.letztes_ende) + 864e5).toISOString().slice(0, 10) : heute()),
+    kaltmiete: cent2(werte?.kaltmiete_ct), bk: cent2(werte?.bk_vz_ct), hk: cent2(werte?.hk_vz_ct), kaution: cent2(werte?.kaution_ct),
+    frei_ab: (vorbelegt ? null : e.angebot?.frei_ab) ?? (e.letztes_ende && e.letztes_ende >= heute() ? new Date(Date.parse(e.letztes_ende) + 864e5).toISOString().slice(0, 10) : heute()),
     beschreibung: e.angebot?.beschreibung ?? '', ausstattung: e.angebot?.ausstattung ?? '', energie: e.angebot?.energie ?? '' }));
   const [liste, reload] = useLoad<Row[]>(() => call('interessentenListe', e.id), [e.id]);
   const [fotos] = useLoad<Row[]>(() => call('galerie', { einheit_id: e.id, nur_bilder: true }), [e.id]);
@@ -111,6 +116,7 @@ function EinheitVermietung(props: { einheit: Row; objekt: Row; reload: () => voi
       <div className="zweispaltig" style={{ gridTemplateColumns: '1fr 1fr' }}>
         <div className="panel">
           <h3>Angebot</h3>
+          {vorbelegt && <p className="klein hinweis">Miete, Vorauszahlungen und Kaution sind mit den Werten von {vm.name}{vm.ende ? ` (bis ${datum(vm.ende)})` : ''} vorbelegt. Prüfe sie und speichere das Angebot.</p>}
           <div className="maske zwei">
             <label className="breit">Titel<input value={a.titel} onChange={(ev) => setA({ ...a, titel: ev.target.value })} /></label>
             <label>Kaltmiete (€)<input className="num" value={a.kaltmiete} onChange={(ev) => setA({ ...a, kaltmiete: ev.target.value })} /></label>
@@ -190,7 +196,10 @@ function EinheitVermietung(props: { einheit: Row; objekt: Row; reload: () => voi
               setZusage(null); reload(); props.reload();
               await sollNachfrage('miete', neu.vertrag_id, { fruehereMonate: true });
               if (await bestaetigen(`Mieter und Mietverhältnis sind angelegt; die übrigen Interessenten stehen auf „Abgesagt“.${neu.folgemonat
-                ? ` Die Miete wird erst ab dem Folgemonat gefordert, weil ${neu.folgemonat.name} den Auszugsmonat noch voll zahlt.` : ''} Jetzt zur Einzugsübergabe?`)) props.oeffne('uebergabe');
+                ? ` Die Miete wird erst ab dem Folgemonat gefordert, weil ${neu.folgemonat.name} den Auszugsmonat noch voll zahlt.` : ''} Jetzt zur Einzugsübergabe?`)) {
+                if (vm) aktionSetzen(`mieterwechsel:${vm.vertrag_id}`); // straight to the steps of this change
+                props.oeffne('uebergabe');
+              }
             } catch (err) { fehler(err); }
           }}>Mieter anlegen</button>}>
           <p>Es werden eine Person und ein Mietverhältnis für <b>{e.bezeichnung}</b> mit den Werten des Angebots angelegt (Kaltmiete {euro(parseCent(a.kaltmiete))}, Kaution {euro(parseCent(a.kaution))}).</p>

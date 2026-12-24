@@ -1,19 +1,24 @@
 // Digital hand-over protocol (move-in / move-out) and the tenant change assistant.
 import { useEffect, useRef, useState } from 'react';
 import * as I from 'lucide-react';
-import { anrede, call, datum, euro, fehler, heute, parseZahl, zahl, type Row } from '../api';
+import { call, datum, euro, fehler, heute, parseZahl, zahl, type Row } from '../api';
 import { handy } from '../Foto';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
 import { Dialog } from '../ui';
-import { absenderAus, alsPdfAblegen, bericht, brief, esc, tabelle, absaetze, alsPdf, empfaengerVon } from '../dokument';
+import { alsPdfAblegen, bericht, esc, tabelle, absaetze } from '../dokument';
 import { dokUrl } from './Archiv';
 import { ZAEHLER_ARTEN } from './Zaehler';
-import { sollNachfrage } from './Sollstellung';
-import { bestaetigen, hinweis } from '../frage';
+import { Kuendigung } from './Vertragsaktionen';
+import { Kautionsabrechnung } from './Kautionsabrechnung';
+import { musterbrief } from './Kommunikation';
+import { bestaetigen } from '../frage';
 import { istVorlaeufig } from '../ausgang';
 
 const ZUSTAENDE: [string, string][] = [['gut', 'in Ordnung'], ['gebraucht', 'normale Abnutzung'], ['maengel', 'Mängel']];
+const zustandName = (k?: string | null) => ZUSTAENDE.find(([x]) => x === k)?.[1] ?? 'nicht geprüft';
+// Keys the tenant had and does not bring back.
+const fehlen = (u: Row, s: Row) => (u.art === 'auszug' ? Math.max(0, (s.bei_mieter ?? 0) - Number(s.anzahl ?? 0)) : 0);
 
 // Signature pad: draw with mouse, trackpad or pen.
 function Unterschrift(props: { wert?: string | null; onChange: (dataUrl: string | null) => void; titel: string }) {
@@ -47,34 +52,45 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
   useEffect(() => { call('uebergabe', props.id).then(setU); }, [props.id]);
   if (!u) return null;
   const fertig = !!u.abgeschlossen;
-  const aendern = (x: Partial<Row>) => { setU({ ...u, ...x }); setGespeichert(false); };
-  const raum = (i: number, x: Row) => aendern({ raeume: u.raeume.map((r: Row, j: number) => (j === i ? { ...r, ...x } : r)) });
+  // Always from the newest state: a photo still uploading must not bring back what was typed over meanwhile.
+  const aendern = (x: Partial<Row> | ((alt: Row) => Partial<Row>)) => { setU((alt) => ({ ...alt!, ...(typeof x === 'function' ? x(alt!) : x) })); setGespeichert(false); };
+  const raum = (i: number, x: Row) => aendern((alt) => ({ raeume: alt.raeume.map((r: Row, j: number) => (j === i ? { ...r, ...x } : r)) }));
+  const ungeprueft = u.raeume.filter((r: Row) => !r.zustand).length;
+  // What the move-in protocol of this tenant said about the room.
+  const damals = (r: Row): Row | null => u.einzug?.raeume.find((x: Row) => x.name === r.name && (x.zustand || x.bemerkung?.trim() || x.fotos?.length)) ?? null;
 
   async function speichern() { await call('uebergabeSpeichern', u); setGespeichert(true); }
 
   async function fotoHinzu(i: number, files: FileList | null) {
     const r = await (files ? window.hv.importieren(files, { objekt_id: u!.einheit.objekt_id, einheit_id: u!.einheit_id, status: 'abgelegt', typ: 'Foto' })
       : window.hv[handy() ? 'fotoAufnehmen' : 'dateienImportieren']({ objekt_id: u!.einheit.objekt_id, einheit_id: u!.einheit_id, status: 'abgelegt', typ: 'Foto' }));
+    const name = u!.raeume[i].name;
     const docs = await Promise.all(r.map(async (x) => {
-      await call('dokumentSpeichern', { id: x.id, titel: `${u!.art === 'einzug' ? 'Einzug' : 'Auszug'} ${u!.einheit.bezeichnung}: ${u!.raeume[i].name}`, typ: 'Foto', datum: u!.datum });
+      await call('dokumentSpeichern', { id: x.id, titel: `${u!.art === 'einzug' ? 'Einzug' : 'Auszug'} ${u!.einheit.bezeichnung}: ${name}`, typ: 'Foto', datum: u!.datum });
       const datei = x.datei ?? (istVorlaeufig(x.id) ? null : (await call<Row>('dokument', x.id).catch(() => null))?.datei ?? null);
       return { id: x.id, datei, vorschau: x.vorschau };
     }));
-    raum(i, { fotos: [...(u!.raeume[i].fotos ?? []), ...docs] });
+    aendern((alt) => {
+      // A room removed meanwhile shifts the others: then found by its name.
+      const ziel = alt.raeume[i]?.name === name ? i : alt.raeume.findIndex((x: Row) => x.name === name);
+      return { raeume: alt.raeume.map((x: Row, j: number) => (j === ziel ? { ...x, fotos: [...(x.fotos ?? []), ...docs] } : x)) };
+    });
   }
 
   function html() {
     const e = u!.einheit;
     const raeume = u!.raeume.filter((r: Row) => r.zustand || r.bemerkung || r.fotos?.length).map((r: Row) =>
-      `<h2>${esc(r.name)} – ${esc(ZUSTAENDE.find(([k]) => k === r.zustand)?.[1] ?? 'nicht geprüft')}</h2>${r.bemerkung ? `<p>${esc(r.bemerkung)}</p>` : ''}
+      `<h2>${esc(r.name)} – ${esc(zustandName(r.zustand))}</h2>${r.bemerkung ? `<p>${esc(r.bemerkung)}</p>` : ''}
+       ${damals(r) ? `<p class="klein">Beim Einzug am ${datum(u!.einzug.datum)}: ${esc(zustandName(damals(r)!.zustand))}${damals(r)!.bemerkung?.trim() ? ` – ${esc(damals(r)!.bemerkung.trim())}` : ''}</p>` : ''}
        ${(r.fotos ?? []).map((f: Row) => `<img src="${dokUrl(f.datei)}" style="width:48%;margin:0 1% 2mm 0;border-radius:2mm">`).join('')}`).join('');
     const zaehler = tabelle(['Zähler', 'Nummer', '#rStand'], u!.zaehler.map((z: Row) => [esc(ZAEHLER_ARTEN.find(([k]) => k === z.art)?.[1] ?? z.art), esc(z.nummer ?? ''), `#r${z.stand != null && z.stand !== '' ? zahl(Number(z.stand)) + ' ' + esc(z.masseinheit ?? '') : '–'}`]));
     const schluessel = tabelle(['Schlüssel', 'Nummer', `#r${u!.art === 'einzug' ? 'übergeben' : 'zurückgegeben'}`], u!.schluessel.map((s: Row) => [esc(s.bezeichnung), esc(s.nummer ?? ''), `#r${s.anzahl ?? 0}`]));
+    const offeneSchluessel = u!.schluessel.filter((s: Row) => fehlen(u!, s)).map((s: Row) => `${fehlen(u!, s)} × ${s.bezeichnung}`).join(', ');
     // Both signature boxes have the same height so the lines align, with or without a signature.
     const sig = (t: string, d?: string) => `<div style="display:inline-block;width:46%;margin-right:4%;vertical-align:top"><div style="height:24mm;display:flex;align-items:flex-end">${d ? `<img src="${d}" style="max-height:24mm;max-width:100%">` : ''}</div><div style="border-top:0.5pt solid #333;font-size:8.5pt;padding-top:1mm">${t}</div></div>`;
     return bericht(`${u!.art === 'einzug' ? 'Einzugs' : 'Auszugs'}protokoll – Wohnungsübergabe`, `${e.objekt}, ${e.bezeichnung} · ${[e.strasse, e.plz, e.ort].filter(Boolean).join(' ')}`,
       `<p>Datum der Übergabe: <b>${datum(u!.datum)}</b>${u!.vertrag ? ` · Mieter: <b>${esc(u!.vertrag.name)}</b>` : ''}${u!.teilnehmer ? `<br>Anwesend: ${esc(u!.teilnehmer)}` : ''}</p>
-       <h2>Zählerstände</h2>${zaehler}<h2>Schlüssel</h2>${schluessel}${raeume}${u!.notiz ? `<h2>Sonstiges</h2>${absaetze(u!.notiz)}` : ''}
+       <h2>Zählerstände</h2>${zaehler}<h2>Schlüssel</h2>${schluessel}${offeneSchluessel ? `<p>Nicht zurückgegeben: <b>${esc(offeneSchluessel)}</b></p>` : ''}${raeume}${u!.notiz ? `<h2>Sonstiges</h2>${absaetze(u!.notiz)}` : ''}
        <p class="klein">Die Parteien bestätigen den oben beschriebenen Zustand der Wohnung.</p>
        <div style="margin-top:8mm">${sig('Mieter/in', u!.unterschrift_mieter)} ${sig('Vermieter/in bzw. Verwaltung', u!.unterschrift_vermieter)}</div>`);
   }
@@ -83,9 +99,11 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
     if (!u!.unterschrift_mieter && !await bestaetigen('Es fehlt die Unterschrift des Mieters. Trotzdem abschließen?')) return;
     try {
       await call('uebergabeSpeichern', u);
+      await call('uebergabePruefen', u!.id);
       const d = await alsPdfAblegen([html()], `${u!.art === 'einzug' ? 'Einzugs' : 'Auszugs'}protokoll ${u!.einheit.bezeichnung} ${u!.datum}`,
         { objekt_id: u!.einheit.objekt_id, einheit_id: u!.einheit_id, person_id: u!.vertrag?.person_id, typ: 'Protokoll', datum: u!.datum });
       await call('uebergabeAbschliessen', u!.id, d.id);
+      if (u!.art === 'einzug' && u!.vertrag_id && (u!.einheit.art ?? 'Wohnung') === 'Wohnung') await bestaetigungAblegen(u!.id);
       await window.hv.dokumentOeffnen(d.datei);
       props.onClose();
     } catch (e) { fehler(e); }
@@ -101,7 +119,9 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
           <label>Datum<input type="date" value={u.datum} onChange={(e) => aendern({ datum: e.target.value })} /></label>
           <label className="breit">Anwesend<input value={u.teilnehmer ?? ''} placeholder="z. B. Herr Becker, Frau Muster (Verwaltung)" onChange={(e) => aendern({ teilnehmer: e.target.value })} /></label>
         </div>
-        <h3>Räume</h3>
+        <div className="toolbar"><h3>Räume</h3><span className="spacer" />
+          {!fertig && ungeprueft > 0 && <button onClick={() => aendern((alt) => ({ raeume: alt.raeume.map((r: Row) => (r.zustand ? r : { ...r, zustand: 'gut' })) }))}>
+            {ungeprueft === u.raeume.length ? 'Alle Räume in Ordnung' : `Übrige ${ungeprueft} in Ordnung`}</button>}</div>
         {u.raeume.map((r: Row, i: number) => (
           <div key={i} className="raum">
             <div className="kopfzeile">
@@ -111,6 +131,12 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
               <button className="icon" title="Foto hinzufügen" onClick={() => fotoHinzu(i, null)}><I.Camera size={15} /></button>
               <button className="icon" title="Raum entfernen" onClick={() => aendern({ raeume: u.raeume.filter((_: Row, j: number) => j !== i) })}><I.X size={15} /></button>
             </div>
+            {damals(r) && (
+              <div className="damals">
+                <span className="klein">Beim Einzug am {datum(u.einzug.datum)}: <b>{zustandName(damals(r)!.zustand)}</b>{damals(r)!.bemerkung?.trim() ? ` – ${damals(r)!.bemerkung.trim()}` : ''}</span>
+                {damals(r)!.fotos?.filter((f: Row) => f.datei).map((f: Row) => <L key={f.id} zu={{ dokument: f.id, datei: f.datei }} title="Foto vom Einzug öffnen"><img src={dokUrl(f.datei)} alt={`${r.name} beim Einzug`} loading="lazy" /></L>)}
+              </div>
+            )}
             {(r.zustand === 'maengel' || r.bemerkung) && (
               <textarea rows={2} className="brieftext" style={{ marginTop: 6 }} placeholder="Mängel / Bemerkungen" value={r.bemerkung ?? ''} onChange={(e) => raum(i, { bemerkung: e.target.value })} />
             )}
@@ -136,10 +162,19 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
         {u.schluessel.length ? (
           <table><thead><tr><th>Schlüssel</th><th>Nummer</th><th className="num">{u.art === 'einzug' ? 'übergeben' : 'zurückgegeben'}</th></tr></thead>
             <tbody>{u.schluessel.map((s: Row, i: number) => (
-              <tr key={s.schluessel_id}><td>{s.bezeichnung}</td><td>{s.nummer}</td>
+              <tr key={s.schluessel_id}><td>{s.bezeichnung}{fehlen(u, s) > 0 && <span className="fehlertext klein"> · {fehlen(u, s) === 1 ? 'einer fehlt' : `${fehlen(u, s)} fehlen`} von {s.bei_mieter}</span>}</td><td>{s.nummer}</td>
                 <td className="num"><input className="num zelle" style={{ width: 60 }} value={s.anzahl ?? 0} onChange={(e) => aendern({ schluessel: u.schluessel.map((x: Row, j: number) => (j === i ? { ...x, anzahl: Number(e.target.value) || 0 } : x)) })} /></td></tr>
             ))}</tbody></table>
-        ) : <p className="hinweis">Keine Schlüssel im Objekt erfasst (Verwaltung → Schlüssel).</p>}
+        ) : <p className="hinweis">{u.schluessel_weitere?.length ? 'Für diesen Mieter sind keine Schlüssel als ausgegeben erfasst.' : 'Keine Schlüssel im Objekt erfasst (Verwaltung → Schlüssel).'}</p>}
+        {u.schluessel_weitere?.some((x: Row) => !u.schluessel.some((s: Row) => s.schluessel_id === x.schluessel_id)) && (
+          <select aria-label="Weiteren Schlüssel hinzufügen" value="" onChange={(e) => {
+            const s = u.schluessel_weitere.find((x: Row) => x.schluessel_id === Number(e.target.value));
+            if (s) aendern((alt) => ({ schluessel: [...alt.schluessel, { ...s, anzahl: 1 }] }));
+          }}>
+            <option value="">+ Weiterer Schlüssel …</option>
+            {u.schluessel_weitere.filter((x: Row) => !u.schluessel.some((s: Row) => s.schluessel_id === x.schluessel_id)).map((x: Row) => <option key={x.schluessel_id} value={x.schluessel_id}>{x.bezeichnung}{x.nummer ? ` (${x.nummer})` : ''}</option>)}
+          </select>
+        )}
         <h3>Sonstiges</h3>
         <textarea rows={3} className="brieftext" value={u.notiz ?? ''} placeholder="z. B. Vereinbarungen zu Schönheitsreparaturen, Einbauten, Fristen" onChange={(e) => aendern({ notiz: e.target.value })} />
         <h3>Unterschriften</h3>
@@ -157,14 +192,22 @@ export function Uebergaben(props: { objekt: Row }) {
   const [wechsel, ladeWechsel] = useLoad<Row[]>(() => call('laufendeWechsel', props.objekt.id), [props.objekt.id]);
   const [vertraege] = useLoad<Row[]>(() => call('vertraege', 'mietverhaeltnisse', props.objekt.id), [props.objekt.id]);
   const [offen, setOffen] = useState<number | null>(null);
-  const [assistent, setAssistent] = useState<number | null>(null);
+  // Opened from a contract or a task: straight to that change.
+  const [assistent, setAssistent] = useState<number | null>(() => {
+    try {
+      const id = /^mieterwechsel:(\d+)$/.exec(sessionStorage.getItem('aktion') ?? '')?.[1];
+      if (id) sessionStorage.removeItem('aktion');
+      return id ? Number(id) : null;
+    } catch { return null; }
+  });
+  const [zurueck, setZurueck] = useState<number | null>(null); // a protocol opened from the list of steps leads back there
   const [neu, setNeu] = useState<Row | null>(null);
   return (
     <section>
       <div className="toolbar"><h1>Übergaben & Mieterwechsel</h1><span className="spacer" />
         <button className="primary" onClick={() => setNeu({ art: 'einzug', datum: heute() })}>Neue Übergabe</button></div>
       <h3>Mieterwechsel</h3>
-      <p className="hinweis klein">Kündigung erhalten? Wähle den Mieter – der Assistent führt durch Vertragsende, Übergabe, Zählerstände, Kaution und Nachmieter.</p>
+      <p className="hinweis klein">Kündigung erhalten? Wähle den Mieter. Alle Schritte bis zum Einzug des Nachmieters stehen in einer Liste; was die Software erkennt, hakt sie selbst ab.</p>
       <div className="toolbar">
         <select aria-label="Mieter für den Mieterwechsel" defaultValue="" onChange={(e) => e.target.value && setAssistent(Number(e.target.value))}>
           <option value="">Mieter wählen …</option>
@@ -172,10 +215,11 @@ export function Uebergaben(props: { objekt: Row }) {
         </select>
       </div>
       {wechsel && wechsel.length > 0 && (
-        <table><thead><tr><th>Einheit</th><th>Mieter</th><th>Auszug</th><th>Fortschritt</th><th /></tr></thead>
+        <table><thead><tr><th>Einheit</th><th>Mieter</th><th>Auszug</th><th>Fortschritt</th><th>Nächster Schritt</th><th /></tr></thead>
           <tbody>{wechsel.map((w) => (
             <tr key={w.vertrag_id}><td>{w.einheit_id ? <L zu={{ einheit: w.einheit_id }}>{w.einheit}</L> : w.einheit}</td><td><L zu={{ vertrag: w.vertrag_id, typ: 'miete' }}>{w.name}</L></td><td>{datum(w.ende)}</td>
-              <td>{Object.keys(w.schritte).length} von {SCHRITTE.length} Schritten</td>
+              <td>{w.erledigt} von {w.gesamt} Schritten</td>
+              <td>{w.naechster && <>{SCHRITT_TITEL[w.naechster.schluessel]}{w.naechster.faellig && <span className={`klein ${w.naechster.faellig < heute() ? 'fehlertext' : 'hinweis'}`}> · {datum(w.naechster.faellig)}</span>}</>}</td>
               <td className="aktionen"><button onClick={() => setAssistent(w.vertrag_id)}>Öffnen</button></td></tr>
           ))}</tbody></table>
       )}
@@ -209,87 +253,88 @@ export function Uebergaben(props: { objekt: Row }) {
           </div>
         </Dialog>
       )}
-      {offen && <UebergabeEditor id={offen} onClose={() => { setOffen(null); reload(); }} />}
-      {assistent && <Mieterwechsel vertragId={assistent} objekt={props.objekt} onClose={() => { setAssistent(null); ladeWechsel(); reload(); }} oeffneUebergabe={(id) => { setAssistent(null); setOffen(id); }} />}
+      {offen && <UebergabeEditor id={offen} onClose={() => { setOffen(null); reload(); ladeWechsel(); if (zurueck) { setAssistent(zurueck); setZurueck(null); } }} />}
+      {assistent && <Mieterwechsel vertragId={assistent} objekt={props.objekt} onClose={() => { setAssistent(null); ladeWechsel(); reload(); }} oeffneUebergabe={(id) => { setZurueck(assistent); setAssistent(null); setOffen(id); }} />}
     </section>
   );
 }
 
-const SCHRITTE: [string, string][] = [
-  ['kuendigung', 'Kündigung erfassen und bestätigen'], ['termin', 'Übergabetermin vereinbaren'], ['vorabnahme', 'Vorabbesichtigung (Schönheitsreparaturen, Mängel)'],
-  ['uebergabe', 'Auszugsübergabe mit Protokoll und Zählerständen'], ['kaution', 'Kaution abrechnen'], ['nachmieter', 'Nachmieter finden / Mietvertrag'],
-  ['einzug', 'Einzugsübergabe Nachmieter'], ['meldung', 'Wohnungsgeberbestätigung für den Nachmieter'],
-];
+const SCHRITT_TITEL: Record<string, string> = {
+  kuendigung: 'Kündigung erfassen und bestätigen', termin: 'Übergabetermin vereinbaren', vorabnahme: 'Vorabbesichtigung (Schönheitsreparaturen, Mängel)',
+  uebergabe: 'Auszugsübergabe mit Protokoll und Zählerständen', kaution: 'Kaution abrechnen', nachmieter: 'Nachmieter finden, Mietvertrag',
+  einzug: 'Einzugsübergabe Nachmieter', meldung: 'Wohnungsgeberbestätigung für den Nachmieter',
+};
 
+// The one list of a tenant change (E-27): the server says which steps are done and when each is due.
 function Mieterwechsel(props: { vertragId: number; objekt: Row; onClose: () => void; oeffneUebergabe: (id: number) => void }) {
   const [m, reload] = useLoad<Row>(() => call('mieterwechsel', props.vertragId), [props.vertragId]);
   const [frist] = useLoad<Row | null>(() => call('rueckgabeFrist', props.vertragId), [props.vertragId, m]);
-  const [w, setW] = useState<Row | null>(null);
-  useEffect(() => { if (m) setW(m.wechsel ?? { kuendigung_eingang: heute(), kuendigung_durch: 'mieter', schritte: {} }); }, [m?.vertrag?.id]);
-  if (!m || !w) return null;
+  const [kuendigen, setKuendigen] = useState<Row | null>(null);
+  const [kaution, setKaution] = useState(false);
+  const [termin, setTermin] = useState<Row | null>(null);
+  if (!m) return null;
   const v = m.vertrag;
-  const erledigt = (k: string) => !!w.schritte[k];
-  const setze = async (k: string, an = true) => {
-    const neu = { ...w, schritte: { ...w.schritte, [k]: an ? heute() : undefined } };
-    if (!an) delete neu.schritte[k];
-    setW(neu);
-    await call('mieterwechselSpeichern', props.vertragId, neu);
-  };
-
-  async function kuendigungSpeichern() {
-    const ende = w!.ende_neu ?? (w!.kuendigung_durch === 'mieter' ? await call('mieterKuendigungsende', w!.kuendigung_eingang) : v.ende);
-    if (!ende) return hinweis('Bitte das Vertragsende angeben.');
-    await call('save', 'mietverhaeltnisse', { id: v.id, ende });
-    await sollNachfrage('miete', v.id);
-    await call('mieterwechselSpeichern', props.vertragId, { ...w, schritte: { ...w!.schritte, kuendigung: heute() } });
-    reload();
-  }
-
-  async function bestaetigung() {
-    const einst = await call('einstellungen');
-    const p = await empfaengerVon(v);
-    await alsPdf([brief({ absender: absenderAus(einst), empfaenger: p, betreff: `Bestätigung Ihrer Kündigung – ${props.objekt.bezeichnung}, ${v.einheit}`,
-      info: [['Objekt', props.objekt.bezeichnung], ['Einheit', v.einheit]],
-      inhalt: `<p>${esc(anrede(p))}</p>${absaetze(`wir bestätigen den Eingang Ihrer Kündigung vom ${datum(w!.kuendigung_eingang)}. Das Mietverhältnis endet zum ${datum(v.ende)}.\n\nFür die Wohnungsübergabe melden wir uns mit einem Terminvorschlag. Bitte denken Sie an die Rückgabe aller Schlüssel. Die Kaution rechnen wir nach der Übergabe ab.`)}
-        <p class="unterschrift">Mit freundlichen Grüßen<br><br>${esc(einst.verwalter_name ?? '')}</p>` })], `Kündigungsbestätigung ${v.name}`);
-  }
-
+  const tun = async (fn: () => Promise<unknown>) => { try { await fn(); } catch (e) { fehler(e); } reload(); };
   const auszug = m.uebergaben.find((u: Row) => u.art === 'auszug');
   const einzug = m.uebergaben.find((u: Row) => u.art === 'einzug');
+  const protokoll = async (art: 'auszug' | 'einzug', vertrag: number, tag: string) =>
+    tun(async () => props.oeffneUebergabe(await call('uebergabeNeu', { einheit_id: v.einheit_id, vertrag_id: vertrag, art, datum: tag })));
+  const fertig = (k: string) => !!m.schritte.find((s: Row) => s.schluessel === k)?.fertig;
+  const ohneNachmieter = !m.nachmieter && fertig('nachmieter');
   const aktion: Record<string, React.ReactNode> = {
-    kuendigung: <div className="maske" style={{ marginTop: 6 }}>
-      <label>Eingang der Kündigung<input type="date" value={w.kuendigung_eingang ?? ''} onChange={(e) => setW({ ...w, kuendigung_eingang: e.target.value, ende_neu: undefined })} /></label>
-      <label>gekündigt durch<select value={w.kuendigung_durch ?? 'mieter'} onChange={(e) => setW({ ...w, kuendigung_durch: e.target.value })}>
-        <option value="mieter">Mieter (3 Monate)</option><option value="vermieter">Vermieter</option><option value="einvernehmlich">Aufhebungsvertrag</option></select></label>
-      <label>Vertragsende<input type="date" value={w.ende_neu ?? v.ende ?? ''} onChange={(e) => setW({ ...w, ende_neu: e.target.value })} /></label>
-      <label>&nbsp;<span style={{ display: 'flex', gap: 6 }}><button onClick={kuendigungSpeichern}>Übernehmen</button>{v.ende && <button onClick={bestaetigung}>Bestätigung (PDF)</button>}</span></label>
-    </div>,
-    termin: <button onClick={async () => { await call('save', 'termine', { titel: `Wohnungsübergabe ${v.einheit} (${v.name})`, datum: v.ende ?? heute(), uhrzeit: '10:00', objekt_id: props.objekt.id, person_id: v.person_id }); setze('termin'); }}>Termin am Vertragsende anlegen</button>,
+    kuendigung: <>{m.wechsel?.kuendigung_zum
+      ? <span className="klein">{m.wechsel.kuendigung_durch === 'vermieter' ? 'Vom Vermieter gekündigt' : m.wechsel.kuendigung_durch === 'aufhebung' ? 'Aufhebungsvertrag' : 'Vom Mieter gekündigt'} zum {datum(m.wechsel.kuendigung_zum)}
+        {m.wechsel.dokument_id && <> · <L zu={{ dokument: m.wechsel.dokument_id }}>Schreiben</L></>}</span>
+      : <button className="primary" onClick={() => tun(async () => setKuendigen(await call('vertragAkte', 'miete', v.id)))}>Kündigung erfassen</button>}</>,
+    termin: !fertig('termin') && (termin
+      ? <span className="toolbar"><input type="date" aria-label="Tag der Übergabe" value={termin.datum} onChange={(e) => setTermin({ ...termin, datum: e.target.value })} />
+        <input type="time" aria-label="Uhrzeit" value={termin.uhrzeit} onChange={(e) => setTermin({ ...termin, uhrzeit: e.target.value })} />
+        <button className="primary" onClick={() => tun(async () => { await call('mieterwechselTermin', v.id, termin.datum, termin.uhrzeit); setTermin(null); })}>In den Kalender</button></span>
+      : <button onClick={() => setTermin({ datum: v.ende || heute(), uhrzeit: '10:00' })}>Termin eintragen</button>),
     uebergabe: auszug ? <button onClick={() => props.oeffneUebergabe(auszug.id)}>Auszugsprotokoll öffnen</button>
-      : <button onClick={async () => props.oeffneUebergabe(await call('uebergabeNeu', { einheit_id: v.einheit_id, vertrag_id: v.id, art: 'auszug', datum: v.ende ?? heute() }))}>Auszugsprotokoll beginnen</button>,
-    kaution: <span className="klein">Bestand {euro(m.kaution?.bestand ?? 0)}{m.konto_id ? ' · offene Forderungen werden unter „Kautionen“ verrechnet' : ''}{frist && <> · Schäden geltend machen bis <b>{datum(frist.frist)}</b> (§ 548 BGB)</>}</span>,
-    nachmieter: m.nachmieter ? <span className="klein">Nachmieter: <b>{m.nachmieter.name}</b> ab {datum(m.nachmieter.beginn)}</span> : <span className="klein hinweis">Interessenten unter „Vermietung“ verwalten, dann Mietverhältnis anlegen.</span>,
-    einzug: m.nachmieter ? (einzug ? <button onClick={() => props.oeffneUebergabe(einzug.id)}>Einzugsprotokoll öffnen</button>
-      : <button onClick={async () => props.oeffneUebergabe(await call('uebergabeNeu', { einheit_id: v.einheit_id, vertrag_id: m.nachmieter.id, art: 'einzug', datum: m.nachmieter.beginn }))}>Einzugsprotokoll beginnen</button>) : null,
-    meldung: <span className="klein hinweis">Unter „Briefe“ die Vorlage „Wohnungsgeberbestätigung“ wählen.</span>,
+      : <button onClick={() => protokoll('auszug', v.id, v.ende || heute())}>Auszugsprotokoll beginnen</button>,
+    kaution: <><span className="klein">Bestand {euro(m.kaution?.bestand ?? 0)}{frist && !fertig('kaution') && <> · Schäden geltend machen bis <b>{datum(frist.frist)}</b> (§ 548 BGB)</>}</span>{' '}
+      {m.kaution && v.ende && v.ende <= heute() && <button onClick={() => setKaution(true)}>{fertig('kaution') ? 'Abrechnung ansehen' : 'Kaution abrechnen'}</button>}</>,
+    nachmieter: m.nachmieter ? <span className="klein">Nachmieter: <L zu={{ vertrag: m.nachmieter.id, typ: 'miete' }}>{m.nachmieter.name}</L> ab {datum(m.nachmieter.beginn)}</span>
+      : ohneNachmieter ? <span className="klein hinweis">Ohne Nachmieter abgehakt; Einzug und Bestätigung entfallen.</span>
+        : <L zu={{ seite: 'vermietung', objektId: props.objekt.id, modus: 'miete' }}>Zur Vermietung: Angebot und Interessenten →</L>,
+    einzug: m.nachmieter && (einzug ? <button onClick={() => props.oeffneUebergabe(einzug.id)}>Einzugsprotokoll öffnen</button>
+      : <button onClick={() => protokoll('einzug', m.nachmieter.id, m.nachmieter.beginn)}>Einzugsprotokoll beginnen</button>),
+    meldung: einzug?.bestaetigung_dokument_id ? <L zu={{ dokument: einzug.bestaetigung_dokument_id }}>Bestätigung öffnen</L>
+      : einzug?.abgeschlossen ? <button onClick={() => tun(() => bestaetigungAblegen(einzug.id))}>Bestätigung erstellen und ablegen</button>
+        : m.nachmieter ? <span className="klein hinweis">Wird nach der Einzugsübergabe fertig ausgefüllt abgelegt. Der Mieter braucht sie innerhalb von zwei Wochen nach dem Einzug (§ 19 BMG).</span> : null,
   };
-  const automatisch: Record<string, boolean> = { uebergabe: !!auszug?.abgeschlossen, einzug: !!einzug?.abgeschlossen, nachmieter: !!m.nachmieter, kuendigung: !!v.ende && !!m.wechsel?.schritte?.kuendigung };
+  const offen = m.schritte.filter((s: Row) => !s.fertig).length;
 
   return (
-    <Dialog titel={`Mieterwechsel ${v.einheit} – ${v.name}`} onClose={props.onClose} breit>
-      <p>Vertragsende: <b>{v.ende ? datum(v.ende) : 'noch nicht eingetragen'}</b></p>
-      <ol className="schritte">
-        {SCHRITTE.map(([k, l], i) => {
-          const ok = erledigt(k) || automatisch[k];
-          return (
-            <li key={k} className={ok ? 'fertig' : ''}>
-              <span className="nr">{ok ? <I.Check size={15} /> : i + 1}</span>
-              <div className="inhalt"><b>{l}</b>{w.schritte[k] && <span className="klein hinweis"> · erledigt {datum(w.schritte[k])}</span>}<div>{aktion[k]}</div></div>
-              <label className="check"><input type="checkbox" checked={ok} onChange={(e) => setze(k, e.target.checked)} /> erledigt</label>
+    <>
+      <Dialog titel={`Mieterwechsel ${v.einheit} – ${v.name}`} onClose={props.onClose} breit>
+        <p>Vertragsende: <b>{v.ende ? datum(v.ende) : 'noch nicht eingetragen'}</b> · {offen ? `${m.schritte.length - offen} von ${m.schritte.length} Schritten erledigt` : 'Alles erledigt'}</p>
+        <ol className="schritte">
+          {m.schritte.map((s: Row, i: number) => (
+            <li key={s.schluessel} className={s.fertig ? 'fertig' : ''}>
+              <span className="nr">{s.fertig ? <I.Check size={15} /> : i + 1}</span>
+              <div className="inhalt"><b>{SCHRITT_TITEL[s.schluessel]}</b>
+                {s.fertig ? s.hand && <span className="klein hinweis"> · erledigt {datum(s.hand)}</span>
+                  : s.faellig && <span className={`klein ${s.faellig < heute() ? 'fehlertext' : 'hinweis'}`}> · {s.faellig < heute() ? 'überfällig seit' : 'bis'} {datum(s.faellig)}</span>}
+                <div>{aktion[s.schluessel]}</div></div>
+              {s.automatisch ? <span className="klein hinweis">erkannt</span>
+                : <label className="check"><input type="checkbox" aria-label={`${SCHRITT_TITEL[s.schluessel]} erledigt`} checked={s.fertig} onChange={(e) => { const an = e.target.checked; tun(() => call('mieterwechselSchritt', v.id, s.schluessel, an)); }} /> erledigt</label>}
             </li>
-          );
-        })}
-      </ol>
-    </Dialog>
+          ))}
+        </ol>
+      </Dialog>
+      {kuendigen && <Kuendigung vertrag={kuendigen.vertrag} einheit={kuendigen.einheit} onClose={() => { setKuendigen(null); reload(); }} />}
+      {kaution && <Kautionsabrechnung vertragId={v.id} objekt={props.objekt} onClose={() => { setKaution(false); reload(); }} />}
+    </>
   );
+}
+
+// § 19 BMG: filled in from the finished move-in protocol and filed with the tenant. Nobody moves in before the keys are
+// handed over, so a later handover counts as the day of moving in.
+async function bestaetigungAblegen(uebergabeId: number) {
+  const u = await call('uebergabe', uebergabeId);
+  const v = await call('get', 'mietverhaeltnisse', u.vertrag_id);
+  const id = await musterbrief('Wohnungsgeberbestätigung (§ 19 BMG)', 'miete', { ...v, beginn: u.datum > v.beginn ? u.datum : v.beginn }, true);
+  if (id) await call('uebergabeBestaetigung', uebergabeId, id);
 }

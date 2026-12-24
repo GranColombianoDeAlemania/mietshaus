@@ -209,3 +209,23 @@ Von mir festgelegt:
 - Der Kontostand gilt als alt nach 7 Tagen ohne gebuchten Umsatz oder wenn noch nie einer gebucht wurde.
 - § 543 rechnet jetzt eine Funktion für Kündigung, Kennzahlen, Offene Posten und Cockpit. Vorher zählte die Kündigung auch zwei nicht aufeinanderfolgende Termine als „in Folge“; das war strenger zu Lasten des Mieters und wich von den Kennzahlen ab. Die Anzeige sagt „kann reichen – vorher rechtlich prüfen“.
 - Mahngebühr: Quellen [Finanztip](https://www.finanztip.de/mahngebuehren/) und [Verbraucherzentrale](https://verbraucherzentrale.de/node/46733) (BGH VIII ZR 95/18); das Urteil selbst habe ich nicht gelesen.
+
+## E-27 · Mieterwechsel: Kündigung bis Kaution und Neuvermietung (2026-12-24)
+Entschieden vom Eigentümer im Katalog:
+- **Kaution:** geführte Abrechnung in einem Fenster. Erst die Freigabe bucht, legt das Schreiben ab und bereitet die Überweisungsdatei vor. Nicht gewählt: ohne Überweisungsdatei, nur warnen.
+- **Einbehalt für Betriebskosten:** Vorschlag aus der letzten Nachzahlung, anteilig für die offenen Mietmonate, sonst 0 €. Nicht gewählt: feste Monatszahl, Feld leer lassen.
+- **Schrittliste:** eine Liste, die sich selbst abhakt, mit Fristen und einer verknüpften Aufgabe. Nicht gewählt: Schritte im Aufgaben-Board führen.
+- **Dazu:** Angebot vorbelegen, Einzug zum Vergleich mit Fotos, Wohnungsgeberbestätigung nach dem Einzug, „Alle Räume in Ordnung“ und nur die eigenen Schlüssel.
+
+Von mir festgelegt:
+- Abgerechnet wird erst nach dem Mietende. Bei Bürgschaft und verpfändetem Konto verrechnet Mietshaus nichts.
+- Ein Einbehalt bleibt im Bestand. Ist die Betriebskostenabrechnung gespeichert, erinnert das Cockpit an den Rest.
+- Beim Vorschlag für den Einbehalt zählen nur Zeiträume, die noch abgerechnet werden können: Zwölf Monate nach ihrem Ende ist eine Nachforderung in der Regel ausgeschlossen (§ 556 Abs. 3 BGB). Der Betrag bleibt änderbar.
+- Zurücknehmen geht, solange „Überwiesen am“ leer ist.
+- Ohne Nachmieter entfallen Einzug und Wohnungsgeberbestätigung.
+- Fristen der Schritte: Termin und Vorabbesichtigung etwa einen Monat vor dem Ende, Kaution 30 Tage danach. Das sind Erinnerungen, keine gesetzlichen Fristen. Gesetzlich ist nur die Bestätigung: zwei Wochen nach dem Einzug ([§ 19 BMG](https://www.gesetze-im-internet.de/bmg/__19.html)).
+- Quelle zum Einbehalt: BGH VIII ZR 71/05 ([Berliner Mieterverein](https://www.berliner-mieterverein.de/recht/bgh/bgh0603.htm), [dejure](https://dejure.org/2006,350)): „angemessen“, kein fester Betrag.
+
+Offen, nicht geändert:
+- **Rechtsfrage:** Der Hinweis zur Verjährung von Schäden nennt nicht, dass der Vermieter unter Umständen auch danach noch mit der Kaution aufrechnen kann, BGH VIII ZR 184/23 ([Haufe](https://www.haufe.de/recht/weitere-rechtsgebiete/miet-immobilienrecht/bgh-verrechnung-verjaehrter-schadensersatzansprueche-mit-kaution_214_628250.html)).
+- **Steuerberater:** Verrechnete Schäden stehen in der Anlage V bei den sonstigen Einnahmen.

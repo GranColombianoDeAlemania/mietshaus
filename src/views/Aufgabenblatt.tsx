@@ -9,6 +9,7 @@ import type { DbFn } from '../dbtypen';
 import { call, datum, euro, fehler, heute, inTagen, parseCent, personName, zustaendige, zustaendigFelder, type Row, objekteDerWelt } from '../api';
 import { useLoad } from '../useLoad';
 import { Auswahl, Fenster, FensterTitel } from '../ui';
+import { L } from '../navi';
 import { Galerie } from '../Galerie';
 import { DiktatKnopf } from '../Diktat';
 import { bestaetigen, frage } from '../frage';
@@ -429,6 +430,7 @@ export function Aufgabenblatt(props: {
       setEintrag({ ...eintrag, text: '' }); ladeEintraege(); geaendert();
     } catch (x) { fehler(x); }
   }
+  const [wechsel] = useLoad<Row | null>(() => (d.id && d.kategorie === 'Mieterwechsel' ? call('vorgangWechsel', d.id) : Promise.resolve(null)), [d.id, d.kategorie]);
   // Pieces shown both in the overview and while editing.
   const schritteListe = (
     <ul className="schritte">
@@ -543,6 +545,7 @@ export function Aufgabenblatt(props: {
         <div className="blatt-haupt">
           {hinweise}
           {d.beschreibung && <p className="blatt-lesetext">{d.beschreibung}</p>}
+          {wechsel && <p><L zu={{ seite: 'uebergabe', objektId: wechsel.objekt_id, modus: 'miete', aktion: `mieterwechsel:${wechsel.vertrag_id}` }}>Schritte des Mieterwechsels öffnen →</L></p>}
           {!einkauf && !!schritte?.length && <section className="blatt-abschnitt" aria-label="Schritte">{schritteKopf}{schritteListe}</section>}
           {fotos}
           {verlauf}

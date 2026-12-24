@@ -6,7 +6,7 @@ import { useAktion } from '../aktion';
 import { Liste } from '../Liste';
 import { Tabs } from '../ui';
 import { FormDialog, type Field } from '../Form';
-import { absaetze, alsPdf, brief, briefAbsender, esc, empfaengerVon, zahlungsAbsender } from '../dokument';
+import { absaetze, alsPdf, alsPdfAblegen, brief, briefAbsender, esc, empfaengerVon, zahlungsAbsender } from '../dokument';
 import { auswahlVorlagen, fuellen, GRUPPEN, luecken, STANDARDVORLAGEN } from '../briefvorlagen';
 import { girocode } from '../girocode';
 import { L } from '../navi';
@@ -82,16 +82,19 @@ async function vertragsdaten(typ: 'miete' | 'weg', v: Row) {
 }
 
 // A model letter for one contract straight from its page (the stored template if it was edited, else the built-in one).
-export async function musterbrief(titel: string, typ: 'miete' | 'weg', vertrag: Row) {
+// ablegen: filed with the contract instead of asking where to save it; returns the document's number.
+export async function musterbrief(titel: string, typ: 'miete' | 'weg', vertrag: Row, ablegen = false): Promise<number | null> {
   try {
     const vorlage = (await call('liste', 'vorlagen', {}, 'titel') as Row[]).find((x) => x.titel === titel) ?? STANDARDVORLAGEN.find((x) => x.titel === titel);
     if (!vorlage) throw new Error(`Vorlage „${titel}“ nicht gefunden.`);
     const d = await vertragsdaten(typ, vertrag);
     if (/keine Mietrückstände/.test(vorlage.text) && (d.akte?.vertrag?.ueberfaellig_ct ?? 0) > 0
-      && !await bestaetigen(`Es sind ${euro(d.akte.vertrag.ueberfaellig_ct)} überfällig – die Bescheinigung „keine Mietrückstände“ wäre falsch. Trotzdem erstellen?`)) return;
+      && !await bestaetigen(`Es sind ${euro(d.akte.vertrag.ueberfaellig_ct)} überfällig – die Bescheinigung „keine Mietrückstände“ wäre falsch. Trotzdem erstellen?`)) return null;
     const einst = await call('einstellungen');
-    await alsPdf([briefSeite({ text: vorlage.text, betreff: vorlage.betreff ?? titel, kategorie: vorlage.kategorie, einst, ...d })], `${titel} ${alleNamen(d.p)}`);
-  } catch (e) { fehler(e); }
+    const seiten = [briefSeite({ text: vorlage.text, betreff: vorlage.betreff ?? titel, kategorie: vorlage.kategorie, einst, ...d })];
+    if (!ablegen) { await alsPdf(seiten, `${titel} ${alleNamen(d.p)}`); return null; }
+    return (await alsPdfAblegen(seiten, `${titel} ${alleNamen(d.p)}`, { objekt_id: d.objekt.id, einheit_id: vertrag.einheit_id, person_id: vertrag.person_id, typ: 'Brief', titel: `${titel} ${alleNamen(d.p)}` })).id;
+  } catch (e) { fehler(e); return null; }
 }
 export const BESCHEINIGUNGEN = STANDARDVORLAGEN.filter((v) => v.kategorie === 'Bescheinigung').map((v) => v.titel);
 

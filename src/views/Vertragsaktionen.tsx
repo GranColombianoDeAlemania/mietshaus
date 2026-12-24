@@ -148,10 +148,6 @@ export function Kuendigung(props: { vertrag: Row; einheit: Row; vorgabe?: { zuga
         { objekt_id: props.einheit.objekt_id, einheit_id: props.einheit.id, person_id: v.person_id, typ: 'Brief', titel: `${titel} ${v.name}` });
       await call('kuendigungDokument', v.id, dok.id);
       await window.hv.dokumentOeffnen(dok.datei);
-      if (zum && await bestaetigen(`Den Ablauf „Mieterwechsel“ zum ${datum(zum)} starten? Er legt die Schritte vom Bestätigen der Kündigung bis zur Kautionsabrechnung als Aufgaben an.`, { titel: 'Mieterwechsel vorbereiten', ja: 'Ablauf starten' })) {
-        const mw = (await call<Row[]>('ablaeufe')).find((a) => a.art === 'mieterwechsel');
-        if (mw) await call('ablaufStarten', mw.id, { objekt_id: props.einheit.objekt_id, einheit_id: props.einheit.id, person_id: v.person_id, stichtag: zum });
-      }
       props.onClose();
     } catch (e) {
       setFehler(fehlerText(e));
@@ -220,7 +216,7 @@ export function Kuendigung(props: { vertrag: Row; einheit: Row; vorgabe?: { zuga
           Unterschreibt eine Hausverwaltung oder ein Bevollmächtigter, die Vollmacht im Original beilegen – sonst kann der Mieter die Kündigung zurückweisen (§ 174 BGB).
         </p>
       )}
-      <p className="klein hinweis">Beim Erfassen wird das Vertragsende eingetragen und ein Vorgang „Mieterwechsel“ mit den nächsten Schritten angelegt. Das Schreiben wird im Archiv bei {v.name} abgelegt.</p>
+      <p className="klein hinweis">Beim Erfassen wird das Vertragsende eingetragen und der Mieterwechsel mit allen Schritten und Fristen angelegt, dazu eine Aufgabe. Das Schreiben wird im Archiv bei {v.name} abgelegt.</p>
       {fehler && <p className="fehler">{fehler}</p>}
     </Dialog>
   );

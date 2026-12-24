@@ -12,8 +12,104 @@ function mieterKuendigungsende(eingang, land = null) {
   return kalender.ordentlicheKuendigung({ zugang: eingang, durch: 'mieter', land }).zum;
 }
 
-module.exports = function mieterwechsel({ db, all, get, tx, PERSON_NAME }) {
+const plusTage = (iso, n) => minusTage(iso, -n);
+
+// The one list of a tenant change (E-27). What the app can see for itself ticks itself; the rest is ticked by hand.
+const SCHRITTE = ['kuendigung', 'termin', 'vorabnahme', 'uebergabe', 'kaution', 'nachmieter', 'einzug', 'meldung'];
+
+module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME }) {
+  // The finished move-in protocol of the same tenancy.
+  const einzugVon = (vertragId) => (vertragId ? parse(get(`SELECT * FROM uebergaben WHERE vertrag_id = ? AND art = 'einzug' AND abgeschlossen = 1 ORDER BY id DESC LIMIT 1`, vertragId)) : null);
   const parse = (u) => (u ? { ...u, raeume: JSON.parse(u.raeume), zaehler: JSON.parse(u.zaehler), schluessel: JSON.parse(u.schluessel) } : null);
+
+  // ---------- the steps of a change ----------
+  const nachfolger = (v) => get(`SELECT m.id, m.person_id, ${PERSON_NAME} AS name, m.beginn FROM mietverhaeltnisse m JOIN personen p ON p.id = m.person_id
+    WHERE m.einheit_id = ? AND m.beginn > ? ORDER BY m.beginn LIMIT 1`, v.einheit_id, v.beginn) ?? null;
+  // Settled: a released settlement whose payout is through, a deposit gone by single movements, or none agreed.
+  function kautionFertig(v) {
+    const k = get('SELECT id FROM kautionen WHERE vertrag_id = ?', v.id);
+    const letzte = k && get('SELECT auszahlung_ct, ausgezahlt_am FROM kautionsabrechnungen WHERE kaution_id = ? ORDER BY id DESC LIMIT 1', k.id);
+    if (letzte) return !letzte.auszahlung_ct || !!letzte.ausgezahlt_am;
+    const b = k ? get(`SELECT count(*) AS n, coalesce(sum(CASE WHEN art IN ('einzahlung', 'zinsen') THEN betrag_ct ELSE -betrag_ct END), 0) AS s FROM kautionsbewegungen WHERE kaution_id = ?`, k.id) : { n: 0, s: 0 };
+    return b.n ? b.s <= 0 : !v.kaution_ct;
+  }
+  function schritteVon(v, w) {
+    const nach = nachfolger(v);
+    const hand = JSON.parse(w?.schritte ?? '{}');
+    const fertigesProtokoll = (vertragId, art) => get('SELECT * FROM uebergaben WHERE vertrag_id = ? AND art = ? AND abgeschlossen = 1 ORDER BY id DESC LIMIT 1', vertragId, art);
+    const auszug = fertigesProtokoll(v.id, 'auszug'), einzug = nach && fertigesProtokoll(nach.id, 'einzug');
+    const wohnung = (get('SELECT art FROM einheiten WHERE id = ?', v.einheit_id)?.art ?? 'Wohnung') === 'Wohnung';
+    // Nobody moves in (own use, sale): „Nachmieter“ ticked by hand without a new contract.
+    const niemand = !nach && !!hand.nachmieter;
+    const automatisch = {
+      kuendigung: !!w?.kuendigung_zum,
+      termin: !!auszug || !!get(`SELECT 1 FROM termine WHERE person_id = ? AND titel LIKE 'Wohnungsübergabe%' AND datum >= ?`, v.person_id, w?.kuendigung_eingang ?? v.beginn),
+      vorabnahme: !!auszug, uebergabe: !!auszug, kaution: kautionFertig(v), nachmieter: !!nach,
+      einzug: !!einzug || niemand, meldung: !!einzug?.bestaetigung_dokument_id || niemand || !wohnung,
+    };
+    // Never due before the notice arrived (an agreed end within the month).
+    const vor = (n) => (v.ende ? [minusTage(v.ende, n), w?.kuendigung_eingang ?? ''].sort().at(-1) : null);
+    const faellig = { kuendigung: w?.kuendigung_eingang ?? null, termin: vor(30), vorabnahme: vor(30), uebergabe: v.ende || null, kaution: v.ende ? plusTage(v.ende, 30) : null,
+      // § 19 Abs. 1 with § 17 Abs. 1 BMG: within two weeks after moving in.
+      nachmieter: v.ende || null, einzug: nach?.beginn ?? null, meldung: nach ? plusTage(nach.beginn, 14) : null };
+    return SCHRITTE.map((k) => ({ schluessel: k, faellig: faellig[k], fertig: automatisch[k] || !!hand[k], automatisch: automatisch[k], hand: hand[k] ?? null }));
+  }
+  const naechste = (schritte) => schritte.filter((x) => !x.fertig && x.faellig).map((x) => x.faellig).sort()[0] ?? null;
+
+  // The linked task follows the list: due with the next open step, done with the last one. Only a changed next date is
+  // written, so a task somebody moved on the board stays where they put it.
+  function wechselAbgleich(einheitId) {
+    for (const w of all(`SELECT w.*, g.status FROM mieterwechsel w JOIN mietverhaeltnisse m ON m.id = w.vertrag_id JOIN vorgaenge g ON g.id = w.vorgang_id
+        WHERE m.einheit_id = ? AND g.status <> 'erledigt'`, einheitId)) {
+      const schritte = schritteVon(get('SELECT * FROM mietverhaeltnisse WHERE id = ?', w.vertrag_id), w);
+      const am = naechste(schritte);
+      if (schritte.every((x) => x.fertig)) {
+        db.prepare(`UPDATE vorgaenge SET status = 'erledigt' WHERE id = ?`).run(w.vorgang_id);
+        db.prepare(`INSERT INTO vorgangseintraege (vorgang_id, datum, art, text) VALUES (?, ?, 'status', 'Alle Schritte des Mieterwechsels sind erledigt.')`).run(w.vorgang_id, ortszeit.heute());
+      } else if (w.schritt_faellig && am && am !== w.schritt_faellig) db.prepare('UPDATE vorgaenge SET faellig = ? WHERE id = ?').run(am, w.vorgang_id);
+      if (am !== w.schritt_faellig) db.prepare('UPDATE mieterwechsel SET schritt_faellig = ? WHERE vertrag_id = ?').run(am, w.vertrag_id);
+    }
+  }
+  // What the last tenant paid at the end: the proposal for the next offer.
+  function vormieter(einheitId) {
+    const v = get(`SELECT m.id, m.ende, m.kaution_ct, ${PERSON_NAME} AS name FROM mietverhaeltnisse m JOIN personen p ON p.id = m.person_id
+      WHERE m.einheit_id = ? ORDER BY m.beginn DESC LIMIT 1`, einheitId);
+    if (!v) return null;
+    const b = bh.betraege('miete', v.id, v.ende || ortszeit.heute());
+    return { vertrag_id: v.id, name: v.name, ende: v.ende, kaltmiete_ct: b.kaltmiete_ct ?? 0, bk_vz_ct: b.bk_vz_ct ?? 0, hk_vz_ct: b.hk_vz_ct ?? 0, kaution_ct: v.kaution_ct ?? 0 };
+  }
+  const einheitVon = (vertragId) => get('SELECT einheit_id FROM mietverhaeltnisse WHERE id = ?', vertragId)?.einheit_id;
+
+  // ---------- keys and meters of a protocol ----------
+  // Keys of a house carry no flat. One that went only to people of one single other flat is that flat's own; the front
+  // door key went to several, a new key to nobody – both stay on the list.
+  function fremderSchluessel(schluesselId, einheitId) {
+    const e = all(`SELECT DISTINCT m.einheit_id AS id FROM schluesselausgaben a JOIN mietverhaeltnisse m ON a.person_id IN (m.person_id, m.person2_id) WHERE a.schluessel_id = ?`, schluesselId).map((x) => x.id);
+    return e.length === 1 && e[0] !== einheitId;
+  }
+  const schluesselDesHauses = (einheitId, personId) => all(`SELECT s.id AS schluessel_id, s.bezeichnung, s.nummer,
+      coalesce((SELECT sum(a.anzahl) FROM schluesselausgaben a WHERE a.schluessel_id = s.id AND a.person_id = ? AND (a.rueckgabe IS NULL OR a.rueckgabe = '')), 0) AS bei_mieter
+    FROM schluessel s JOIN einheiten e ON e.objekt_id = s.objekt_id WHERE e.id = ? ORDER BY s.bezeichnung`, personId ?? -1, einheitId);
+  function protokollPruefen(u) {
+    if (!u) throw new Error('Diese Übergabe gibt es nicht mehr.');
+    if (u.abgeschlossen) throw new Error('Diese Übergabe ist schon abgeschlossen.');
+    for (const z of u.zaehler) if (z.stand != null && z.stand !== '' && !(Number.isFinite(Number(z.stand)) && Number(z.stand) >= 0))
+      throw new Error(`Der Zählerstand „${z.stand}“ für Zähler ${z.nummer || z.art} ist keine Zahl.`);
+    for (const s of u.schluessel) if (!(Number.isInteger(Number(s.anzahl ?? 0)) && Number(s.anzahl ?? 0) >= 0)) throw new Error(`„${s.bezeichnung}“: Bitte eine ganze Anzahl Schlüssel angeben.`);
+  }
+  // Part of the keys back: the issue is split – the returned part gets the date, the rest stays issued.
+  function schluesselZurueck(schluesselId, personId, anzahl, datum) {
+    let n = anzahl;
+    for (const a of all(`SELECT * FROM schluesselausgaben WHERE schluessel_id = ? AND person_id = ? AND (rueckgabe IS NULL OR rueckgabe = '') ORDER BY ausgabe, id`, schluesselId, personId)) {
+      if (n <= 0) return;
+      if (n >= a.anzahl) db.prepare('UPDATE schluesselausgaben SET rueckgabe = ? WHERE id = ?').run(datum, a.id);
+      else {
+        db.prepare('UPDATE schluesselausgaben SET anzahl = ? WHERE id = ?').run(a.anzahl - n, a.id);
+        db.prepare('INSERT INTO schluesselausgaben (schluessel_id, person_id, anzahl, ausgabe, rueckgabe, notiz) VALUES (?, ?, ?, ?, ?, ?)').run(schluesselId, personId, n, a.ausgabe, datum, a.notiz);
+      }
+      n -= a.anzahl;
+    }
+  }
 
   const land = () => get(`SELECT wert FROM einstellungen WHERE schluessel = 'bundesland'`)?.wert || null;
 
@@ -73,18 +169,16 @@ module.exports = function mieterwechsel({ db, all, get, tx, PERSON_NAME }) {
           kuendigung_art = excluded.kuendigung_art, kuendigung_zum = excluded.kuendigung_zum, notiz = coalesce(excluded.notiz, mieterwechsel.notiz)`)
         .run(vertrag_id, zugang ?? null, durch, art, zum, notiz);
       db.prepare('UPDATE mietverhaeltnisse SET ende = ? WHERE id = ?').run(zum, vertrag_id);
-      const schritte = [
-        'Kündigung schriftlich bestätigen.',
-        'Termin für Vorabnahme und Wohnungsübergabe vereinbaren.',
-        'Zählerstände am Auszugstag im Übergabeprotokoll festhalten.',
-        'Alle Schlüssel zurücknehmen.',
-        'Kaution abrechnen, sobald feststeht, dass keine Ansprüche mehr bestehen; für die noch ausstehende Betriebskostenabrechnung darf ein angemessener Teil einbehalten werden.',
-        'Nachmieter suchen (Seite „Vermietung“).',
-      ];
-      const vorgang = Number(db.prepare(`INSERT INTO vorgaenge (objekt_id, person_id, einheit_id, titel, kategorie, status, prioritaet, faellig, beschreibung)
-        VALUES (?, ?, ?, ?, 'Mieterwechsel', 'offen', 1, ?, ?)`).run(v.objekt_id, v.person_id, v.einheit_id,
-        `Mieterwechsel ${v.einheit}: Auszug ${v.name} zum ${datumDe(zum)}`, minusTage(zum, 30) < zugang ? zum : minusTage(zum, 30),
-        schritte.map((x, i) => `${i + 1}. ${x}`).join('\n')).lastInsertRowid);
+      // One task per change: recorded again (a corrected date), the same one is brought up to date.
+      const w = get('SELECT w.*, (SELECT g.id FROM vorgaenge g WHERE g.id = w.vorgang_id) AS vorgang FROM mieterwechsel w WHERE w.vertrag_id = ?', vertrag_id);
+      const am = naechste(schritteVon({ ...v, ende: zum }, w)) ?? zum;
+      const titel = `Mieterwechsel ${v.einheit}: Auszug ${v.name} zum ${datumDe(zum)}`;
+      let vorgang = w.vorgang;
+      if (vorgang) db.prepare(`UPDATE vorgaenge SET titel = ?, faellig = ?, status = CASE WHEN status = 'erledigt' THEN 'offen' ELSE status END WHERE id = ?`).run(titel, am, vorgang);
+      else vorgang = Number(db.prepare(`INSERT INTO vorgaenge (objekt_id, person_id, einheit_id, titel, kategorie, status, prioritaet, faellig, beschreibung)
+        VALUES (?, ?, ?, ?, 'Mieterwechsel', 'offen', 1, ?, ?)`).run(v.objekt_id, v.person_id, v.einheit_id, titel, am,
+        'Alle Schritte stehen unter „Übergaben“ im Mieterwechsel: Termin, Vorabbesichtigung, Übergabe, Kaution, Nachmieter, Einzug und Wohnungsgeberbestätigung. Was die Software selbst erkennt, hakt sie ab; ist alles erledigt, schließt sich diese Aufgabe.').lastInsertRowid);
+      db.prepare('UPDATE mieterwechsel SET vorgang_id = ?, schritt_faellig = ? WHERE vertrag_id = ?').run(vorgang, am, vertrag_id);
       if (dokument_id) db.prepare('UPDATE dokumente SET vorgang_id = ? WHERE id = ? AND vorgang_id IS NULL').run(vorgang, dokument_id);
       return { vorgang_id: vorgang };
     }),
@@ -101,11 +195,11 @@ module.exports = function mieterwechsel({ db, all, get, tx, PERSON_NAME }) {
           (SELECT stand FROM zaehlerstaende s WHERE s.zaehler_id = z.id ORDER BY datum DESC LIMIT 1) AS letzter
         FROM zaehler z WHERE z.einheit_id = ? AND (z.ausbau IS NULL OR z.ausbau = '')`, einheit_id).map((z) => ({ ...z, stand: null }));
       const v = vertrag_id ? get('SELECT * FROM mietverhaeltnisse WHERE id = ?', vertrag_id) : null;
-      const schluessel = all(`SELECT s.id AS schluessel_id, s.bezeichnung, s.nummer,
-          coalesce((SELECT sum(a.anzahl) FROM schluesselausgaben a WHERE a.schluessel_id = s.id AND a.person_id = ? AND (a.rueckgabe IS NULL OR a.rueckgabe = '')), 0) AS bei_mieter
-        FROM schluessel s JOIN einheiten e ON e.objekt_id = s.objekt_id WHERE e.id = ?`, v?.person_id ?? -1, einheit_id)
+      const schluessel = schluesselDesHauses(einheit_id, v?.person_id).filter((s) => (art === 'auszug' ? s.bei_mieter > 0 : !fremderSchluessel(s.schluessel_id, einheit_id)))
         .map((s) => ({ ...s, anzahl: art === 'auszug' ? s.bei_mieter : 0 }));
-      const raeume = STANDARDRAEUME.map((name) => ({ name, zustand: '', bemerkung: '', fotos: [] }));
+      // Moving out: the rooms of the move-in protocol, so both can be compared room by room.
+      const namen = art === 'auszug' ? einzugVon(vertrag_id)?.raeume.map((x) => x.name) : null;
+      const raeume = (namen?.length ? namen : STANDARDRAEUME).map((name) => ({ name, zustand: '', bemerkung: '', fotos: [] }));
       return Number(db.prepare(`INSERT INTO uebergaben (einheit_id, vertrag_id, art, datum, raeume, zaehler, schluessel) VALUES (?, ?, ?, ?, ?, ?, ?)`)
         .run(einheit_id, vertrag_id ?? null, art, datum, JSON.stringify(raeume), JSON.stringify(zaehler), JSON.stringify(schluessel)).lastInsertRowid);
     },
@@ -115,7 +209,11 @@ module.exports = function mieterwechsel({ db, all, get, tx, PERSON_NAME }) {
       if (!u) return null;
       const e = get('SELECT e.*, o.bezeichnung AS objekt, o.strasse, o.plz, o.ort FROM einheiten e JOIN objekte o ON o.id = e.objekt_id WHERE e.id = ?', u.einheit_id);
       const v = u.vertrag_id ? get(`SELECT m.*, ${PERSON_NAME} AS name FROM mietverhaeltnisse m JOIN personen p ON p.id = m.person_id WHERE m.id = ?`, u.vertrag_id) : null;
-      return { ...u, einheit: e, vertrag: v };
+      const da = new Set(u.schluessel.map((x) => x.schluessel_id));
+      const einzug = u.art === 'auszug' ? einzugVon(u.vertrag_id) : null;
+      return { ...u, einheit: e, vertrag: v, einzug: einzug && { datum: einzug.datum, dokument_id: einzug.dokument_id, raeume: einzug.raeume },
+        // Keys of the house not on the list (another flat's own, or none recorded as issued): can be added.
+        schluessel_weitere: u.abgeschlossen ? [] : schluesselDesHauses(u.einheit_id, v?.person_id).filter((x) => !da.has(x.schluessel_id)) };
     },
 
     uebergabeSpeichern: (u) => {
@@ -124,9 +222,13 @@ module.exports = function mieterwechsel({ db, all, get, tx, PERSON_NAME }) {
         u.notiz ?? null, u.unterschrift_mieter ?? null, u.unterschrift_vermieter ?? null, u.id);
     },
 
+    // Before the PDF is made and filed: is everything in order?
+    uebergabePruefen: (id) => protokollPruefen(parse(get('SELECT * FROM uebergaben WHERE id = ?', id))),
+
     // Completes the protocol: meter readings and key hand-overs are recorded, the PDF is linked.
     uebergabeAbschliessen: (id, dokumentId) => tx(() => {
       const u = parse(get('SELECT * FROM uebergaben WHERE id = ?', id));
+      protokollPruefen(u);
       const v = u.vertrag_id ? get('SELECT * FROM mietverhaeltnisse WHERE id = ?', u.vertrag_id) : null;
       const st = db.prepare(`INSERT INTO zaehlerstaende (zaehler_id, datum, stand, notiz) VALUES (?, ?, ?, ?)
         ON CONFLICT (zaehler_id, datum) DO UPDATE SET stand = excluded.stand, notiz = excluded.notiz`);
@@ -136,11 +238,20 @@ module.exports = function mieterwechsel({ db, all, get, tx, PERSON_NAME }) {
           if (!s.anzahl) continue;
           if (u.art === 'einzug') db.prepare('INSERT INTO schluesselausgaben (schluessel_id, person_id, anzahl, ausgabe, notiz) VALUES (?, ?, ?, ?, ?)')
             .run(s.schluessel_id, v.person_id, s.anzahl, u.datum, 'Einzugsübergabe');
-          else db.prepare(`UPDATE schluesselausgaben SET rueckgabe = ? WHERE schluessel_id = ? AND person_id = ? AND (rueckgabe IS NULL OR rueckgabe = '')`)
-            .run(u.datum, s.schluessel_id, v.person_id);
+          else schluesselZurueck(s.schluessel_id, v.person_id, Number(s.anzahl), u.datum);
         }
       }
       db.prepare('UPDATE uebergaben SET abgeschlossen = 1, dokument_id = ? WHERE id = ?').run(dokumentId ?? null, id);
+      wechselAbgleich(u.einheit_id);
+    }),
+    // The confirmation for the registration office (§ 19 BMG) made from a move-in protocol.
+    uebergabeBestaetigung: (id, dokId) => tx(() => {
+      const u = get('SELECT * FROM uebergaben WHERE id = ?', id);
+      if (!u) throw new Error('Diese Übergabe gibt es nicht mehr.');
+      wl.zugriff('einheit', u.einheit_id);
+      wl.gleich(['einheit', u.einheit_id], ['dokument', dokId]);
+      db.prepare('UPDATE uebergaben SET bestaetigung_dokument_id = ? WHERE id = ?').run(dokId, id);
+      wechselAbgleich(u.einheit_id);
     }),
 
     mieterwechsel: (vertragId) => {
@@ -148,16 +259,40 @@ module.exports = function mieterwechsel({ db, all, get, tx, PERSON_NAME }) {
         JOIN personen p ON p.id = m.person_id WHERE m.id = ?`, vertragId);
       const w = get('SELECT * FROM mieterwechsel WHERE vertrag_id = ?', vertragId);
       const konto = get(`SELECT id FROM konten WHERE vertrag_typ = 'miete' AND vertrag_id = ?`, vertragId);
-      const nach = v ? get(`SELECT m.id, ${PERSON_NAME} AS name, m.beginn FROM mietverhaeltnisse m JOIN personen p ON p.id = m.person_id
-        WHERE m.einheit_id = ? AND m.beginn > ? ORDER BY m.beginn LIMIT 1`, v.einheit_id, v.beginn) : null;
+      if (!v) throw new Error('Vertrag nicht gefunden.');
+      const nach = nachfolger(v);
       return {
-        vertrag: v, wechsel: w ? { ...w, schritte: JSON.parse(w.schritte) } : null, konto_id: konto?.id ?? null, nachmieter: nach,
-        uebergaben: all('SELECT id, art, datum, abgeschlossen FROM uebergaben WHERE vertrag_id = ? OR (einheit_id = ? AND vertrag_id = ?)', vertragId, v?.einheit_id, nach?.id ?? -1),
+        vertrag: v, wechsel: w ? { ...w, schritte: JSON.parse(w.schritte) } : null, konto_id: konto?.id ?? null, nachmieter: nach, schritte: schritteVon(v, w),
+        uebergaben: all(`SELECT id, art, datum, abgeschlossen, dokument_id, bestaetigung_dokument_id FROM uebergaben WHERE (vertrag_id = ? AND art = 'auszug') OR (vertrag_id = ? AND art = 'einzug') ORDER BY id DESC`, vertragId, nach?.id ?? -1),
         kaution: get(`SELECT k.id, coalesce((SELECT sum(CASE WHEN art IN ('einzahlung','zinsen') THEN betrag_ct ELSE -betrag_ct END) FROM kautionsbewegungen b WHERE b.kaution_id = k.id), 0) AS bestand
           FROM kautionen k WHERE k.vertrag_id = ?`, vertragId),
       };
     },
 
+    // Ticks a step by hand (or takes the tick back).
+    mieterwechselSchritt: (vertragId, schritt, an = true) => tx(() => {
+      wl.zugriff('einheit', einheitVon(vertragId));
+      if (!SCHRITTE.includes(schritt)) throw new Error('Diesen Schritt gibt es nicht.');
+      db.prepare('INSERT INTO mieterwechsel (vertrag_id) VALUES (?) ON CONFLICT (vertrag_id) DO NOTHING').run(vertragId);
+      const x = JSON.parse(get('SELECT schritte FROM mieterwechsel WHERE vertrag_id = ?', vertragId).schritte);
+      if (an) x[schritt] = ortszeit.heute(); else delete x[schritt];
+      db.prepare('UPDATE mieterwechsel SET schritte = ? WHERE vertrag_id = ?').run(JSON.stringify(x), vertragId);
+      wechselAbgleich(einheitVon(vertragId));
+    }),
+    mieterwechselTermin: (vertragId, datum, uhrzeit) => tx(() => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(datum ?? '')) throw new Error('Bitte den Tag der Übergabe angeben.');
+      wl.zugriff('einheit', einheitVon(vertragId));
+      const v = get(`SELECT m.*, e.bezeichnung AS einheit, e.objekt_id, ${PERSON_NAME} AS name FROM mietverhaeltnisse m JOIN einheiten e ON e.id = m.einheit_id
+        JOIN personen p ON p.id = m.person_id WHERE m.id = ?`, vertragId);
+      const id = Number(db.prepare('INSERT INTO termine (objekt_id, person_id, titel, datum, uhrzeit) VALUES (?, ?, ?, ?, ?)')
+        .run(v.objekt_id, v.person_id, `Wohnungsübergabe ${v.einheit} (${v.name})`, datum, uhrzeit || null).lastInsertRowid);
+      wechselAbgleich(v.einheit_id);
+      return id;
+    }),
+    wechselAbgleich,
+    // From the task on the board to its list of steps.
+    vorgangWechsel: (vorgangId) => get(`SELECT w.vertrag_id, e.objekt_id FROM mieterwechsel w JOIN mietverhaeltnisse m ON m.id = w.vertrag_id JOIN einheiten e ON e.id = m.einheit_id
+      WHERE w.vorgang_id = ?`, vorgangId) ?? null,
     mieterwechselSpeichern: (vertragId, w) => db.prepare(`INSERT INTO mieterwechsel (vertrag_id, kuendigung_eingang, kuendigung_durch, schritte, notiz) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT (vertrag_id) DO UPDATE SET kuendigung_eingang = excluded.kuendigung_eingang, kuendigung_durch = excluded.kuendigung_durch,
         schritte = excluded.schritte, notiz = excluded.notiz`).run(vertragId, w.kuendigung_eingang ?? null, w.kuendigung_durch ?? null, JSON.stringify(w.schritte ?? {}), w.notiz ?? null),
@@ -173,7 +308,7 @@ module.exports = function mieterwechsel({ db, all, get, tx, PERSON_NAME }) {
           AND NOT EXISTS (SELECT 1 FROM eigentum g WHERE g.einheit_id = e.id AND g.selbstnutzer = 1 AND (g.ende IS NULL OR g.ende = '' OR g.ende >= ?2))
           AND NOT EXISTS (SELECT 1 FROM selbstnutzung s WHERE s.einheit_id = e.id AND s.beginn <= ?3 AND (s.ende IS NULL OR s.ende = '' OR s.ende > ?3))
         ORDER BY e.nr`, objektId, t, in4)
-        .map((e) => ({ ...e, angebot: get('SELECT * FROM angebote WHERE einheit_id = ?', e.id) ?? null }));
+        .map((e) => ({ ...e, angebot: get('SELECT * FROM angebote WHERE einheit_id = ?', e.id) ?? null, vormieter: vormieter(e.id) }));
     },
     angebotSpeichern: (einheitId, a) => db.prepare(`INSERT INTO angebote (einheit_id, kaltmiete_ct, bk_vz_ct, hk_vz_ct, kaution_ct, frei_ab, titel, beschreibung, ausstattung, energie)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (einheit_id) DO UPDATE SET kaltmiete_ct = excluded.kaltmiete_ct, bk_vz_ct = excluded.bk_vz_ct,
@@ -185,7 +320,15 @@ module.exports = function mieterwechsel({ db, all, get, tx, PERSON_NAME }) {
     // Accepting an applicant: person and tenancy are created from the applicant and the offer.
     zusage: (interessentId, beginn) => tx(() => {
       const i = get('SELECT * FROM interessenten WHERE id = ?', interessentId);
+      if (!i) throw new Error('Diesen Interessenten gibt es nicht mehr.');
+      if (i.status === 'vermietet') throw new Error(`${i.name} ist schon zugesagt; Person und Mietverhältnis sind angelegt.`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(beginn ?? '')) throw new Error('Bitte den Mietbeginn angeben.');
       const a = get('SELECT * FROM angebote WHERE einheit_id = ?', i.einheit_id) ?? {};
+      if (!a.kaltmiete_ct) throw new Error('Im Angebot fehlt die Kaltmiete. Trage sie ein, sonst entsteht ein Mietvertrag über 0 €.');
+      // The new tenancy is open-ended: anyone still or later in the flat overlaps.
+      const belegt = get(`SELECT ${PERSON_NAME} AS name, m.beginn, m.ende FROM mietverhaeltnisse m JOIN personen p ON p.id = m.person_id
+        WHERE m.einheit_id = ? AND (m.ende IS NULL OR m.ende = '' OR m.ende >= ?) ORDER BY m.beginn DESC LIMIT 1`, i.einheit_id, beginn);
+      if (belegt) throw new Error(`${belegt.name} hat die Wohnung ab ${datumDe(belegt.beginn)} ${belegt.ende ? `bis ${datumDe(belegt.ende)}` : 'ohne Vertragsende'} gemietet. Wähle einen späteren Beginn oder erfasse zuerst das Vertragsende.`);
       const teile = i.name.trim().split(/\s+/);
       const personId = i.person_id ?? Number(db.prepare('INSERT INTO personen (vorname, nachname, email, telefon) VALUES (?, ?, ?, ?)')
         .run(teile.length > 1 ? teile.slice(0, -1).join(' ') : null, teile.at(-1), i.email ?? null, i.telefon ?? null).lastInsertRowid);
@@ -197,9 +340,15 @@ module.exports = function mieterwechsel({ db, all, get, tx, PERSON_NAME }) {
       return { person_id: personId, vertrag_id: vid };
     }),
 
-    laufendeWechsel: (objektId) => all(`SELECT w.*, m.ende, e.bezeichnung AS einheit, ${PERSON_NAME} AS name FROM mieterwechsel w
+    // Changes not finished yet; one whose task was closed on the board counts as finished as well.
+    laufendeWechsel: (objektId) => all(`SELECT w.*, m.ende, m.einheit_id, e.bezeichnung AS einheit, ${PERSON_NAME} AS name FROM mieterwechsel w
       JOIN mietverhaeltnisse m ON m.id = w.vertrag_id JOIN einheiten e ON e.id = m.einheit_id JOIN personen p ON p.id = m.person_id
-      WHERE e.objekt_id = ? ORDER BY m.ende`, objektId).map((w) => ({ ...w, schritte: JSON.parse(w.schritte) })),
+      LEFT JOIN vorgaenge g ON g.id = w.vorgang_id
+      WHERE e.objekt_id = ? AND coalesce(g.status, '') <> 'erledigt' ORDER BY m.ende`, objektId).map((w) => {
+      const s = schritteVon(get('SELECT * FROM mietverhaeltnisse WHERE id = ?', w.vertrag_id), w);
+      const offen = s.filter((x) => !x.fertig);
+      return { ...w, schritte: JSON.parse(w.schritte), erledigt: s.length - offen.length, gesamt: s.length, naechster: offen.sort((a, b) => (a.faellig ?? '9999').localeCompare(b.faellig ?? '9999'))[0] ?? null };
+    }).filter((w) => w.erledigt < w.gesamt),
   };
 };
 
