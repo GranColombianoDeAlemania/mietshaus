@@ -73,7 +73,7 @@ const PROTOKOLLIERT = ['interessenten', 'uebergaben', 'objekte', 'einheiten', 'p
 // written right after every insert or change would otherwise add a second entry on the server (F-021).
 const NICHT_PROTOKOLLIEREN = new Set(['journal_nr', 'daten', 'erfasst', 'unterschrift_mieter', 'unterschrift_vermieter', 'erechnung', 'geaendert_am', 'geaendert_von', 'geaendert_benutzer']);
 // The recognised text of a document is large; the text of a booking or a dunning letter belongs in the log.
-const nichtProtokollieren = (tabelle, spalte) => NICHT_PROTOKOLLIEREN.has(spalte) || (tabelle === 'dokumente' && spalte === 'text');
+const nichtProtokollieren = (tabelle, spalte) => NICHT_PROTOKOLLIEREN.has(spalte) || (tabelle === 'dokumente' && ['text', 'layout', 'gelesen', 'mail'].includes(spalte));
 
 // Temporary triggers belong to this connection only; source, device and user come from temp.kontext.
 function protokollAktivieren(db) {

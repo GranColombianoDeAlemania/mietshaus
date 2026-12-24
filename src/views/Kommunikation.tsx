@@ -139,6 +139,17 @@ function Schreiben(props: { objekt: Row; modus: Modus }) {
   ];
   const gruppen = auswahlVorlagen((vorlagen ?? []) as Parameters<typeof auswahlVorlagen>[0], props.objekt.art);
   const felder = luecken(betreff, text);
+  // Opened from a letter in the inbox: the fitting template, with the date of that letter in its gaps.
+  const [vorwahl, setVorwahl] = useState<{ titel: string; datum: string | null } | null>(() => {
+    try { const v = JSON.parse(sessionStorage.getItem('briefVorlage') ?? 'null'); sessionStorage.removeItem('briefVorlage'); return v; } catch { return null; }
+  });
+  useEffect(() => {
+    const v = vorwahl && vorlagen && gruppen.flatMap((g) => g.vorlagen).find((x) => x.titel === vorwahl.titel);
+    if (!v) return;
+    waehle(v.titel);
+    if (vorwahl.datum) setEingaben(Object.fromEntries(luecken(v.betreff, v.text).filter((f) => ['Datum des Schreibens', 'Datum der Meldung'].includes(f.name)).map((f) => [f.schluessel, vorwahl.datum!])));
+    setVorwahl(null);
+  }, [vorwahl, vorlagen]);
   const waehle = (t: string) => {
     const v = gruppen.flatMap((g) => g.vorlagen).find((x) => x.titel === t);
     setTitel(t); setEingaben({}); setKategorie(v?.kategorie ?? null);

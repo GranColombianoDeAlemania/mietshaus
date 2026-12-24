@@ -142,7 +142,7 @@ function lohnBerechnen(positionen, { brutto = null, netto = null } = {}) {
 
 // ---------- sender ----------
 const RECHTSFORM = /\b(?:gmbh(?:\s*&\s*co\.?\s*kg)?|ug\s*\(haftungsbeschränkt\)|\bug\b|\bag\b|\bkg\b|\bohg\b|\bgbr\b|e\.\s?k\.|e\.\s?kfm\.?|e\.\s?v\.|\bmbh\b|partg(?:mbb)?|ltd\.?|\bse\b|stadtwerke|werke\b|versicherung|\bamt\b|finanzamt|stadt\s+\w+|gemeinde\s+\w+|sparkasse|bank\b)/i;
-const NICHT_NAME = /\b(?:rechnung\w*|gutschrift|angebot|lieferschein|datum|seite|kunden-?nr\.?|kundennummer|empfänger|tel\.?|telefon|fax|e-?mail|iban|bic|ust-?id\w*|steuer-?nr\.?|steuernummer|amtsgericht|geschäftsführ\w*|inhaber\w*|bankverbindung|pos\.?|bezeichnung|menge)\b|www\.|^an\b|^herrn?\b|^frau\b|^\d/i;
+const NICHT_NAME = /\d{1,2}\.\s?(?:jan|feb|mär|apr|mai|jun|jul|aug|sep|okt|nov|dez)|\b(?:objekt|betreff|betr\.?|bauvorhaben|leistungsort|lieferadresse|mitglied|rechnung\w*|gutschrift|angebot|lieferschein|datum|seite|kunden-?nr\.?|kundennummer|empfänger|tel\.?|telefon|fax|e-?mail|iban|bic|ust-?id\w*|steuer-?nr\.?|steuernummer|amtsgericht|geschäftsführ\w*|inhaber\w*|bankverbindung|pos\.?|bezeichnung|menge)\b|www\.|^an\b|^herrn?\b|^frau\b|^\d/i;
 const STRASSE = /([A-ZÄÖÜ][\wäöüß.\-]*(?:\s+[A-Za-zÄÖÜäöüß][\wäöüß.\-]*){0,3}?\s*(?:straße|strasse|str\.|weg|allee|platz|gasse|ring|damm|ufer|chaussee|steig|pfad|markt|hof|berg|feld|garten|park|kamp|stieg)\s*\d{1,4}\s*[a-zA-Z]?(?:\s*[-–/]\s*\d{1,3}\s*[a-zA-Z]?)?)(?!\d)/i;
 const PLZORT = /\b(\d{5})\s+([A-ZÄÖÜ][\wäöüß.\-]+(?:\s+(?:[A-ZÄÖÜ][\wäöüß.\-]+|a\.\s?d\.|am|an|der|im|in|bei|ob|vor))*(?:\s*\/\s*[A-ZÄÖÜ][\wäöüß]+)?)/;
 const segmente = (z) => z.split(/\s*[|•·●▪◦]\s*|\s+[–-]\s+|\s{3,}|;\s*/).map((s) => s.trim()).filter(Boolean);
@@ -298,4 +298,4 @@ function kurztext(positionen) {
   return t.length ? `Leistung: ${t.slice(0, 4).join(', ')}${t.length > 4 ? ' …' : ''}` : null;
 }
 
-module.exports = { steuerErkennen, positionenErkennen, lohnBerechnen, stellerErkennen, ausERechnung, kurztext, artVon, nameSchneiden, domainName, passtZurDomain };
+module.exports = { steuerErkennen, positionenErkennen, lohnBerechnen, stellerErkennen, ausERechnung, kurztext, artVon, nameSchneiden, domainName, passtZurDomain, STRASSE, PLZORT };

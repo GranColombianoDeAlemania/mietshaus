@@ -840,6 +840,8 @@ function client(adresse) {
 
   // ---------- 5a. warnings about the server ----------
   {
+    // A test machine whose own disk is nearly full has had today's real warning already: start with none sent.
+    s.dbSystem.setzeEinstellungen({ server_warnungen: null });
     const w1 = await s.serverWarnungen({ frei: 1.5 * 1024 ** 3, gesamt: 1000 * 1024 ** 3 });
     pruefe('Warnung bei wenig Speicher', w1.some((w) => w.art === 'platz' && /1,5 GB/.test(w.text)), JSON.stringify(w1));
     pruefe('Nur einmal am Tag', !(await s.serverWarnungen({ frei: 1, gesamt: 100 })).some((w) => w.art === 'platz'));

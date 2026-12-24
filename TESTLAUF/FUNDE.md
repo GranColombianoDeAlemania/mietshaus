@@ -1008,3 +1008,55 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** eigener Klassenname `.budgetstrich`.
 - **Beleg:** testlauf F-087, vorher rot; im Browser angesehen.
 - **Status:** behoben.
+
+## F-088 · Kündigung als „Mietvertrag“, Widerspruch als „Rechnung“ erkannt
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/archiv.cjs (`felderErkennen`).
+- **Ablauf:** Einzelne Wörter entschieden über die Art. Ein Widerspruch gegen die Abrechnung bot „Buchen…“ an. Von 60 Musterschreiben waren 14 richtig. Die Wohnung wurde nie erkannt.
+- **Fix:** electron/briefart.cjs fragt zuerst, wer schreibt, dann was. Unklares bleibt offen.
+- **Beleg:** testlauf E-25, scripts/musterbriefe.cjs, vorher rot.
+- **Status:** behoben.
+
+## F-089 · Falsche Absender: Ort und Datum, „Objekt“, „Betreff“
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** electron/belege.cjs.
+- **Fix:** Datums-, Betreff- und Feldzeilen sind kein Name.
+- **Beleg:** testlauf E-25, vorher rot.
+- **Status:** behoben.
+
+## F-090 · Original beim Bearbeiten klein oder gar nicht sichtbar
+- **Schwere:** mittel · **Typ:** VERBESSERUNG.
+- **Ort:** src/views/Archiv.tsx, src/styles.css.
+- **Ablauf:** Bei 1440 px war das Original 363 px breit, ohne Vergrößern. Unter 1200 px und am Handy war es ausgeblendet. Textdateien hatten keine Vorschau.
+- **Fix:** src/Original.tsx mit Zoom, Drehen, Blättern und „Groß“ über das ganze Fenster; schmal steht es über dem Formular.
+- **Beleg:** im Browser bei 1440, 1190 und 375 px; „Groß“ in allen drei Stilen gemessen.
+- **Status:** behoben.
+
+## F-091 · Text der E-Mail ging verloren, wenn ein Anhang dabei war
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/eingang.cjs.
+- **Fix:** Der Text bleibt am Dokument und hilft beim Erkennen, etwa bei einem Foto ohne Schrift.
+- **Beleg:** testlauf E-25 mit nachgestelltem Postfach, vorher rot.
+- **Status:** behoben.
+
+## F-092 · Eigene Briefe (HTML) ohne Vorschau, eine Stilangabe als Absender
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** electron/analyse.cjs, src/Original.tsx.
+- **Fix:** Gelesen wird nur der sichtbare Text. Die Vorschau läuft in einem Rahmen ohne Rechte. Schon gelesene Briefe behalten den falschen Absender, bis man „Neu lesen“ wählt.
+- **Beleg:** testlauf E-25; Vorschau im Browser angesehen.
+- **Status:** behoben.
+
+## F-093 · Servertest hing vom freien Speicher des Rechners ab
+- **Schwere:** niedrig · **Typ:** Testfehler.
+- **Ort:** scripts/servertest.cjs („Warnung bei wenig Speicher“).
+- **Ablauf:** Bei unter 10 % freiem Platz war die echte Warnung schon verschickt, der Test fiel durch.
+- **Fix:** Der Test setzt den Merker vorher zurück; geprüft wird dasselbe.
+- **Status:** behoben.
+
+## F-094 · Klicktest klickte nicht im Postfach, obwohl es geändert war
+- **Schwere:** mittel · **Typ:** Testlücke.
+- **Ort:** scripts/klickauswahl.cjs.
+- **Ablauf:** Dateien, die ein Viertel der Seiten benutzt, zählen als Grunddatei und wählen keine Seite aus. `Archiv.tsx` gehört dazu und ist zugleich die Seite Postfach selbst. Änderungen dort wurden in der Auswahl nur geöffnet, nicht angeklickt.
+- **Fix:** Die eigene Datei einer Seite wählt diese Seite immer aus.
+- **Beleg:** testlauf F-094; vorher fehlten Postfach und Archiv in der Auswahl.
+- **Status:** behoben.

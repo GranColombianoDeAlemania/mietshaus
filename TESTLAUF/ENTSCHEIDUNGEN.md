@@ -180,3 +180,16 @@ Umsetzung:
 - **Angebote:** Zusammen stehen Angebote mit derselben Aufgabe, ohne Aufgabe die mit gleicher Bezeichnung. Verglichen wird nur der Preis. „Annehmen“ legt den Auftrag an und lehnt die übrigen offenen Angebote der Gruppe ab; Firmen werden nicht benachrichtigt. Die Seite verlangt keine drei Angebote, denn eine solche Regel gibt es in der WEG nicht (BGH, 27.03.2026, V ZR 7/25).
 - **Rechtliche Angaben** am 2026-12-23 gegen gesetze-im-internet.de geprüft. Das ist keine Rechtsberatung.
 - **Keine neue Abhängigkeit, keine Änderung am Datenbankschema.**
+
+## E-25 · Posteingang: Schreiben erkennen, Original daneben, nächste Schritte (2026-12-24)
+- **Anlass:** Der Eigentümer wollte die Abläufe professioneller, Posteingang zuerst. Das Original soll beim Bearbeiten und Buchen daneben stehen und sich vergrößern lassen. Vorgelegt als Katalog.
+- **Briefarten (gewählt, alle Gruppen):** Mieterpost (Kündigung, Mängelanzeige, Widerspruch, Belegeinsicht, Anfrage, Zahlungsproblem, neue Kontaktdaten), Anwalt und Mieterverein (dringend), Behörde und Schadenfall, Preisänderung.
+- **Danach (gewählt, alle vier):** Kündigung erfassen, Vorgang mit Frist, Antwortbrief aus vorhandener Vorlage, Kontaktdaten „alt → neu“. Alles erst nach einem Klick; nichts wird von selbst gebucht, geändert oder verschickt.
+- **Prüfen (gewählt, alle drei):** Fundstelle im Original beim Überfahren mit der Maus, Lernen aus Korrekturen, Text der E-Mail behalten.
+- **KI:** Regeln auf dem eigenen Server. Unklares heißt „Bitte prüfen“. Claude nur auf Wunsch über die vorhandene Verbindung; von selbst geht kein Text hinaus.
+- **Kündigung:** Eingang ist der Tag, an dem das Dokument ins Postfach kam, nicht das Briefdatum. Das Vertragsende rechnet weiter die vorhandene Regel (§ 573c BGB). Der Wunschtermin aus dem Brief wird nur daneben gezeigt, nie übernommen. Kam der Brief früher an, muss der Eingang von Hand geändert werden.
+- **IBAN:** Vor der Übernahme warnt die App vor Betrug und verlangt die Bestätigung, dass nachgefragt wurde. Ob das geschehen ist, kann sie nicht prüfen.
+- **Lernen:** Nur Art und Haus, nur vom selben Absender, nur wenn alle abgelegten Belege übereinstimmen.
+- **Marktvergleich:** Aus Suchtreffern, die Seiten wurden nicht vollständig gelesen. Üblich sind Erkennen, Zuordnen und Freigabe durch Menschen (Immoware24, Hausverwalter.ai, NOVALIS, VDIV). Für „Original neben dem Formular“ und das Erkennen von Kündigungen fand sich dort kein Beleg.
+- **Schema:** eine Migration, drei Spalten in `dokumente` (`gelesen`, `layout`, `mail`). Keine neue Abhängigkeit.
+- **Rechtliche Angaben** sind keine Rechtsberatung.

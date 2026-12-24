@@ -244,6 +244,8 @@ module.exports = [
 
   // ---------- documents ----------
   T('Postfach', 'postfach eingang dokumente prüfen neu', 'postfach', 'Ins Postfach kommen neue Dokumente; Mietshaus liest sie und trägt Vorschläge ein. Nichts wird abgelegt oder gebucht, bevor du es prüfst.'),
+  T('Original vergrößern', 'original vergrößern unleserlich zoom lupe drehen beleg rechnung klein groß lesen', 'postfach', 'Das Original steht neben dem Formular. Mit + und −, Doppelklick oder zwei Fingern vergrößerst du es, „Groß“ füllt das ganze Fenster, Esc führt zurück. Fährst du mit der Maus über ein Feld, ist die Stelle im Original markiert.'),
+  T('Brief eines Mieters bearbeiten', 'brief schreiben mieter kündigung mangel widerspruch anwalt nächste schritte antwort vorgang', 'postfach', 'Das Postfach erkennt die Art des Schreibens und zeigt „Nächste Schritte“: Kündigung erfassen, Vorgang mit Frist anlegen, Antwort schreiben oder neue Kontaktdaten übernehmen. Es passiert erst etwas, wenn du klickst.'),
   T('Dokument hochladen', 'hochladen datei upload ablegen pdf', 'postfach', '„Dateien hinzufügen…“ oder Dateien ins Fenster ziehen; sie landen im Postfach.'),
   T('Beleg fotografieren', 'foto beleg kamera quittung scannen handy', 'postfach', '„Beleg fotografieren“: die Kamera öffnet, das Blatt wird zugeschnitten und entzerrt, mehrere Seiten werden ein Dokument.'),
   T('Mehrseitige Rechnung', 'mehrere seiten zusammenfügen pdf eine rechnung', 'postfach', 'Mehrere Seiten wählen → „Ein Dokument (n Seiten)“; schon einzeln hochgeladene im Postfach anhaken und „Zusammenfügen …“.'),

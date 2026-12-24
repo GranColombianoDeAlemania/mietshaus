@@ -159,12 +159,19 @@ module.exports = function eingang({ db, importieren, melden, passwort }) {
             fs.writeFileSync(p, await lesen(content));
             dateien.push(p);
           }
-          if (!dateien.length && k.texte) {
-            const teil = textTeil(m.bodyStructure);
-            if (teil) {
+          // The text of the mail stays with its attachments (E-25): „anbei meine Kündigung“ often stands only there.
+          const teil = dateien.length || k.texte ? textTeil(m.bodyStructure) : null;
+          let mailtext = null;
+          if (teil) {
+            try {
               const { content } = await client.download(String(uid), teil, { uid: true });
+              mailtext = (await lesen(content)).toString('utf8').trim();
+            } catch (e) { if (!dateien.length) throw e; } // the attachments count more than the text beside them
+          }
+          if (!dateien.length && k.texte) {
+            if (teil) {
               const p = path.join(tmp, `E-Mail ${(m.envelope?.subject ?? 'ohne Betreff').replace(/[/\\:*?"<>|]/g, '_').slice(0, 60)}.txt`);
-              fs.writeFileSync(p, `${info}\n\n${(await lesen(content)).toString('utf8')}`);
+              fs.writeFileSync(p, `${info}\n\n${mailtext}`);
               dateien.push(p);
             }
           }
@@ -172,7 +179,7 @@ module.exports = function eingang({ db, importieren, melden, passwort }) {
             for (const r of importieren(dateien, { quelle: 'email' })) {
               if (r.doppelt) continue;
               neu++;
-              db.dokumentSpeichern({ id: r.id, zusammenfassung: info.slice(0, 500), titel: r.name.replace(/^[0-9a-f-]{36}-/, '').replace(/\.[^.]+$/, '') });
+              db.dokumentSpeichern({ id: r.id, mail: { von: von?.address ?? null, name: von?.name ?? null, betreff: m.envelope?.subject ?? null, text: (mailtext ?? '').slice(0, 20_000) }, zusammenfassung: info.slice(0, 500), titel: r.name.replace(/^[0-9a-f-]{36}-/, '').replace(/\.[^.]+$/, '') });
             }
           }
           letzte = Math.max(letzte, uid);

@@ -37,11 +37,13 @@ export const unterschriften = (p: Row) => `<table class="unterschriften"><tr>${f
 // ===================================================================================================
 type Durch = 'mieter' | 'vermieter' | 'aufhebung';
 
-export function Kuendigung(props: { vertrag: Row; einheit: Row; onClose: () => void }) {
+// vorgabe: from a letter in the inbox – when it arrived and the end the tenant asks for (compared with the legal one, never taken over).
+export function Kuendigung(props: { vertrag: Row; einheit: Row; vorgabe?: { zugang?: string; wunsch?: string | null; dokument_id?: number }; onClose: () => void }) {
   const v = props.vertrag;
   const [durch, setDurch] = useState<Durch>('mieter');
   const [art, setArt] = useState<'ordentlich' | 'fristlos'>('ordentlich');
-  const [zugang, setZugang] = useState(heute());
+  const [zugang, setZugang] = useState(props.vorgabe?.zugang ?? heute());
+  const wunsch = props.vorgabe?.wunsch;
   const [r, setR] = useState<Row | null>(null);
   // Garage, parking space, business premises: § 580a BGB – no reason, no form by law, no right to object.
   const nichtWohnraum = r?.wohnraum === false;
@@ -72,7 +74,7 @@ export function Kuendigung(props: { vertrag: Row; einheit: Row; onClose: () => v
     setLaeuft(true);
     try {
       const a = durch === 'aufhebung' ? 'aufhebung' : art;
-      await call('kuendigungErfassen', { vertrag_id: v.id, durch, art: a, zugang, zum });
+      await call('kuendigungErfassen', { vertrag_id: v.id, durch, art: a, zugang, zum, dokument_id: props.vorgabe?.dokument_id });
       await sollNachfrage('miete', v.id);
       const einst = await call('einstellungen');
       const absender = absenderAus(einst);
@@ -180,6 +182,13 @@ export function Kuendigung(props: { vertrag: Row; einheit: Row; onClose: () => v
         <label>Mietverhältnis endet am<input type="date" value={zum} onChange={(e) => setZum(e.target.value)} /></label>
       </div>
       {r?.hinweise?.length > 0 && <ul className="hinweisbox liste-punkte">{r!.hinweise.map((h: string, i: number) => <li key={i}>{h}</li>)}</ul>}
+      {durch === 'mieter' && wunsch && r?.zum && wunsch !== r.zum && (
+        <p className="hinweisbox">
+          Im Schreiben steht der {datum(wunsch)}, nach der gesetzlichen Frist endet das Mietverhältnis am {datum(r.zum)}.{' '}
+          {wunsch < r.zum ? 'Früher endet es nur, wenn ihr euch darauf einigt (Aufhebungsvertrag) oder der Vertrag eine kürzere Frist vorsieht.'
+            : <>Der Mieter möchte also später ausziehen. {zum !== wunsch && <button className="link" onClick={() => setZum(wunsch)}>Den {datum(wunsch)} übernehmen</button>}</>}
+        </p>
+      )}
       {durch === 'vermieter' && art === 'fristlos' && (
         <p className={verzugGrund ? 'hinweisbox' : 'fehler'}>
           Rückstand {euro(ueberfaellig.reduce((s: number, o: Row) => s + o.offen_ct, 0))} bei {euro(monatsmiete)} Monatsmiete:{' '}

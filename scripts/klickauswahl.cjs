@@ -35,6 +35,16 @@ function seitenDateien(app = fs.readFileSync(path.join(wurzel, 'src/App.tsx'), '
   return seiten;
 }
 
+// huellen: [page id, all files it uses, its own view files]. A page's own view always picks that page, however many others import it
+// (the inbox shares its viewer with a dozen pages and was left out for that).
+function seitenWahl(huellen, geaendert) {
+  const zahl = new Map();
+  for (const [, alle] of huellen) for (const f of alle) zahl.set(f, (zahl.get(f) ?? 0) + 1);
+  const basisDatei = (f) => zahl.get(f) >= huellen.length / 4;
+  const seiten = new Set(huellen.filter(([, alle, eigene]) => eigene.some((f) => geaendert.has(f)) || [...alle].some((f) => geaendert.has(f) && !basisDatei(f))).map(([id]) => id));
+  return { seiten, basisDatei };
+}
+
 function umfang(env = process.env) {
   const version = JSON.parse(fs.readFileSync(path.join(wurzel, 'package.json'), 'utf8')).version;
   const geradesRelease = Number(version.split('.')[1]) % 2 === 0 && version.endsWith('.0') && !git('tag', '--list', `v${version}`);
@@ -44,16 +54,13 @@ function umfang(env = process.env) {
     .filter(Boolean).map((f) => path.join(wurzel, f)));
   // Base files a quarter of the pages or more import (the connection, the API, shared widgets) do not pick pages: opening every page in the
   // smoke test already runs them, and else nearly every change would mean the full round.
-  const huellen = [...seitenDateien()].map(([id, dateien]) => { const alle = new Set(); for (const d of dateien) abhaengigkeiten(d, alle); return [id, alle]; });
-  const zahl = new Map();
-  for (const [, alle] of huellen) for (const f of alle) zahl.set(f, (zahl.get(f) ?? 0) + 1);
-  const basisDatei = (f) => zahl.get(f) >= huellen.length / 4;
-  const seiten = new Set(huellen.filter(([, alle]) => [...alle].some((f) => geaendert.has(f) && !basisDatei(f))).map(([id]) => id));
+  const huellen = [...seitenDateien()].map(([id, dateien]) => { const alle = new Set(); for (const d of dateien) abhaengigkeiten(d, alle); return [id, alle, dateien]; });
+  const { seiten, basisDatei } = seitenWahl(huellen, geaendert);
   const grund = env.KLICK_UMFANG === 'voll' ? 'KLICK_UMFANG=voll' : voll ? `Release ${version} (jedes zweite: voll)` : `Auswahl seit ${basis || 'Beginn'}`;
   return { voll, grund, seiten, geaenderteDateien: geaendert.size, basisGeaendert: [...geaendert].filter(basisDatei).map((f) => path.relative(wurzel, f)) };
 }
 
-module.exports = { umfang, seitenDateien, abhaengigkeiten };
+module.exports = { umfang, seitenWahl, seitenDateien, abhaengigkeiten };
 if (require.main === module) {
   const u = umfang();
   console.log(`${u.voll ? 'Voll' : 'Auswahl'} – ${u.grund}; ${u.geaenderteDateien} Dateien geändert; Seiten mit Klicks: ${u.voll ? 'alle' : [...u.seiten].join(', ') || 'keine'}${u.basisGeaendert.length ? `; Basisdateien (nur Rauchtest): ${u.basisGeaendert.join(', ')}` : ''}`);

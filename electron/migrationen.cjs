@@ -1330,6 +1330,11 @@ const MIGRATIONS = [
      positionen TEXT NOT NULL,
      geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER);
    CREATE INDEX buchungsvorlagen_objekt ON buchungsvorlagen (objekt_id);`,
+  // Inbox (E-25). gelesen: what the recognition said before anyone corrected it (learning, doubts); layout: lines of
+  // scanned pages with their place (marking a value in the original); mail: sender, subject and text of the e-mail.
+  `ALTER TABLE dokumente ADD COLUMN gelesen TEXT;
+   ALTER TABLE dokumente ADD COLUMN layout TEXT;
+   ALTER TABLE dokumente ADD COLUMN mail TEXT;`,
 ];
 
 module.exports = { MIGRATIONS };

@@ -14,6 +14,54 @@ function gleich(name, ist, soll) {
 // The message a call is refused with ('kein Fehler' when it goes through).
 const fehlerVon = (f) => { try { f(); return 'kein Fehler'; } catch (e) { return e.message; } };
 
+// Random sequences of charges, payments, part payments, refunds and cancellations: the sum always matches the balance.
+// Eight fixed seeds (reproducible); TESTLAUF_SAAT tries another one. They do not depend on each other, so they run beside
+// the other checks, two each in four processes (started here, collected at the end); returns the number of violations.
+const SAATEN = process.env.TESTLAUF_SAAT ? [Number(process.env.TESTLAUF_SAAT)] : [3, 4, 5, 7, 9, 13, 19, 22];
+function zufallsfolge(saat) {
+  let fehler = 0;
+  let zufall = saat;
+  const rnd = (n) => { zufall = (zufall * 1103515245 + 12345) % 2147483648; return zufall % n; };
+  const t2r = open(':memory:');
+  const t2 = api(t2r);
+  const h = mietshaus(t2, { bezeichnung: 'Zufallshaus' });
+  const e2 = t2.save('einheiten', { objekt_id: h.ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  const v2 = t2.save('mietverhaeltnisse', { einheit_id: e2, person_id: t2.save('personen', { anrede: 'Herr', vorname: 'Z', nachname: 'Zufall' }), beginn: '2025-01-01', kaltmiete_ct: 40000 });
+  t2.sollstellung(h.ob, '2025-01', '2026-06');
+  const k2 = t2.kontoVon('miete', v2).id;
+  const ertrag = t2.konten(h.ob).find((x) => x.klasse === 'einnahme').id;
+  for (let i = 0; i < 120; i++) {
+    const d = `2025-${String(1 + rnd(12)).padStart(2, '0')}-${String(1 + rnd(28)).padStart(2, '0')}`;
+    const a = rnd(5);
+    if (a === 0) t2.buchen({ objekt_id: h.ob, datum: d, text: 'Zahlung', positionen: [{ soll_id: h.bank, haben_id: k2, betrag_ct: 1000 + rnd(60000) }] });
+    else if (a === 1) t2.buchen({ objekt_id: h.ob, datum: d, text: 'Rückzahlung', positionen: [{ soll_id: k2, haben_id: h.bank, betrag_ct: 100 + rnd(5000) }] });
+    else if (a === 2) t2.buchen({ objekt_id: h.ob, datum: d, text: 'Gebühr', positionen: [{ soll_id: k2, haben_id: ertrag, betrag_ct: 500 + rnd(2000) }] });
+    else if (a === 3) {
+      const kand = t2r.prepare(`SELECT id FROM buchungen b WHERE (soll_id = ?1 OR haben_id = ?1) AND storno_von IS NULL AND NOT EXISTS (SELECT 1 FROM buchungen s WHERE s.storno_von = b.id) ORDER BY id`).all(k2);
+      const x = kand.length ? kand[rnd(kand.length)] : null;
+      if (x) t2.buchungStornieren(x.id, '2025-12-31');
+    } else {
+      const z = t2r.prepare(`SELECT id FROM buchungen WHERE haben_id = ? AND soll_id = ? LIMIT 1`).get(k2, h.bank);
+      const kc = t2r.prepare(`SELECT id, betrag_ct FROM buchungen WHERE soll_id = ? ORDER BY id`).all(k2);
+      const c = kc.length ? kc[rnd(kc.length)] : null;
+      if (z && c) try { t2.zahlungZuordnen(z.id, [{ posten_id: c.id, betrag_ct: Math.min(c.betrag_ct, 1000) }]); } catch { /* more than paid */ }
+    }
+    for (const st of ['2025-06-30', '2025-12-31', '2026-06-30']) {
+      const o = t2.offenePostenKonto(k2, st);
+      const s2 = t2r.prepare(`SELECT coalesce(sum(CASE WHEN soll_id = ?1 THEN betrag_ct ELSE -betrag_ct END), 0) AS s FROM buchungen WHERE (soll_id = ?1 OR haben_id = ?1) AND datum <= ?2`).get(k2, st).s;
+      if (o.summe_ct !== s2 || o.offen.some((x) => x.offen_ct <= 0 || x.offen_ct > x.soll_ct) || o.guthaben_ct < 0) fehler++;
+    }
+  }
+  return fehler;
+}
+if (process.env.TESTLAUF_FOLGEN) {
+  for (const saat of process.env.TESTLAUF_FOLGEN.split(',')) console.log(`Folge ${saat}: ${zufallsfolge(Number(saat))}`);
+  process.exit(0);
+}
+const zufallsfolgen = Promise.all([0, 1, 2, 3].map((i) => SAATEN.filter((_, j) => j % 4 === i)).filter((x) => x.length).map((teil) => new Promise((fertig) => {
+  require('node:child_process').execFile(process.execPath, [__filename], { env: { ...process.env, TESTLAUF_FOLGEN: teil.join(',') } }, (e, aus, fehlerAus) => fertig(e ? `${e.message}${fehlerAus}` : aus));
+}))).then((teile) => teile.join('').trim().split('\n').sort());
+
 // A module of the screens (TypeScript) for checks without a browser: Node strips the types (stripTypeScriptTypes), its
 // imports are left out – what the checked functions need of them comes in as `umgebung`.
 function oberflaechenModul(datei, namen, umgebung = {}) {
@@ -78,44 +126,6 @@ function mietshaus(t, { bezeichnung = 'Testhaus', art = 'miete', bundesland = 'B
   gleich('B-02 Summe offen − Guthaben = Kontosaldo', op.summe_ct, saldo('2026-03-31'));
   gleich('B-02/F-004 stornierte Forderung ist nicht offen, die echten Monate bleiben offen', op.offen.map((o) => o.monat), ['2026-01', '2026-03']);
 
-  // Random sequences of charges, payments, part payments, refunds and cancellations: the sum always matches the balance.
-  // Eight fixed seeds (reproducible); TESTLAUF_SAAT tries another one.
-  let fehler = 0;
-  for (const saat of process.env.TESTLAUF_SAAT ? [Number(process.env.TESTLAUF_SAAT)] : [3, 4, 5, 7, 9, 13, 19, 22]) {
-  let zufall = saat;
-  const rnd = (n) => { zufall = (zufall * 1103515245 + 12345) % 2147483648; return zufall % n; };
-  const t2r = open(':memory:');
-  const t2 = api(t2r);
-  const h = mietshaus(t2, { bezeichnung: 'Zufallshaus' });
-  const e2 = t2.save('einheiten', { objekt_id: h.ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
-  const v2 = t2.save('mietverhaeltnisse', { einheit_id: e2, person_id: t2.save('personen', { anrede: 'Herr', vorname: 'Z', nachname: 'Zufall' }), beginn: '2025-01-01', kaltmiete_ct: 40000 });
-  t2.sollstellung(h.ob, '2025-01', '2026-06');
-  const k2 = t2.kontoVon('miete', v2).id;
-  const ertrag = t2.konten(h.ob).find((x) => x.klasse === 'einnahme').id;
-  for (let i = 0; i < 120; i++) {
-    const d = `2025-${String(1 + rnd(12)).padStart(2, '0')}-${String(1 + rnd(28)).padStart(2, '0')}`;
-    const a = rnd(5);
-    if (a === 0) t2.buchen({ objekt_id: h.ob, datum: d, text: 'Zahlung', positionen: [{ soll_id: h.bank, haben_id: k2, betrag_ct: 1000 + rnd(60000) }] });
-    else if (a === 1) t2.buchen({ objekt_id: h.ob, datum: d, text: 'Rückzahlung', positionen: [{ soll_id: k2, haben_id: h.bank, betrag_ct: 100 + rnd(5000) }] });
-    else if (a === 2) t2.buchen({ objekt_id: h.ob, datum: d, text: 'Gebühr', positionen: [{ soll_id: k2, haben_id: ertrag, betrag_ct: 500 + rnd(2000) }] });
-    else if (a === 3) {
-      const kand = t2r.prepare(`SELECT id FROM buchungen b WHERE (soll_id = ?1 OR haben_id = ?1) AND storno_von IS NULL AND NOT EXISTS (SELECT 1 FROM buchungen s WHERE s.storno_von = b.id) ORDER BY id`).all(k2);
-      const x = kand.length ? kand[rnd(kand.length)] : null;
-      if (x) t2.buchungStornieren(x.id, '2025-12-31');
-    } else {
-      const z = t2r.prepare(`SELECT id FROM buchungen WHERE haben_id = ? AND soll_id = ? LIMIT 1`).get(k2, h.bank);
-      const kc = t2r.prepare(`SELECT id, betrag_ct FROM buchungen WHERE soll_id = ? ORDER BY id`).all(k2);
-      const c = kc.length ? kc[rnd(kc.length)] : null;
-      if (z && c) try { t2.zahlungZuordnen(z.id, [{ posten_id: c.id, betrag_ct: Math.min(c.betrag_ct, 1000) }]); } catch { /* more than paid */ }
-    }
-    for (const st of ['2025-06-30', '2025-12-31', '2026-06-30']) {
-      const o = t2.offenePostenKonto(k2, st);
-      const s2 = t2r.prepare(`SELECT coalesce(sum(CASE WHEN soll_id = ?1 THEN betrag_ct ELSE -betrag_ct END), 0) AS s FROM buchungen WHERE (soll_id = ?1 OR haben_id = ?1) AND datum <= ?2`).get(k2, st).s;
-      if (o.summe_ct !== s2 || o.offen.some((x) => x.offen_ct <= 0 || x.offen_ct > x.soll_ct) || o.guthaben_ct < 0) fehler++;
-    }
-  }
-  }
-  gleich('B-02/F-015 Zufallsfolgen (8 Saaten): Summe = Saldo, jeder Posten 0 < offen ≤ Soll', fehler, 0);
   // F-015: 34.20 € paid out without any credit are owed – an open item, so the account and the list agree.
   const t3r = open(':memory:'); const t3 = api(t3r); const h3 = mietshaus(t3, { bezeichnung: 'Auszahlhaus' });
   const v3 = t3.save('mietverhaeltnisse', { einheit_id: t3.save('einheiten', { objekt_id: h3.ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 }),
@@ -2392,6 +2402,8 @@ async function belegeingang() {
       ['email:rechnung-12.pdf', 'email:E-Mail Zählerstand_ 4711.txt']);
     gleich('E-18 Mail: Absender und Betreff als Zusammenfassung, Titel ohne Kennung', gespeichert.map((d) => [d.titel, d.zusammenfassung]),
       [['rechnung-12', 'E-Mail von Erika Erfunden <erika@example.invalid> vom 10.12.2026: Rechnung 12/2026'], ['E-Mail Zählerstand_ 4711', 'E-Mail von Erika Erfunden <erika@example.invalid> vom 10.12.2026: Zählerstand: 4711']]);
+    gleich('E-25 Mail: Text und Adresse bleiben beim Dokument; unlesbarer Text hält den Anhang nicht auf', gespeichert.map((d) => [d.mail.von, d.mail.betreff, d.mail.text]),
+      [['erika@example.invalid', 'Rechnung 12/2026', ''], ['erika@example.invalid', 'Zählerstand: 4711', 'Stand heute 4711']]);
     gleich('E-18 Mail: letzte UID gemerkt, kein Fehler', [einst.mail_letzte_uid, einst.mail_uidvalidity, einst.mail_letzter_fehler], ['6', '7', '']);
     importiert.length = 0;
     gleich('E-18 Mail: zweiter Abruf holt nichts doppelt', [await e.mailAbrufen(), importiert], [{ neu: 0, mails: 0 }, []]);
@@ -2696,6 +2708,103 @@ async function belegeingang() {
   gleich('E-22 Gesamtbetrag verteilen', [verteilen(10000, [1, 1, 1]).reduce((a, b) => a + b, 0), verteilen(10000, [3000, 2000]), verteilen(1, [1, 1]).reduce((a, b) => a + b, 0), verteilen(10000, [0, 0])], [10000, [6000, 4000], 1, [10000, 0]]);
 }
 
+// E-25: kinds of letters, places in the text, learning, mail text and the prepared next steps (invented letters only).
+{
+  const m = require('./musterbriefe.cjs');
+  const quote = (satz) => { const { z } = m.messen(satz); return z; };
+  // A to C are regression sets: the rules were written for them. D and E keep the misses of a first look (see musterbriefe.cjs).
+  for (const [n, satz] of [['A', m.SATZ_A], ['B', m.SATZ_B], ['C', m.SATZ_C]]) {
+    const z = quote(satz);
+    gleich(`E-25 Satz ${n}: Art, Person, Haus, Datum und Frist aller Briefe`, [z.art, z.person, z.haus, z.datum, z.frist, z.frist_falsch], [satz.length, z.person_von, satz.length, satz.length, z.frist_von, 0]);
+  }
+  for (const [n, satz, art] of [['D', m.SATZ_D, 10], ['E', m.SATZ_E, 20]]) {
+    const z = quote(satz);
+    gleich(`E-25 Satz ${n}: mindestens ${art} Arten richtig, höchstens eine falsch, keine falsche Frist`, [z.art >= art, z.art_falsch <= 1, z.frist_falsch], [true, true, 0]);
+  }
+
+  const B = require('../electron/briefart.cjs');
+  gleich('E-25 ausgeschriebenes Datum, unmögliches nicht', B.daten('Berlin, 1. Dezember 2026 und 31.02.2026').map((x) => x.iso), ['2026-12-01']);
+  gleich('E-25 Frist in Tagen gilt als unsicher', B.frist('Bitte binnen 14 Tagen.', '2026-12-01', true), { iso: '2026-12-15', wort: 'binnen 14 Tagen', sicher: false });
+  gleich('E-25 Gültigkeit eines Angebots ist keine Frist', B.frist('Das Angebot ist gültig bis 31.01.2027.', '2026-12-01', true), null);
+  gleich('E-25 mehrere Arten möglich → bitte prüfen', (({ art, sicher, auch }) => [art, sicher, auch])(B.briefart('Anna Muster\n\nich widerspreche der Abrechnung und bitte um Belegeinsicht.')), ['Widerspruch', false, ['Belegeinsicht']]);
+  gleich('E-25 freie Formulierung nur als Vorschlag', B.briefart('Anna Muster\n\nunser Bad wird nicht mehr richtig warm.')?.sicher, false);
+  gleich('E-25 Bestätigung einer Kündigung ist keine', B.briefart('Bestätigung Ihrer Kündigung\nwir bestätigen den Eingang Ihrer Kündigung.')?.art ?? null, null);
+  gleich('E-25 neue IBAN mit altem Wert daneben', B.kontaktdaten('Neue IBAN: DE02 1203 0000 0000 2020 51', { iban: 'DE89370400440532013000' }), [{ feld: 'iban', alt: 'DE89370400440532013000', neu: 'DE02120300000000202051' }]);
+
+  const { open, api } = require('../electron/db.cjs');
+  const t = api(open(':memory:'));
+  const haus = t.neuesObjekt({ bezeichnung: 'Lindenhaus', art: 'miete', strasse: 'Lindenstraße 5', plz: '10115', ort: 'Berlin' });
+  const haus2 = t.neuesObjekt({ bezeichnung: 'Hofgebäude', art: 'miete', strasse: 'Lindenstraße 50', plz: '10115', ort: 'Berlin' });
+  const whg = t.save('einheiten', { objekt_id: haus, nr: 1, bezeichnung: 'Wohnung 1', art: 'Wohnung', wohnflaeche: 60 });
+  const person = t.save('personen', { vorname: 'Erika', nachname: 'Altmann', email: 'erika@example.org' });
+  const vertrag = t.save('mietverhaeltnisse', { einheit_id: whg, person_id: person, beginn: '2020-01-01', kaltmiete_ct: 60000 });
+  let nr = 0;
+  const lies = (text, extra = {}) => {
+    const { id } = t.dokumentNeu({ titel: `Brief ${++nr}`, datei: `b${nr}.pdf`, name: `Brief ${nr}.pdf`, groesse: 1, sha256: `b${nr}`, status: 'postfach' });
+    if (extra.mail) t.dokumentSpeichern({ id, mail: extra.mail });
+    t.analyseSpeichern(id, text, 1, false);
+    return t.dokument(id);
+  };
+  gleich('E-25 „Lindenstraße 50“ ist nicht „Lindenstraße 5“', lies('Rechnung Nr. 7\nObjekt: Lindenstraße 50\nGesamtbetrag 10,00 €').objekt_id, haus2);
+
+  const k = lies('Erika Altmann\nLindenstraße 5\n\nBerlin, 1. Dezember 2026\n\nKündigung\nhiermit kündige ich zum 28.02.2027.');
+  const sk = t.dokumentSchritte(k.id);
+  gleich('E-25 Kündigung: Art, Datum des Briefs, Absender ist der Mieter, Wohnung', [k.typ, k.datum, k.absender, k.einheit_id, k.faellig], ['Kündigung', '2026-12-01', 'Erika Altmann', whg, null]);
+  gleich('E-25 Kündigung: nächster Schritt vorbereitet, nichts ausgeführt', [sk.kuendigung.vertrag_id, sk.kuendigung.wunsch, sk.brief.an, t.get('mietverhaeltnisse', vertrag).ende], [vertrag, '2027-02-28', `m${vertrag}`, null]);
+  const st = t.dokumentFundstellen(k.id);
+  gleich('E-25 Fundstelle des Datums: Zeile und Wort', [st.datum.wort, st.datum.zeile, st.datum.sicher], ['1. Dezember 2026', 'Berlin, 1. Dezember 2026', true]);
+  t.dokumentSpeichern({ id: k.id, datum: '2026-11-30' });
+  gleich('E-25 korrigierter Wert, der nicht im Text steht', t.dokumentFundstellen(k.id).datum, { sicher: false, grund: 'Steht so nicht im Text' });
+
+  const { fundstellen } = require('../electron/fundstellen.cjs');
+  gleich('E-25 Fundstelle einer verlesenen IBAN (O statt 0): Stelle gezeigt, bitte prüfen', (({ wort, sicher }) => [wort, sicher])(fundstellen('IBAN DEO2 1203 0000 0000 2020 51', { iban: 'DE02120300000000202051' }).iban), ['DEO2 1203 0000 0000 2020 51', false]);
+  gleich('E-25 Betrag: die Summe, nicht die gleiche Zahl in der Position; 11.840,20 ist nicht 1.840,20', [fundstellen('Dachrinne 357,00\nGesamtbetrag 357,00 EUR', { betrag_ct: 35700 }).betrag.zeile, fundstellen('11.840,20', { betrag_ct: 184020 }).betrag.sicher], ['Gesamtbetrag 357,00 EUR', false]);
+  const dat = (x) => fundstellen(x, { datum: '2026-12-24' }).datum;
+  gleich('E-25 Datum ohne Beschriftung: allein in der Zeile sicher, unter mehreren zu prüfen', [dat('Testweg 1\n24.12.2026\nText').sicher, dat('Testweg 1\nam 24.12.2026 war\nund am 3. Januar 2027 auch').grund, dat('Testweg 1\n24.12.2026\nund am 03.01.2027 auch').sicher], [true, 'Mehrere Daten im Schreiben', true]);
+  const { kaesten } = oberflaechenModul('src/fundstelle.ts', ['kaesten']);
+  gleich('E-25 Markierung: über zwei Textstücke, Leerzeichen zählen nicht, richtige Zeile',
+    kaesten([{ t: 'Pos 357,00', x: 0, y: 0, b: 1, h: 0.1 }, { t: 'Gesamt 35', x: 0, y: 0.5, b: 0.8, h: 0.1 }, { t: '7,00', x: 0.8, y: 0.5, b: 0.2, h: 0.1 }], { zeile: 'Gesamt 357,00', wort: '357,00', sicher: true }).map((k) => [+k.x.toFixed(2), k.y, +k.b.toFixed(2)]),
+    [[0.6, 0.5, 0.2], [0.8, 0.5, 0.2]]);
+
+  const v1 = t.vorgangAusDokument(k.id, sk.vorgang), v2 = t.vorgangAusDokument(k.id, sk.vorgang);
+  gleich('E-25 Vorgang aus dem Schreiben: Haus, Wohnung, Person; ein zweiter Klick legt keinen zweiten an',
+    [v1 === v2, (({ objekt_id, einheit_id, person_id, titel }) => [objekt_id, einheit_id, person_id, titel])(t.get('vorgaenge', v1)), t.dokument(k.id).vorgang_id], [true, [haus, whg, person, 'Kündigung – Erika Altmann'], v1]);
+  const anw = lies('Kanzlei Beispiel\nRechtsanwälte\n\nDatum: 01.12.2026\nMandantin Erika Altmann, Lindenstraße 5\nBitte antworten Sie bis zum 15.12.2026.');
+  gleich('E-25 Anwalt: dringend, mit Frist', (({ prioritaet, faellig }) => [prioritaet, faellig])(t.dokumentSchritte(anw.id).vorgang), [1, '2026-12-15']);
+
+  const foto = lies('', { mail: { von: 'ERIKA@example.org', betreff: 'Heizung', text: 'die Heizung ist seit gestern kaputt.' } });
+  gleich('E-25 Foto ohne Text: Art, Person und Wohnung aus der E-Mail', [foto.typ, foto.person_id, foto.einheit_id, foto.mail.betreff], ['Mängelanzeige', person, whg, 'Heizung']);
+
+  // Learning: the same sender with the same wrong reading, corrected by hand before.
+  const hw = (n) => `Beispiel Technik GmbH\nWerkstraße 1, 10999 Berlin\n\nRechnung Nr. ${n}\nDatum: 0${n}.12.2026\nGesamtbetrag 10${n},00 €`;
+  const h1 = lies(hw(1));
+  t.dokumentSpeichern({ id: h1.id, objekt_id: haus, status: 'abgelegt' });
+  const h2 = lies(hw(2));
+  gleich('E-25 aus der Korrektur gelernt: Haus wie beim letzten Beleg dieses Absenders', [h1.objekt_id, h2.objekt_id, t.dokumentFundstellen(h2.id).objekt_id?.grund], [null, haus, 'Wie beim letzten Schreiben dieses Absenders korrigiert']);
+  t.dokumentSpeichern({ id: h2.id, objekt_id: haus2, status: 'abgelegt' });
+  gleich('E-25 widersprechen sich die Korrekturen, wird nichts gelernt', lies(hw(3)).objekt_id, null);
+  const m1 = t.dokumentNeu({ titel: 'x', datei: 'neu.pdf', name: 'neu.pdf', groesse: 1, sha256: 'neu', status: 'postfach' }).id;
+  t.analyseSpeichern(m1, 'Rechnung Nr. 1\nGesamtbetrag 5,00 €', 1, false);
+  t.dokumentSpeichern({ id: m1, titel: 'Von Hand', faellig: '2026-12-24' });
+  t.analyseSpeichern(m1, 'Erika Altmann\nLindenstraße 5\n\nich kündige zum 28.02.2027.', 1, false);
+  gleich('E-25 neu gelesen: Vorschläge frisch, von Hand Eingetragenes bleibt', (({ typ, titel, faellig }) => [typ, titel, faellig])(t.dokument(m1)), ['Kündigung', 'Von Hand', '2026-12-24']);
+  gleich('E-25 Kündigung bleibt im Papierkorb, bis jemand sie löscht', (() => { t.dokumentLoeschen([k.id]); return t.papierkorb().find((x) => x.id === k.id)?.endgueltig_am ?? null; })(), null);
+
+  // Recorded from the letter: done is shown as done, the letter hangs on the case that was made.
+  const { seitenWahl } = require('./klickauswahl.cjs');
+  const vier = [['postfach', new Set(['A', 'G']), ['A']], ['b', new Set(['B', 'A', 'G']), ['B']], ['c', new Set(['C', 'A', 'G']), ['C']], ['d', new Set(['D', 'G']), ['D']]];
+  gleich('F-094 Klicktest: die eigene Datei einer Seite wählt sie immer, eine geteilte nicht alle', [[...seitenWahl(vier, new Set(['A'])).seiten], [...seitenWahl(vier, new Set(['G'])).seiten]], [['postfach'], []]);
+  gleich('E-25 HTML-Brief: gelesen wird, was man sieht, keine Stilangaben', require('../electron/analyse.cjs').htmlText('<html><head><title>x</title><style>@page { margin: 12mm 18mm }</style></head><body><p>Erika Altmann</p><p>Miete&nbsp;f&uuml;r 5 &lt; 6<br>Zeile&#33;</p></body></html>'), 'Erika Altmann\nMiete für 5 < 6\nZeile!');
+  const k2 = lies('Erika Altmann\nLindenstraße 5\n\nBerlin, 1. Dezember 2026\n\nhiermit kündige ich meinen Mietvertrag fristgerecht zum 28.02.2027.');
+  const { vorgang_id: mwv } = t.kuendigungErfassen({ vertrag_id: vertrag, durch: 'mieter', art: 'ordentlich', zugang: '2026-12-24', zum: '2027-03-31', dokument_id: k2.id });
+  const nach = t.dokumentSchritte(k2.id);
+  gleich('E-25 Kündigung aus dem Schreiben erfasst: als erledigt gezeigt, das Schreiben hängt am Vorgang', [nach.kuendigung.erfasst, nach.vorgang.id === mwv, t.dokument(k2.id).vorgang_id === mwv], ['2027-03-31', true, true]);
+  // One name, one building block: the class of this box must not be that of the step lists (cases, handover).
+  const fs = require('fs'), path = require('path');
+  const gestaltung = fs.readFileSync(path.join(__dirname, '../src/styles.css'), 'utf8');
+  gleich('E-25 Kasten „Nächste Schritte“ benutzt nicht die Klasse der Schrittlisten', [/className="[^"]*(?<![\w-])schritte\b/.test(fs.readFileSync(path.join(__dirname, '../src/views/Schritte.tsx'), 'utf8')), (gestaltung.match(/^\.schritte \{/gm) ?? []).length], [false, 1]);
+}
+
 // The GiroCode with the build of the QR library that the screens get (the one for `import`, not for `require`): version 2
 // lacks a function there that the other build has, which would have stopped the app while loading.
 async function girocodeWieImBrowser() {
@@ -2708,7 +2817,8 @@ async function girocodeWieImBrowser() {
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); })
   .then(belegeingang).catch((e) => { falsch++; console.log('FEHLER E-18 Belegeingang:', e); })
   .then(girocodeWieImBrowser).catch((e) => { falsch++; console.log('FEHLER GiroCode im Browser:', e.message); })
-  .then(kopierenPruefen).catch((e) => { falsch++; console.log('FEHLER F-079 Kopieren:', e); }).finally(() => {
+  .then(kopierenPruefen).catch((e) => { falsch++; console.log('FEHLER F-079 Kopieren:', e); })
+  .then(async () => gleich('B-02/F-015 Zufallsfolgen (8 Saaten): Summe = Saldo, jeder Posten 0 < offen ≤ Soll', await zufallsfolgen, SAATEN.map((x) => `Folge ${x}: 0`).sort())).finally(() => {
   console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);
   process.exitCode = falsch ? 1 : 0;
 });

@@ -1008,6 +1008,8 @@ function api(db) {
       return r;
     },
     kuendigungErfassen: (x) => {
+      // From a letter in the inbox: it must lie in the same world as the contract.
+      if (x.dokument_id) { wl.zugriff('dokument', x.dokument_id); wl.gleich(['dokument', x.dokument_id], ['einheit', get('SELECT einheit_id FROM mietverhaeltnisse WHERE id = ?', x.vertrag_id)?.einheit_id]); }
       const r = mw.kuendigungErfassen(x);
       sollNachziehen({ typ: 'miete', id: x.vertrag_id });
       return r;

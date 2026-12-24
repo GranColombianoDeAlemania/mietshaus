@@ -62,7 +62,7 @@ module.exports = function mieterwechsel({ db, all, get, tx, PERSON_NAME }) {
     },
 
     // Records the notice: end of the tenancy, the tenant change entry and a case with the next steps.
-    kuendigungErfassen: ({ vertrag_id, durch, art, zugang, zum, notiz = null }) => tx(() => {
+    kuendigungErfassen: ({ vertrag_id, durch, art, zugang, zum, notiz = null, dokument_id = null }) => tx(() => {
       if (!zum) throw new Error('Bitte das Vertragsende angeben.');
       const v = get(`SELECT m.*, e.bezeichnung AS einheit, e.objekt_id, ${PERSON_NAME} AS name FROM mietverhaeltnisse m JOIN einheiten e ON e.id = m.einheit_id
         JOIN personen p ON p.id = m.person_id WHERE m.id = ?`, vertrag_id);
@@ -85,6 +85,7 @@ module.exports = function mieterwechsel({ db, all, get, tx, PERSON_NAME }) {
         VALUES (?, ?, ?, ?, 'Mieterwechsel', 'offen', 1, ?, ?)`).run(v.objekt_id, v.person_id, v.einheit_id,
         `Mieterwechsel ${v.einheit}: Auszug ${v.name} zum ${datumDe(zum)}`, minusTage(zum, 30) < zugang ? zum : minusTage(zum, 30),
         schritte.map((x, i) => `${i + 1}. ${x}`).join('\n')).lastInsertRowid);
+      if (dokument_id) db.prepare('UPDATE dokumente SET vorgang_id = ? WHERE id = ? AND vorgang_id IS NULL').run(vorgang, dokument_id);
       return { vorgang_id: vorgang };
     }),
     kuendigungDokument: (vertragId, dokumentId) => db.prepare('UPDATE mieterwechsel SET dokument_id = ? WHERE vertrag_id = ?').run(dokumentId, vertragId),

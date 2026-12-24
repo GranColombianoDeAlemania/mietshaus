@@ -40,7 +40,7 @@ export function pdfAusJpegs(seiten: JpegSeite[]): Blob {
 
 type PdfJs = typeof import('pdfjs-dist');
 let pdfjs: Promise<PdfJs> | null = null;
-const ladePdfJs = () => (pdfjs ??= (async () => {
+export const ladePdfJs = () => (pdfjs ??= (async () => {
   const [m, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
   m.GlobalWorkerOptions.workerSrc = worker.default;
   return m;

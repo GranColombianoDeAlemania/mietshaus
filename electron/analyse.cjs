@@ -23,6 +23,13 @@ async function fotoDaten(bild) {
   } catch { return null; }
 }
 
+// What a reader sees of an HTML letter: no style sheets, scripts or tags (a line of CSS once became the sender).
+const ZEICHEN = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß', euro: '€', sect: '§', ndash: '–' };
+const htmlText = (h) => h.replace(/<!--[\s\S]*?-->/g, '').replace(/<(style|script|title)\b[\s\S]*?<\/\1\s*>/gi, '')
+  .replace(/<br\b[^>]*>|<\/(p|div|h\d|li|tr|table)\s*>/gi, '\n').replace(/<\/t[dh]\s*>/gi, ' ').replace(/<[^>]*>/g, '')
+  .replace(/&#(\d+);/g, (_, n) => (n < 0x110000 ? String.fromCodePoint(+n) : '')).replace(/&(\w+);/g, (g, n) => ZEICHEN[n] ?? g)
+  .replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+
 module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig, tessdata = path.join(__dirname, '..', 'resources', 'tessdata'),
   cacheOrdner = path.join(os.tmpdir(), 'mietshaus-ocr') }) {
   let ocrWorker = null;
@@ -52,10 +59,16 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
     const zeilen = [];
     for (const b of data.blocks ?? []) for (const p of b.paragraphs ?? []) for (const l of p.lines ?? []) {
       const t = (l.text ?? '').trim();
-      if (t) zeilen.push({ text: t, y: l.bbox.y0, hoehe: l.bbox.y1 - l.bbox.y0, links: l.bbox.x0 });
+      if (t) zeilen.push({ text: t, y: l.bbox.y0, hoehe: l.bbox.y1 - l.bbox.y0, links: l.bbox.x0, rechts: l.bbox.x1 });
     }
     return { text: data.text ?? '', zeilen };
   }
+
+  // The lines of a scanned page as shares of its size (0–1), to mark a value in the original at any zoom.
+  const stellenVon = (bild, zeilen, seite) => {
+    const m = bildmasse.masse(bild);
+    return m ? zeilen.map((z) => ({ s: seite, t: z.text, x: z.links / m.breite, y: z.y / m.hoehe, b: (z.rechts - z.links) / m.breite, h: z.hoehe / m.hoehe })) : [];
+  };
 
   // Reads one stored document: returns its text, page count and whether OCR was needed.
   async function lesen(datei) {
@@ -65,6 +78,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
       const r = await pdfLesen(fs.readFileSync(voll));
       let ocrNoetig = false;
       let layout = null;
+      const stellen = [];
       const seiten = [];
       for (const s of r.seiten) {
         // Pages without a text layer are scans: their rendering is recognised and kept as a preview for Claude.
@@ -75,6 +89,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
           fs.writeFileSync(path.join(vorschauOrdner(), `${path.parse(datei).name}-${s.nr}.png`), png);
           const o = await ocr(png);
           if (!seiten.length) layout = o.zeilen;
+          stellen.push(...stellenVon(png, o.zeilen, s.nr));
           seiten.push(o.text);
         } else seiten.push(s.text);
       }
@@ -82,20 +97,25 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
       const e = r.xml ? erechnung.lesen(r.xml) : null;
       // Scanned pages past the OCR limit are named in the text, so a search does not silently miss them.
       const rest = r.ohneOcr ? `\n\f\n[${r.ohneOcr} weitere gescannte Seite(n) ohne Texterkennung – nur die ersten Seiten werden gelesen.]` : '';
-      return { text: seiten.join('\n\f\n') + rest + (e ? `\n\f\n${erechnung.alsText(e)}` : ''), seiten: r.seiten.length, ocr: ocrNoetig, erechnung: e, layout };
+      return { text: seiten.join('\n\f\n') + rest + (e ? `\n\f\n${erechnung.alsText(e)}` : ''), seiten: r.seiten.length, ocr: ocrNoetig, erechnung: e, layout, stellen };
     }
     if (BILDER.has(ext)) {
       const bild = fs.readFileSync(voll);
       bildmasse.pruefen(bild);
       const o = await ocr(bild);
-      return { text: o.text, seiten: 1, ocr: true, layout: o.zeilen, foto: await fotoDaten(bild) };
+      // A photo with a rotation flag is shown turned, but read as stored: its places would not fit.
+      const gedreht = await require('exifr').orientation(bild).catch(() => 1);
+      return { text: o.text, seiten: 1, ocr: true, layout: o.zeilen, foto: await fotoDaten(bild), stellen: (gedreht ?? 1) === 1 ? stellenVon(bild, o.zeilen, 1) : null };
     }
     if (ext === '.xml') {
       const xml = fs.readFileSync(voll, 'utf8');
       const e = erechnung.lesen(xml);
       if (e) return { text: erechnung.alsText(e), seiten: 1, ocr: false, erechnung: e };
     }
-    if (TEXT.has(ext)) return { text: fs.readFileSync(voll, 'utf8').slice(0, 2_000_000), seiten: 1, ocr: false };
+    if (TEXT.has(ext)) {
+      const roh = fs.readFileSync(voll, 'utf8').slice(0, 2_000_000);
+      return { text: /^\.html?$/.test(ext) ? htmlText(roh) : roh, seiten: 1, ocr: false };
+    }
     return { text: '', seiten: null, ocr: false };
   }
 
@@ -111,7 +131,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
           try {
             db.analyseBeginnen?.(d.id);
             const r = await lesen(d.datei);
-            db.analyseSpeichern(d.id, r.text, r.seiten, r.ocr, r.erechnung ?? null, r.layout ?? null, r.foto ?? null);
+            db.analyseSpeichern(d.id, r.text, r.seiten, r.ocr, r.erechnung ?? null, r.layout ?? null, r.foto ?? null, r.stellen ?? null);
           } catch (e) {
             db.analyseFehler(d.id, String(e?.message ?? e));
           }
@@ -213,6 +233,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
   };
 };
 
+module.exports.htmlText = htmlText;
 module.exports.heicZuJpeg = (...a) => heicZuJpeg(...a);
 
 // HEIC/HEIF → JPEG, or null when it cannot be converted (the file is then kept as it is).

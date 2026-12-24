@@ -189,3 +189,24 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **PDF:** Inhalt der Vergleichsseite angesehen, nicht die fertige PDF-Datei.
 - **Klicktest für das Release (Version 0.38.0, voll):** 149 Seiten, 1103 Knöpfe, 219 Dialoge, 0 Fehler; am Handy 114 Seiten auf Breite gemessen, keine zu breit (vorher 12 Fehler).
 - **Nicht im Klicktest:** der Angebotsvergleich, denn dessen Beispieldaten enthalten keine Angebote. Belegt ist er durch den Testlauf (E-24) und von Hand im Browser.
+
+## Posteingang: Schreiben erkennen, Original daneben, nächste Schritte (E-25, 2026-12-24, nicht veröffentlicht)
+- **Neu:** elf Briefarten mit Frist, Person und Wohnung; Original neben dem Formular mit Zoom, Drehen und „Groß“; Fundstelle beim Überfahren; „Bitte prüfen“ mit Grund; E-Mail-Text bleibt erhalten; „Nächste Schritte“.
+- **Behoben:** F-088 bis F-094.
+- **Trefferquote der Briefart, alte Regeln gegen ersten Lauf der neuen:**
+
+  | Satz | Schreiben | alt richtig | neu richtig | neu falsch | neu offen |
+  |---|---|---|---|---|---|
+  | C | 32 | 7 | 19 | 1 | 12 |
+  | D | 16 | 1 | 2 | 1 | 13 |
+  | E | 30 | 6 | 20 | 1 | 9 |
+
+  Maßgeblich ist Satz E. Firmen, Behörden und Anwälte: 14 von 14. Frei formulierte Mieterbriefe: 6 von 16, der Rest überwiegend „bitte prüfen“.
+- **Grenzen dieser Zahlen:** Alle Schreiben sind erfunden und von derselben Hand wie die Regeln. Bei echten Briefen kann es anders aussehen. Satz A (60) und B (48) dienten dem Bauen und sind jetzt Rückfalltests; ihre 100 % sind keine Trefferquote. Nach dem Schließen von Wortlücken erreicht E 24 und D 10; auch das zählt nicht als Quote.
+- **Andere Angaben (Satz A, alt → neu):** Wohnung 0 von 28 → 28 von 28, Datum 45 von 60 → 60 von 60, falsche Fristen 1 → 0.
+- **Handgriffe (Klick, Auswahl oder Eingabe je eins; „vorher“ am alten Code abgelesen, „nachher“ im Browser durchgespielt):** Kündigung bis Bestätigungsschreiben und Ablage etwa 10 → 5. Antwort auf einen Widerspruch bis zum vorbelegten Brief etwa 8 → 2. Neue IBAN übernehmen etwa 9 → 3.
+- **Im Browser durchgespielt, erfundene Daten:** Kündigung erfasst, Vorgang aus Mail angelegt, Antwortbrief geöffnet, IBAN übernommen, Beleg gebucht; bei 1440, 1190 und 375 px, dunkel in einem Stil.
+- **Tests schneller:** Die acht Zufallsfolgen im Testlauf laufen in vier Prozessen, mit denselben Startwerten und Prüfungen (84 s → 69 s).
+- **Tests:** Rechentest 816, Sicherung 31, Claude 37, Server 297, FinTS 23, Testlauf 541, alle grün.
+- **Klicktest (Auswahl, mit Postfach, Archiv, Rechnungen):** 0 Fehler.
+- **Nicht geprüft:** echte Schreiben, Zwei-Finger-Zoom auf einem echten Gerät, Empfang über ein echtes E-Mail-Postfach, Lesen über die Claude-Verbindung.

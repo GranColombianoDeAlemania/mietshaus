@@ -1,5 +1,5 @@
 // Document inbox, archive with full-text search and the invoice overview.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { betrag, call, datum, diesesJahr, euro, fehler, heute, inTagen, parseCent, personName, zahl, type Row, objekteDerWelt } from '../api';
 import { useLoad } from '../useLoad';
 import { Dialog, Fenster, FensterTitel, KontoSelect, Leer } from '../ui';
@@ -13,6 +13,9 @@ import { seitenBearbeiten, seitenTauglich } from '../Seiten';
 import { SYMBOL } from '../icons';
 import { Arbeitskorb } from '../Arbeitskorb';
 import { Bild } from '../Symbol';
+import { dokUrl, istBild, Original } from '../Original';
+import type { Fundstelle } from '../fundstelle';
+import { Schritte } from './Schritte';
 import { belegDaten, belegWerte, BetraegeUndPositionen, Rechnungssteller, type BelegWerte } from './Beleg';
 
 const RECHNUNGSARTEN = ['Rechnung', 'Gutschrift', 'Mahnung', 'Angebot'];
@@ -28,8 +31,7 @@ export async function inPapierkorb(docs: Row[]) {
   return true;
 }
 
-const istBild = (datei: string) => /\.(png|jpe?g|gif|webp|bmp|tiff?)$/i.test(datei);
-export const dokUrl = (datei: string) => `/dateien/dokument/${encodeURIComponent(datei)}`;
+export { dokUrl };
 
 // Readable view of an e-invoice (XRechnung has no visual layout of its own).
 export function ERechnungAnsicht(props: { e: Row }) {
@@ -67,20 +69,28 @@ export function ERechnungAnsicht(props: { e: Row }) {
   );
 }
 
-export function Vorschau(props: { datei: string; id?: number }) {
-  const xml = /\.xml$/i.test(props.datei);
-  const [d] = useLoad<Row | null>(() => (xml && props.id ? call('dokument', props.id) : Promise.resolve(null)), [props.id, xml]);
-  if (xml && d?.erechnung) return <div className="vorschau"><ERechnungAnsicht e={JSON.parse(d.erechnung)} /></div>;
-  if (istBild(props.datei)) return <div className="vorschau"><img src={dokUrl(props.datei)} /></div>;
-  if (/\.(mp4|m4v|mov|webm)$/i.test(props.datei)) return <div className="vorschau"><video src={dokUrl(props.datei)} controls playsInline preload="metadata" style={{ maxWidth: '100%', maxHeight: '100%' }} /></div>;
-  if (/\.pdf$/i.test(props.datei)) return <iframe className="vorschau" src={dokUrl(props.datei)} />;
-  return <div className="vorschau leerseite"><p>Keine Vorschau für diesen Dateityp.</p><button onClick={() => window.hv.dokumentOeffnen(props.datei)}>Mit Standardprogramm öffnen</button></div>;
+// The original with the form beside it; „Groß“ gives both the whole window. The form reports the field under the pointer
+// (or the one being edited), the original marks where its value was read.
+export function OriginalUndFormular(props: { id: number; datei: string; klasse: string; postfach?: boolean; oben?: ReactNode; onFertig: () => void }) {
+  const [d] = useLoad<Row>(() => call('dokument', props.id), [props.id]);
+  const [marke, setMarke] = useState<Fundstelle | null>(null);
+  const [gross, setGross] = useState(false);
+  const xml = /\.xml$/i.test(props.datei) && d?.erechnung ? <ERechnungAnsicht e={JSON.parse(d.erechnung)} /> : undefined;
+  return (
+    <div className={`${props.klasse}${gross ? ' orig-gross' : ''}`}>
+      <Original datei={props.datei} layout={d?.layout} marke={marke} gross={gross} onGross={setGross} ansicht={xml} />
+      <div className="dok-rechts">
+        {props.oben}
+        <DokumentFormular key={`${props.id}${d?.analyse ?? ''}`} id={props.id} postfach={props.postfach} onFertig={props.onFertig} onMarke={setMarke} />
+      </div>
+    </div>
+  );
 }
 
 const analyseText = (a: string) => (a === 'offen' || a === 'läuft' ? 'wird gelesen…' : a === 'fertig' ? '' : 'Lesen fehlgeschlagen');
 
 // Edit form for one document, used in the inbox and the archive.
-function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: boolean }) {
+function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: boolean; onMarke: (f: Fundstelle | null) => void }) {
   const [d, ladeD] = useLoad<Row>(() => call('dokument', props.id), [props.id]);
   const [typen] = useLoad<string[]>(() => call('dokumentTypen'), []);
   const [objekte] = useLoad<Row[]>(objekteDerWelt, []);
@@ -89,6 +99,8 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
   const [f, setF] = useState<Row | null>(null);
   const [w, setW] = useState<BelegWerte | null>(null);
   const [buchen, setBuchen] = useState(false);
+  const [stellen] = useLoad<Record<string, Fundstelle>>(() => call('dokumentFundstellen', props.id), [props.id, d?.analyse]);
+  const [fokus, setFokus] = useState<string | null>(null);
   const [vorschlag] = useLoad<Row | null>(() => (props.postfach ? call('rechnungWieBisher', props.id) : Promise.resolve(null)), [props.id, d?.analyse, d?.objekt_id, d?.typ]);
 
   useEffect(() => {
@@ -130,9 +142,33 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
   // A copy of an invoice that is filed or booked already: it can only go to the recycle bin (db: duplikatSperre).
   const kopie = d.duplikat && d.status !== 'abgelegt' && (d.duplikat.status === 'abgelegt' || d.duplikat.buchung_id) ? d.duplikat : null;
 
+  // Where a value stands in the original: marked while the pointer is over the field or it is being edited (tapped).
+  const zeigen = (k: string) => {
+    const s = stellen?.[k];
+    return {
+      onMouseEnter: () => props.onMarke(s?.wort ? s : null), onMouseLeave: () => props.onMarke(fokus && stellen?.[fokus]?.wort ? stellen[fokus] : null),
+      onFocus: () => { setFokus(k); props.onMarke(s?.wort ? s : null); }, onBlur: () => { setFokus(null); props.onMarke(null); },
+      className: s?.wort ? 'hat-stelle' : undefined,
+    };
+  };
+  // Why a value needs a look; gone once the user has changed it.
+  const unveraendert = (k: string) => (k === 'betrag' ? parseCent(f.betrag || '') === d.betrag_ct : (f[k] || null) === (d[k] ?? null));
+  const pruefen = (k: string) => {
+    const s = stellen?.[k];
+    const grund = s?.grund && unveraendert(k) && d.status === 'postfach';
+    // Narrow screens: the original has scrolled away while a field is edited, so the line read stands below it (CSS shows it only there).
+    const zeile = fokus === k && s?.wort ? s.zeile || s.wort : null;
+    if (!s || (!grund && !zeile)) return null;
+    return <>
+      {grund && <span className={s.sicher ? 'stelle-grund' : 'stelle-grund offen'}>{s.sicher ? '' : 'Bitte prüfen: '}{s.grund}</span>}
+      {zeile && <span className="stelle-grund stelle-zeile">Im Original: „{zeile.trim().slice(0, 120)}“</span>}
+    </>;
+  };
+  const feld = (k: string, breit = false) => { const z = zeigen(k); return { ...z, className: [breit && 'breit', z.className].filter(Boolean).join(' ') || undefined }; };
   const text = (k: string, l: string, typ = 'text') => (
-    <label key={k}>{l}<input type={typ} value={f[k] ?? ''} onChange={(e) => set(k, e.target.value)} /></label>
+    <label key={k} {...feld(k)}>{l}<input type={typ} value={f[k] ?? ''} onChange={(e) => set(k, e.target.value)} />{pruefen(k)}</label>
   );
+  const artOffen = props.postfach && d.analyse === 'fertig' && !f.typ;
 
   return (
     <div className="dokformular">
@@ -149,18 +185,28 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
           {' '}<button className="link" onClick={async () => { if (await inPapierkorb([d])) props.onFertig(); }}>Dieses in den Papierkorb</button>
         </div>
       )}
+      {d.mail?.text && (
+        <details className="mailtext klein" open={!d.typ || undefined}>
+          <summary>E-Mail{d.mail.name || d.mail.von ? ` von ${d.mail.name || d.mail.von}` : ''}{d.mail.betreff ? `: ${d.mail.betreff}` : ''}</summary>
+          <pre>{d.mail.text}</pre>
+        </details>
+      )}
+      {props.postfach && <Schritte dok={d} werte={f} sichern={() => speichern(undefined, false)} onGeaendert={ladeD} />}
+      {artOffen && <p className="hinweisbox klein">Die Art dieses Schreibens ist nicht eindeutig. Bitte oben auswählen – oder in Claude Desktop, falls verbunden: „Lies das Dokument „{d.titel}“ im Mietshaus-Postfach und schlage Art und nächsten Schritt vor“. Erst dann geht der Text an Claude.</p>}
       <div className="maske zwei">
         <label className="breit">Titel<input value={f.titel ?? ''} onChange={(e) => set('titel', e.target.value)} /></label>
-        <label>Dokumenttyp
+        <label {...feld('typ')}>Dokumenttyp
           <select value={f.typ ?? ''} onChange={(e) => set('typ', e.target.value)}>
             <option value="">–</option>{typen?.map((t) => <option key={t}>{t}</option>)}
           </select>
+          {pruefen('typ')}{artOffen && <span className="stelle-grund offen">Bitte prüfen: Art nicht erkannt</span>}
         </label>
         {text('datum', 'Datum', 'date')}
-        <label>Objekt
+        <label {...feld('objekt_id')}>Objekt
           <select value={f.objekt_id ?? ''} onChange={(e) => setF({ ...f, objekt_id: Number(e.target.value) || null, einheit_id: null })}>
             <option value="">– keinem Objekt –</option>{objektListe.map((o) => <option key={o.id} value={o.id}>{o.bezeichnung}</option>)}
           </select>
+          {pruefen('objekt_id')}
         </label>
         <label>Einheit
           <select value={f.einheit_id ?? ''} onChange={(e) => set('einheit_id', Number(e.target.value) || null)} disabled={!f.objekt_id}>
@@ -172,16 +218,17 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
             <option value="">– keinem Projekt –</option>{projekte?.map((p) => <option key={p.id} value={p.id}>{p.titel}</option>)}
           </select>
         </label>
-        <label className="breit">Person
+        <label {...feld('person_id', true)}>Person
           <select value={f.person_id ?? ''} onChange={(e) => set('person_id', Number(e.target.value) || null)}>
             <option value="">–</option>{personen?.map((p) => <option key={p.id} value={p.id}>{personName(p)}</option>)}
           </select>
+          {pruefen('person_id')}
         </label>
         {text('absender', 'Absender')}
         {text('betrag', 'Betrag (€)')}
-        {text('rechnungsnr', 'Rechnungs-/Aktenzeichen')}
+        {text('rechnungsnr', 'Rechnungs-/\u200bAktenzeichen')}
         {text('faellig', 'Fällig am', 'date')}
-        <label className="breit">IBAN<input value={f.iban ?? ''} onChange={(e) => set('iban', e.target.value)} /></label>
+        <label {...feld('iban', true)}>IBAN<input value={f.iban ?? ''} onChange={(e) => set('iban', e.target.value)} />{pruefen('iban')}</label>
         <label className="breit">Zusammenfassung / Notiz<textarea rows={2} value={f.zusammenfassung ?? f.notiz ?? ''} onChange={(e) => set('zusammenfassung', e.target.value)} /></label>
         {f.stichworte && <p className="breit chips klein" title="Von der lokalen Bildsuche erkannt – die Suche findet das Foto mit diesen Wörtern">Im Bild erkannt: {f.stichworte.split(', ').map((w: string) => <span key={w} className="chip">{w}</span>)}</p>}
       </div>
@@ -252,7 +299,7 @@ function Belegbuchung(props: { dok: Row; onFertig: (buchungId: number) => void; 
       {t?.p35a_konto && <p className="klein hinweis">{t.p35a_ct != null
         ? `Davon Arbeits- und Fahrtkosten für § 35a: ${euro(t.p35a_ct)}.`
         : 'Arbeitsanteil unbekannt – die Rechnung zählt in der Abrechnung voll für § 35a. Oben eintragen, wenn Material dabei ist.'}</p>}
-      <div className="maske">
+      <div className="maske zwei">
         <label className="breit">Kostenart<KontoSelect konten={konten ?? []} klassen={['kosten', 'ruecklage', 'einnahme']} value={kosten} onChange={setKosten} /></label>
         <label>{gutschrift ? 'Eingang auf' : 'Bezahlt von'}<KontoSelect konten={konten ?? []} klassen={['geld']} value={geld} onChange={setGeld} /></label>
         <label>Buchungsdatum<input type="date" value={datumB} onChange={(e) => setDatumB(e.target.value)} /></label>
@@ -358,10 +405,7 @@ export function Postfach() {
               )}
             </>}
             detail={(d) => (
-              <div className="postfach-detail">
-                <Vorschau key={d.id} datei={d.datei} id={d.id} />
-                <DokumentFormular key={d.id + d.analyse} id={d.id} postfach onFertig={reload} />
-              </div>
+              <OriginalUndFormular key={d.id + d.analyse} klasse="postfach-detail" id={d.id} datei={d.datei} postfach onFertig={reload} />
             )} />
         </>
       )}
@@ -550,13 +594,11 @@ export function DokumentDialog(props: { id: number; datei?: string; onClose: () 
   return (
     <Fenster onClose={props.onClose}>
       <div className="dialog sehrbreit">
-        <div className="postfach-raster zwei">
-          {d?.datei ? <Vorschau datei={d.datei} id={props.id} /> : <div className="vorschau leerseite">Dokument nicht gefunden.</div>}
-          <div>
-            <div className="toolbar"><FensterTitel className="sr-only">{d?.titel ?? 'Dokument'}</FensterTitel><span className="spacer" /><button onClick={props.onClose}>Schließen</button></div>
-            <DokumentFormular id={props.id} onFertig={props.onClose} />
-          </div>
-        </div>
+        <FensterTitel className="sr-only">{d?.titel ?? 'Dokument'}</FensterTitel>
+        {d?.datei ? (
+          <OriginalUndFormular klasse="postfach-raster zwei" id={props.id} datei={d.datei} onFertig={props.onClose}
+            oben={<div className="toolbar"><span className="spacer" /><button onClick={props.onClose}>Schließen</button></div>} />
+        ) : <div className="vorschau leerseite">Dokument nicht gefunden.<button onClick={props.onClose}>Schließen</button></div>}
       </div>
     </Fenster>
   );
