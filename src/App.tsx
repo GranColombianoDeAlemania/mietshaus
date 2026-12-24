@@ -197,7 +197,7 @@ const SEITEN: Seite[] = [
   { id: 'buchen', label: 'Buchungen', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Buchen key={c.objekt.id} objekt={c.objekt} /> },
   { id: 'konten', label: 'Konten', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Konten key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} /> },
   { id: 'soll', label: 'Sollstellung', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Sollstellung key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} /> },
-  { id: 'op', label: 'Offene Posten', gruppe: 'Buchhaltung', objekt: true, render: (c) => <OffenePosten key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} /> },
+  { id: 'op', label: 'Offene Posten', gruppe: 'Buchhaltung', objekt: true, render: (c) => <OffenePosten key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} haeuser={c.objekte.length} /> },
   { id: 'dauerausgaben', label: 'Wiederkehrende Ausgaben', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Dauerausgaben key={c.objekt.id} objekt={c.objekt} /> },
   { id: 'darlehen', label: 'Darlehen', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Darlehen key={c.objekt.id} objekt={c.objekt} /> },
   { id: 'bank', label: 'Bank & SEPA', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Bank key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} /> },

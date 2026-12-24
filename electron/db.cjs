@@ -294,6 +294,7 @@ function api(db) {
     umlageschluessel: [['objekt', 'objekt_id']],
     konten: [['objekt', 'objekt_id']],
     zaehler: [['objekt', 'objekt_id'], ['einheit', 'einheit_id']],
+    zahler: [['konto', 'konto_id']],
     bankregeln: [['objekt', 'objekt_id'], ['konto', 'konto_id']],
     buchungsvorlagen: [['objekt', 'objekt_id'], ['konto', 'geld_id'], ['einheit', 'einheit_id']],
     dauerausgaben: [['objekt', 'objekt_id'], ['einheit', 'einheit_id'], ['konto', 'kosten_konto_id'], ['konto', 'geld_konto_id']],
@@ -422,6 +423,8 @@ function api(db) {
   const af = aufgabenModul({ db, all, get, tx, PERSON_NAME, wl });
   const pf = pflichtenModul({ db, all, get, tx, PERSON_NAME });
   const da = dauerModul({ db, all, get, tx, bh });
+  const za = require('./zahler.cjs')({ db, all, get, tx, alle: () => alles });
+  const mo = require('./monat.cjs')({ all, get, bh, alle: () => alles });
   const iv = inventarModul({ db, all, get, tx });
   const al = ablaeufeModul({ db, all, get, tx });
   const bg = begehungModul({ db, all, get, tx, ablaufStarten: al.ablaufStarten, wl });
@@ -914,7 +917,7 @@ function api(db) {
   };
 
   const alles = {
-    ...bh, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...vj, ...pr, ...kz, ...basis, ...vorschlaege,
+    ...bh, ...za, ...mo, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...vj, ...pr, ...kz, ...basis, ...vorschlaege,
     protokollRueckgaengig: rueckgaengig,
     // The notice letter and the hand-over protocol (with the meters and keys of its lists) only from the unit's world (F-060).
     kuendigungDokument: (vertragId, dokumentId) => {
@@ -1116,6 +1119,9 @@ function api(db) {
       }
       return { gebucht: n, fehler };
     },
+    // The letter of a reminder: from the house's own world; taken back, it goes to the bin with it.
+    mahnen: (x) => { begrenztPruefen(get('SELECT objekt_id FROM konten WHERE id = ?', x?.konto_id)?.objekt_id); wl.gleich(['konto', x?.konto_id], ['dokument', x?.dokument_id]); return bh.mahnen(x); },
+    mahnungZuruecknehmen: (kontoId, id) => tx(() => { const d = bh.mahnungZuruecknehmen(kontoId, id); if (d) ar.dokumentLoeschen([d]); }),
     // Bank lines paid to a loan account are booked as instalments (interest + repayment).
     bankBuchen: (objektId, geldKontoId, zeilen, lernen) => {
       // A matched invoice or project invoice only from the house's own world (F-060).

@@ -2805,6 +2805,96 @@ async function belegeingang() {
   gleich('E-25 Kasten „Nächste Schritte“ benutzt nicht die Klasse der Schrittlisten', [/className="[^"]*(?<![\w-])schritte\b/.test(fs.readFileSync(path.join(__dirname, '../src/views/Schritte.tsx'), 'utf8')), (gestaltung.match(/^\.schritte \{/gm) ?? []).length], [false, 1]);
 }
 
+// E-26: the monthly run – who pays for whom, one statement over several houses, open lines, returned debits, reminders.
+{
+  const r = open(':memory:'), t = api(r);
+  t.setzeEinstellungen({ bundesland: 'BE', auto_soll: '0' });
+  const I = (n) => 'DE' + String(n).padStart(20, '0');
+  const haus = (n, iban, art = 'miete') => { const id = t.neuesObjekt({ bezeichnung: n, art, strasse: 'Testweg 1', plz: '10115', ort: 'Berlin' }); t.save('objekte', { id, iban }); return id; };
+  const ob = haus('Haus A', I(1)), ob2 = haus('Haus B', I(1)), ob3 = haus('Haus C', I(99)), weg = haus('WEG D', I(1), 'weg');
+  const mieter = (o, nr, name, iban) => { const v = t.save('mietverhaeltnisse', { einheit_id: t.save('einheiten', { objekt_id: o, nr, bezeichnung: `W${nr}`, art: 'Wohnung', wohnflaeche: 60 }),
+    person_id: t.save('personen', { anrede: 'Frau', vorname: 'E', nachname: name, iban }), beginn: '2026-01-01', kaltmiete_ct: 75000 }); return { v, k: t.kontoVon('miete', v).id }; };
+  const falk = mieter(ob, 1, 'Falk', I(11)), berger = mieter(ob, 2, 'Berger', I(12)), hahn = mieter(ob, 3, 'Hahn', I(13)), zwei = mieter(ob2, 1, 'Zweig', I(14)), drei = mieter(ob3, 1, 'Dreher', I(15));
+  t.sollstellung(ob, '2026-10', '2026-12');
+  const giro = (o) => t.konten(o).find((k) => k.klasse === 'geld').id, bank = giro(ob);
+  let nr = 0;
+  const u = (betrag_ct, name, zweck, iban = '', datum = '2026-12-03') => ({ ref: `camt:e26-${++nr}`, datum, betrag_ct, name, zweck, iban });
+  const amt = (zweck, datum) => u(75000, 'Jobcenter Musterstadt', zweck, I(77), datum);
+  const vor = (...l) => t.bankVorschlaege(ob, l).map((x) => [x.ampel, x.konto_id]);
+  const buche = (x, konto_id) => t.bankBuchen(ob, bank, [{ ...x, konto_id, muster: x.name.toLowerCase() }], true);
+
+  gleich('F-095 Jobcenter: beim ersten Mal nur Vorschlag über den Namen', vor(amt('Kd 4711 FALK EVA')), [['gelb', falk.k]]);
+  buche(amt('Kd 4711 Lauf 998877 FALK EVA'), falk.k);
+  gleich('F-095 dieselbe Behörde für jemand anderen: nie „sicher“ beim Falschen', vor(amt('Kd 0815 BERGER EVA'), amt('Kd 0815 Lauf 998877'), amt('Miete')), [['gelb', berger.k], ['gelb', falk.k], ['gelb', falk.k]]);
+  buche(amt('Kd 4711 Lauf 112233 FALK EVA', '2026-12-04'), falk.k);
+  gleich('E-26 Kennung ist, was gleich bleibt', t.zahlerListe(falk.k).map((z) => [z.iban, z.kennung]), [[I(77), '4711']]);
+  buche(amt('Kd 0815 BERGER EVA'), berger.k);
+  gleich('E-26 danach trennt die Kennung beide sicher', vor(amt('Kd 4711'), amt('Kd 0815'), amt('Miete')), [['gruen', falk.k], ['gruen', berger.k], ['rot', null]]);
+  gleich('E-26 fremder Name trotz bekannter Kennung: prüfen', vor(amt('Kd 4711 HAHN')), [['gelb', falk.k]]);
+  gleich('E-26 Mutter zahlt: nach dem ersten Mal sicher, bei anderem Betrag prüfen', (() => { const m = () => u(75000, 'Helga Maier', 'Miete', I(78)); buche(m(), hahn.k); return vor(m(), { ...m(), betrag_ct: 70000 }); })(), [['gruen', hahn.k], ['gelb', hahn.k]]);
+  gleich('E-26 eigene IBAN des Mieters legt keinen Zahler an', (() => { buche(u(75000, 'E Hahn', 'Miete', I(13)), hahn.k); return t.zahlerListe(hahn.k).length; })(), 1);
+  gleich('E-26 Name nur als ganzes Wort („Hahnemann“ ist nicht Hahn)', vor(u(75000, 'Hahnemann Bau', 'Rueckzahlung', I(50))), [['rot', null]]);
+  const kaution = t.konten(ob).find((k) => k.kategorie === 'kaution').id;
+  buche(u(150000, 'E Falk', 'Kaution', I(11)), kaution);
+  gleich('F-095 einmal Kaution gelernt: die Miete bleibt Miete, ein anderer Betrag wird geprüft', vor(u(75000, 'E Falk', 'Miete', I(11)), u(150000, 'E Falk', 'x', I(11))), [['gruen', falk.k], ['gelb', kaution]]);
+  r.prepare("INSERT INTO bankregeln (objekt_id, muster, konto_id) VALUES (?, 'sozialamt nord', ?)").run(ob, falk.k);
+  gleich('F-095 alte Regel mit einer Behörde ist nicht mehr „sicher“', vor(u(75000, 'Sozialamt Nord', 'Miete', I(79))), [['gelb', falk.k]]);
+  gleich('E-26 Kennungen: keine Daten, Jahre, Beträge, IBANs', require('../electron/zahler.cjs').kennungen('Miete 12/2026 vom 03.12.2026 750,00 EUR DE02120300000000202051 BG 12345BG0001234 Whg 7'), ['12345BG0001234']);
+
+  // One statement over the houses on the same account.
+  gleich('E-26 Häuser eines Auszugs: nur Miethäuser, gleiches Konto erkannt; WEG bleibt für sich', [t.bankHaeuser(ob).map((h) => [h.id, h.gleiches_konto]), t.bankHaeuser(weg)], [[[ob2, true], [ob3, false]], []]);
+  const zz = u(75000, 'E Zweig', 'Miete', I(14)), ff = u(75000, 'E Falk', 'Miete', I(11));
+  gleich('E-26 Zeile landet beim passenden Haus, ohne den Schalter nicht', [t.bankVorschlaegeAlle(ob, [zz, ff], true).map((x) => [x.objekt_id, x.ampel]), t.bankVorschlaegeAlle(ob, [zz])[0].ampel], [[[ob2, 'gruen'], [ob, 'gruen']], 'rot']);
+  t.bankMerken(ob, [zz, ff]);
+  gleich('E-26 falsches Haus oder WEG: nichts gebucht', [/anderen Haus/.test(fehlerVon(() => t.bankBuchenAlle(ob, bank, [{ ...ff, konto_id: falk.k }, { ...zz, objekt_id: ob2, konto_id: berger.k }], false))), /nicht zu diesem Kontoauszug/.test(fehlerVon(() => t.bankBuchenAlle(ob, bank, [{ ...zz, objekt_id: weg, konto_id: zwei.k }], false))), t.bankOffen(ob).length], [true, true, 2]);
+  t.bankBuchenAlle(ob, bank, [{ ...zz, objekt_id: ob2, konto_id: zwei.k }], false);
+  gleich('E-26 gebucht in den Büchern des Hauses, offen bleibt der Rest', [r.prepare('SELECT objekt_id, soll_id FROM buchungen WHERE import_ref = ?').get(zz.ref), t.bankOffen(ob).map((x) => x.ref)], [{ objekt_id: ob2, soll_id: giro(ob2) }, [ff.ref]]);
+  t.bankVerwerfen(ob, ff.ref);
+  gleich('E-26 „nicht buchen“ gilt auch beim nächsten Einlesen und lässt sich zurücknehmen', (() => { t.bankMerken(ob, [ff]); const a = [t.bankOffen(ob).length, t.bankVorschlaegeAlle(ob, [ff])[0].verworfen]; t.bankVerwerfen(ob, ff.ref, false); return [...a, t.bankOffen(ob).length]; })(), [0, true, 1]);
+
+  // Returned debits and the bank's charge.
+  const rl = u(-75000, 'E Berger', 'Ruecklastschrift AM04', I(12), '2026-12-10'), geb = u(-300, 'Bank', 'Entgelt Ruecklastschrift', '', '2026-12-11');
+  const [v1, v2] = t.bankVorschlaege(ob, [rl, geb]);
+  gleich('F-097 Entgelt für eine Rücklastschrift ist keine zweite Rücklastschrift', [v1.gebuehr_ct, v2.ruecklast, t.konten(ob).find((k) => k.id === v2.konto_id)?.kategorie], [300, false, 'bank']);
+  const [v3] = t.bankVorschlaege(ob, [{ ...rl, ref: 'camt:e26-mit', betrag_ct: -75350 }]);
+  gleich('E-26 Gebühr im Betrag enthalten: getrennt vorgeschlagen', [v3.gebuehr_ct, v3.teile.map((x) => x.betrag_ct)], [350, [75000, 350]]);
+  const offenVon = (k) => t.offenePostenKonto(k, '2026-12-24');
+  const vorher = offenVon(berger.k).summe_ct;
+  t.bankBuchen(ob, bank, [v1, v2], false);
+  gleich('E-26 ohne Haken wird keine Gebühr weiterberechnet', offenVon(berger.k).summe_ct - vorher, 75000);
+  t.bankBuchen(ob, bank, [{ ...v3, gebuehr_an: true }], false);
+  const o2 = offenVon(berger.k);
+  gleich('E-26 mit Haken: eigene Forderung, kein Mietrückstand, keine Zinsen darauf', [o2.summe_ct - vorher, o2.offen.find((x) => x.text === 'Bankgebühr Rücklastschrift')?.monat, t.verzugszinsen(berger.k, '2027-06-30').posten.find((p) => p.text === 'Bankgebühr Rücklastschrift')?.ct], [150350, null, 0]);
+
+  // Reminders: the letter hangs on it, the last one can be taken back with its fee.
+  const dok = t.dokumentNeu({ titel: 'Mahnung', datei: 'mahnung-e26.pdf', name: 'mahnung-e26.pdf', groesse: 1, sha256: 'e26', objekt_id: ob }).id;
+  const m0 = offenVon(berger.k).summe_ct;
+  t.mahnen({ konto_id: berger.k, stufe: 0, gebuehr_ct: 0, frist: '2027-01-03', datum: '2026-12-23', offen_ct: m0 });
+  t.mahnen({ konto_id: berger.k, stufe: 1, gebuehr_ct: 250, frist: '2027-01-03', datum: '2026-12-24', offen_ct: m0, dokument_id: dok });
+  const zeile = () => t.offenePosten(ob, '2026-12-24', 'miete').find((x) => x.konto.id === berger.k);
+  gleich('F-096 Mahnung mit Brief; Gebühr trägt den Namen der Stufe', [zeile().konto.mahn_dokument_id, zeile().offen.some((x) => x.text === 'Gebühr 1. Mahnung')], [dok, true]);
+  const alle = t.mahnungen(berger.k);
+  gleich('E-26 nur die letzte Mahnung lässt sich zurücknehmen', fehlerVon(() => t.mahnungZuruecknehmen(berger.k, alle.at(-1).id)), 'Zurücknehmen lässt sich nur die letzte Mahnung.');
+  t.mahnungZuruecknehmen(berger.k, zeile().konto.mahnung_id);
+  gleich('E-26 zurückgenommen: Gebühr storniert, Brief im Papierkorb, Stufe wie vorher', [t.offenePostenKonto(berger.k, '2099-01-01').summe_ct, t.dokument(dok).status, zeile().konto.mahnstufe], [m0, 'papierkorb', 0]);
+
+  // Arrears settled since the last reminder: new ones start with the friendly reminder again.
+  const drk = drei.k; t.sollstellung(ob3, '2026-10', '2026-10');
+  t.mahnen({ konto_id: drk, stufe: 3, gebuehr_ct: 250, frist: '2026-10-30', datum: '2026-10-20', offen_ct: 75000 });
+  const stufeOffen = () => t.offenePosten(ob3, '2026-12-24', 'miete').find((x) => x.konto.id === drk).konto.mahnstufe_offen;
+  const s1 = stufeOffen();
+  t.buchen({ objekt_id: ob3, datum: '2026-11-02', text: 'Zahlung', positionen: [{ soll_id: giro(ob3), haben_id: drk, betrag_ct: 75000 }] });
+  t.sollstellung(ob3, '2026-12', '2026-12');
+  gleich('F-099 Mahnstufe beginnt neu, wenn das Gemahnte bezahlt ist', [s1, stufeOffen()], [3, null]);
+
+  // The month at a glance and the notice after two months' rent.
+  gleich('E-26 zwei Monatsmieten: Gebühren und Nachzahlungen zählen nicht', [!!t.zweiMieten(berger.v, offenVon(berger.k), '2026-12-24'), t.zweiMieten(hahn.v, { offen: [{ monat: null, verzug: 90, offen_ct: 900000 }] }, '2026-12-24'),
+    !!t.zweiMieten(hahn.v, { offen: [{ monat: '2026-08', verzug: 90, offen_ct: 50000 }, { monat: '2026-10', verzug: 40, offen_ct: 50000 }] }, '2026-12-24'), !!t.zweiMieten(hahn.v, { offen: [{ monat: '2026-12', verzug: 5, offen_ct: 40000 }, { monat: '2026-11', verzug: 40, offen_ct: 40000 }] }, '2026-12-24')], [true, null, false, true]);
+  const stand = t.monatsStand('miete', '2026-12-24'), A = stand.find((x) => x.objekt_id === ob), B = stand.find((x) => x.objekt_id === ob2);
+  gleich('E-26 Monatsstand je Haus: Soll, letzter Umsatz, offene Zeilen', [[A.vertraege, A.soll_fehlt, A.bank.bis, A.bank.tage, A.umsaetze_offen, A.mahnen > 0, A.zwei_mieten], [B.soll_fehlt, B.bank.bis]], [[3, 0, '2026-12-11', 13, 1, true, 1], [1, '2026-12-03']]);
+  gleich('E-26 offene Posten aller Häuser: jede Zeile mit ihrem Haus, WEG nicht dabei', [...new Set(t.offenePostenAlle('miete', '2026-12-24').map((x) => x.objekt.id))].includes(weg), false);
+}
+
 // The GiroCode with the build of the QR library that the screens get (the one for `import`, not for `require`): version 2
 // lacks a function there that the other build has, which would have stopped the app while loading.
 async function girocodeWieImBrowser() {

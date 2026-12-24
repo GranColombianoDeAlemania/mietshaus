@@ -126,8 +126,10 @@ module.exports = [
   T('Sollstellung', 'soll sollstellung forderung miete monatlich', 'soll', 'Die monatlichen Forderungen (Miete, Vorauszahlungen) stellt Mietshaus von selbst; unter Sollstellung siehst und prüfst du sie.'),
   T('Miete eingegangen', 'zahlung eingang miete bezahlt eingegangen', 'op', 'Zahlungen kommen über den Kontoauszug-Import und werden den Forderungen zugeordnet; offene Posten zeigt, was noch fehlt.'),
   T('Offene Posten', 'offen rückstand schulden nicht bezahlt zahlt säumig mieter mietschulden op', 'op', 'Offene Posten zeigt je Mieter, was fällig und nicht bezahlt ist, mit Tagen im Verzug.'),
-  T('Mahnung schreiben', 'mahnen mahnung zahlungserinnerung mahnstufe', 'op', 'Unter Offene Posten den Mieter wählen und mahnen; Mietshaus schreibt Erinnerung oder Mahnung mit den offenen Monaten.'),
-  T('Mahngebühr', 'mahngebühr gebühr mahnkosten', 'op', 'Eine Mahngebühr wird mit der Mahnung als Forderung gebucht und zählt als sonstige Einnahme.'),
+  T('Mahnung schreiben', 'mahnen mahnung zahlungserinnerung mahnstufe', 'op', 'Unter Offene Posten „Mahnlauf“ oder beim Mieter „Mahnen“. Jedes Schreiben wird beim Mieter im Archiv abgelegt; danach „Alle drucken (PDF)“. Mit „Alle Häuser“ gilt der Lauf für alle Häuser.'),
+  T('Mahngebühr', 'mahngebühr gebühr mahnkosten', 'op', 'Die Beträge je Stufe stehen unter Einstellungen → Buchhaltung und lassen sich in jedem Mahnlauf ändern. Die Gebühr wird mit der Mahnung als Forderung gebucht.'),
+  T('Mahnung zurücknehmen', 'mahnung stornieren zurücknehmen versehentlich gelöscht falsch', 'op', 'Unter Offene Posten beim Mieter „Details“ → „Letzte Mahnung zurücknehmen“: Die Gebühr wird storniert, das Schreiben kommt in den Papierkorb.'),
+  T('Zwei Monatsmieten Rückstand', 'fristlos kündigen zahlungsverzug 543 zwei mieten rückstand', 'op', 'Offene Posten und die Monatskarte im Cockpit zeigen, wenn der Mietrückstand für § 543 Abs. 2 Nr. 3 BGB reichen kann. Vor einer Kündigung rechtlich prüfen lassen.', 'miete'),
   T('Zahlung zuordnen', 'zahlung zuordnen ausgleichen verrechnen', 'op', 'Eine Zahlung gleicht die ältesten offenen Forderungen aus; im Kontoauszug-Import lässt sie sich einem anderen Mieter zuordnen.'),
   T('Zahlung buchen', 'zahlung erfassen bar überweisung mieter', 'vertraege', 'Am Vertrag „Zahlung buchen“ oder über den Kontoauszug-Import.'),
   T('Verjährung von Rückständen', 'verjährung verjährt drei jahre rückstand frist jahresende', 'op', 'Offene Posten zeigt in „Verjährt am“ den frühesten Tag: drei Jahre ab dem Ende des Jahres der Fälligkeit. Ab Oktober warnt die Übersicht vor dem, was am Jahresende verjährt.'),
@@ -136,6 +138,10 @@ module.exports = [
 
   // ---------- bank ----------
   T('Kontoauszug importieren', 'kontoauszug import camt mt940 csv bank', 'bank', 'Unter Bank & SEPA die Datei der Bank (CAMT, MT940, CSV) laden; Mietshaus erkennt Mieter und Rechnungen und schlägt Buchungen vor.'),
+  T('Weitere Zahler', 'jobcenter eltern zahlt anderer zahler kundennummer kennung abweichend betreuer', 'bank', 'Zahlt jemand anderes für den Mieter, ordne die Zahlung einmal zu; Mietshaus merkt sich Absender und Kundennummer. Ändern geht im Vertrag unter „Weitere Zahler“.'),
+  T('Ein Bankkonto für mehrere Häuser', 'auszug mehrere häuser gemeinsames konto sammelkonto', 'bank', 'Unter Bank & SEPA „Auszug gilt für mehrere Häuser“ ankreuzen: Jede Zeile bekommt das passende Haus und wird dort gebucht. Eine WEG hat immer ihr eigenes Konto.', 'miete'),
+  T('Offene Umsätze', 'umsatz nicht gebucht offen später kontoauszug rest', 'bank', 'Nicht gebuchte Umsätze bleiben unter Bank & SEPA stehen, bis du sie buchst oder „Nicht buchen“ wählst.'),
+  T('Rücklastschrift', 'rücklastschrift geplatzt zurückgegeben gebühr bankgebühr', 'bank', 'Eine Rücklastschrift öffnet den Rückstand wieder. Erkennt Mietshaus die Gebühr der Bank, kannst du sie mit einem Haken dem Mieter berechnen.'),
   T('Bank verbinden', 'fints hbci online banking abrufen bank verbinden', 'bank', 'Unter Bank & SEPA den Bankzugang einrichten (FinTS); dann ruft Mietshaus die Umsätze direkt ab. Die PIN bleibt verschlüsselt auf dem Server.'),
   T('TAN', 'tan pushtan phototan bestätigen bank', 'bank', 'Beim Abruf fragt die Bank je nach Verfahren eine TAN ab; Mietshaus zeigt die Anfrage, du bestätigst in der Banking-App.'),
   T('SEPA-Lastschrift', 'lastschrift sepa einzug mandat abbuchen', 'bank', 'Unter Bank & SEPA eine Lastschriftdatei (pain.008) für Mieter mit Mandat erstellen und bei der Bank hochladen.'),

@@ -193,3 +193,19 @@ Umsetzung:
 - **Marktvergleich:** Aus Suchtreffern, die Seiten wurden nicht vollständig gelesen. Üblich sind Erkennen, Zuordnen und Freigabe durch Menschen (Immoware24, Hausverwalter.ai, NOVALIS, VDIV). Für „Original neben dem Formular“ und das Erkennen von Kündigungen fand sich dort kein Beleg.
 - **Schema:** eine Migration, drei Spalten in `dokumente` (`gelesen`, `layout`, `mail`). Keine neue Abhängigkeit.
 - **Rechtliche Angaben** sind keine Rechtsberatung.
+
+## E-26 · Monatsablauf: Kontoauszug, Rückstand, Mahnung (2026-12-24)
+Entschieden vom Eigentümer im Katalog:
+- **Bank:** weitere Zahler je Mieter, ein Auszug für mehrere Häuser, Gebühr der Rücklastschrift weiterberechnen (nur mit Haken).
+- **Mahnlauf:** jedes Schreiben einzeln beim Mieter ablegen, alle Häuser in einem Lauf, Warnung bei altem Kontostand. Nicht gewählt: Versand per E-Mail.
+- **Mahngebühr:** 0 / 2,50 / 2,50 / 2,50 €, änderbar in den Einstellungen und in jedem Lauf.
+- **Überblick:** Monatskarte im Cockpit, Hinweis auf zwei Monatsmieten (§ 543 Abs. 2 Nr. 3 BGB). Nicht gewählt: nächster Schritt nach der letzten Mahnung.
+
+Von mir festgelegt:
+- Kontoauszug für mehrere Häuser nur bei Miethäusern. Eine WEG bleibt für sich. Der Schalter ist an, wenn im Haus dieselbe IBAN steht wie in einem anderen.
+- Kennung = Ziffernfolgen ab vier Stellen, die in jedem Zweck desselben Zahlers gleich bleiben. Datum, Jahr, Betrag und IBAN zählen nicht.
+- „Sammelzahler“ werden am Namen erkannt (Jobcenter, Amt, Stadt, GmbH, Betreuer …). Sie sind ohne Kennung oder Name nie „sicher“.
+- Bankgebühr bis 15 €, sonst keine Zuordnung. Weiterberechnet ist sie eine eigene Forderung: kein Mietrückstand, keine Zinsen.
+- Der Kontostand gilt als alt nach 7 Tagen ohne gebuchten Umsatz oder wenn noch nie einer gebucht wurde.
+- § 543 rechnet jetzt eine Funktion für Kündigung, Kennzahlen, Offene Posten und Cockpit. Vorher zählte die Kündigung auch zwei nicht aufeinanderfolgende Termine als „in Folge“; das war strenger zu Lasten des Mieters und wich von den Kennzahlen ab. Die Anzeige sagt „kann reichen – vorher rechtlich prüfen“.
+- Mahngebühr: Quellen [Finanztip](https://www.finanztip.de/mahngebuehren/) und [Verbraucherzentrale](https://verbraucherzentrale.de/node/46733) (BGH VIII ZR 95/18); das Urteil selbst habe ich nicht gelesen.

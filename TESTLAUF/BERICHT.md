@@ -210,3 +210,13 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Tests:** Rechentest 816, Sicherung 31, Claude 37, Server 297, FinTS 23, Testlauf 541, alle grün.
 - **Klicktest (Auswahl, mit Postfach, Archiv, Rechnungen):** 0 Fehler.
 - **Nicht geprüft:** echte Schreiben, Zwei-Finger-Zoom auf einem echten Gerät, Empfang über ein echtes E-Mail-Postfach, Lesen über die Claude-Verbindung.
+
+## Monatsablauf: Kontoauszug, Rückstand, Mahnung (E-26, 2026-12-24, nicht veröffentlicht)
+- **Neu:** weitere Zahler je Mieter mit Kennung; ein Kontoauszug für mehrere Miethäuser; offene Umsätze bleiben stehen; „Nicht buchen“; Gebühr der Rücklastschrift weiterberechnen; Mahnlauf über alle Häuser mit Ablage jedes Schreibens, Warnung bei altem Kontostand und „Zurücknehmen“; Mahngebühren in den Einstellungen; Monatskarte im Cockpit; Hinweis auf zwei Monatsmieten.
+- **Behoben:** F-095 bis F-100. Am wichtigsten ist F-095: Zahlungen wurden für den falschen Mieter als „sicher“ vorgeschlagen.
+- **Handgriffe (Klick, Auswahl oder Eingabe je eins):** ein Haus, 10 Umsätze, 3 Mahnungen, bis zur gespeicherten Sammel-PDF: vorher 14 (15 mit dem überflüssigen „Alle sicheren buchen“), jetzt 15. Der eine Handgriff mehr ist „Alle drucken“; dafür liegt jedes Schreiben beim Mieter im Archiv, was vorher gar nicht geschah. Wer nur ablegt, braucht 13. Bei mehreren Häusern am selben Konto entfallen Einlesen und Mahnlauf für jedes weitere Haus. Gezählt, keine Zeit gemessen.
+- **Im Browser durchgespielt, erfundene Daten:** zwei Häuser, 12 Umsätze, 10 gebucht, einer verworfen, einer offen geblieben; Mahnlauf über beide Häuser mit 4 Schreiben, eines zurückgenommen; Ablage nachgestellt ausgefallen; Breite 1440 und 375 px.
+- **Tests:** Testlauf 568, Rechentest 816, Server 297, Sicherung 31, Claude 37, FinTS 23, alle grün.
+- **Klicktest (Auswahl, mit Bank, Offene Posten, Cockpit, Verträge, Einstellungen):** 0 Fehler.
+- **Nicht geprüft:** Auszüge einer echten Bank (Wortlaut der Gebühr und der Kennungen ist angenommen), Ablage als PDF in der Mac-App (im Browser wird HTML abgelegt), WEG-Mahnlauf im Browser, die Stile klassisch und warm sowie dunkel.
+- **Offen notiert:** Das Zählerfoto öffnet sich in einem neuen Tab; das gehört zur Zählerablesung.

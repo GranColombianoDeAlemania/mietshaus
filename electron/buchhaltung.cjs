@@ -6,11 +6,15 @@ const ortszeit = require('./zeit.cjs');
 const welt = require('./welt.cjs');
 const bz = require('./basiszins.cjs');
 const { weiter: dauerWeiter } = require('./dauerausgaben.cjs');
+const zahlerModul = require('./zahler.cjs');
 // Double entry: every posting moves betrag_ct from the credit account (haben) to the debit account (soll).
 // Balance of an account = sum of debits − sum of credits.
 
 // Standard accounts created per object. side: which management type needs them.
 // Kosten categories follow § 2 BetrKV so service-charge statements can group them.
+// A bank's charge for a returned debit is at most this much (cents); more is not taken for one.
+const RUECKGEBUEHR_MAX = 1500;
+const MAHNSTUFEN = ['Zahlungserinnerung', '1. Mahnung', '2. Mahnung', 'Letzte Mahnung'];
 const STANDARDKONTEN = [
   // [nr, bezeichnung, klasse, kategorie, side, extra]
   [1200, 'Bankkonto (Objektkonto)', 'geld', 'giro', 'beide'],
@@ -315,6 +319,39 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     if (k.ratenplan) return { gruppe: 'ratenplan', text: 'Ratenplan läuft' };
     if (k.mahn_frist && k.mahn_frist >= stichtag) return { gruppe: 'frist', bis: k.mahn_frist, text: `Frist der letzten Mahnung bis ${k.mahn_frist.split('-').reverse().join('.')}` };
     return { gruppe: 'mahnen', text: k.mahn_status ? 'wieder mahnen – Zurückstellung abgelaufen' : 'mahnen' };
+  }
+
+  // Reverses a posting (and its whole split group) with counter-postings; the original stays.
+  const stornieren = (id, datum = ortszeit.heute()) => tx(() => {
+    const b = get('SELECT * FROM buchungen WHERE id = ?', id);
+    if (!b) throw new Error('Buchung nicht gefunden');
+    if (get('SELECT 1 FROM buchungen WHERE storno_von = ?', id)) throw new Error('Diese Buchung wurde bereits storniert.');
+    // As on the screens: a cancellation is not cancelled again. A chain would count in the balance but not in the open
+    // items (F-019); a posting that is to apply after all is entered anew.
+    if (b.storno_von != null) throw new Error('Eine Stornobuchung lässt sich nicht stornieren. Soll die ursprüngliche Buchung doch gelten, buche sie neu.');
+    const gruppe = b.gruppe ? all('SELECT * FROM buchungen WHERE gruppe = ? ORDER BY id', b.gruppe) : [b];
+    let neueGruppe = null;
+    for (const [i, x] of gruppe.entries()) {
+      const nid = Number(db.prepare(`INSERT INTO buchungen (objekt_id, datum, beleg, text, betrag_ct, soll_id, haben_id, art, monat, gruppe, storno_von, p35a_ct)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'storno', ?, ?, ?, ?)`).run(x.objekt_id, datum, x.beleg, `Storno: ${x.text ?? ''}`.slice(0, 300), x.betrag_ct,
+        x.haben_id, x.soll_id, x.monat, neueGruppe, x.id, x.p35a_ct ?? null).lastInsertRowid);
+      if (i === 0 && gruppe.length > 1) { neueGruppe = nid; db.prepare('UPDATE buchungen SET gruppe = ? WHERE id = ?').run(nid, nid); }
+    }
+    return gruppe.length;
+  });
+
+  // Whether the arrears can carry a notice without notice period (§ 543 Abs. 2 Nr. 3 BGB): two consecutive dates with more than
+  // one month's rent, or two months' rent in total. Only rent and advance payments overdue count, not additional payments or fees.
+  function zweiMieten(vertragId, op, t) {
+    const b = betraege('miete', vertragId, t);
+    const miete = (b.kaltmiete_ct ?? 0) + (b.bk_vz_ct ?? 0) + (b.hk_vz_ct ?? 0) + (b.sonstiges_ct ?? 0);
+    const mieten = op.offen.filter((x) => x.monat && x.verzug >= 1);
+    const ct = mieten.reduce((s, x) => s + x.offen_ct, 0);
+    const monate = mieten.map((x) => x.monat).sort();
+    const letzte = mieten.filter((x) => monate.slice(-2).includes(x.monat)).reduce((s, x) => s + x.offen_ct, 0);
+    const nr = (m) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5));
+    const folge = monate.length >= 2 && nr(monate.at(-1)) - nr(monate.at(-2)) === 1;
+    return miete > 0 && (ct >= 2 * miete || (folge && letzte > miete)) ? { ct, monatsmieten: ct / miete, folge } : null;
   }
 
   // Default interest on the open items of an account (§ 288 BGB): from the day after the due date for rent and house
@@ -834,23 +871,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     objektId, von, bis, ...(konto_id ? [konto_id, konto_id] : []), ...(suche ? Array(5).fill(`%${suche}%`) : [])),
 
     // Reverses a posting (and its whole split group) with counter-postings dated today; the original stays.
-    buchungStornieren: (id, datum = ortszeit.heute()) => tx(() => {
-      const b = get('SELECT * FROM buchungen WHERE id = ?', id);
-      if (!b) throw new Error('Buchung nicht gefunden');
-      if (get('SELECT 1 FROM buchungen WHERE storno_von = ?', id)) throw new Error('Diese Buchung wurde bereits storniert.');
-      // As on the screens: a cancellation is not cancelled again. A chain would count in the balance but not in the open
-      // items (F-019); a posting that is to apply after all is entered anew.
-      if (b.storno_von != null) throw new Error('Eine Stornobuchung lässt sich nicht stornieren. Soll die ursprüngliche Buchung doch gelten, buche sie neu.');
-      const gruppe = b.gruppe ? all('SELECT * FROM buchungen WHERE gruppe = ? ORDER BY id', b.gruppe) : [b];
-      let neueGruppe = null;
-      for (const [i, x] of gruppe.entries()) {
-        const nid = Number(db.prepare(`INSERT INTO buchungen (objekt_id, datum, beleg, text, betrag_ct, soll_id, haben_id, art, monat, gruppe, storno_von, p35a_ct)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 'storno', ?, ?, ?, ?)`).run(x.objekt_id, datum, x.beleg, `Storno: ${x.text ?? ''}`.slice(0, 300), x.betrag_ct,
-          x.haben_id, x.soll_id, x.monat, neueGruppe, x.id, x.p35a_ct ?? null).lastInsertRowid);
-        if (i === 0 && gruppe.length > 1) { neueGruppe = nid; db.prepare('UPDATE buchungen SET gruppe = ? WHERE id = ?').run(nid, nid); }
-      }
-      return gruppe.length;
-    }),
+    buchungStornieren: stornieren,
 
     // Assigns a posting (with its whole split group) to a unit, or removes the assignment (einheitId null).
     buchungEinheitSetzen: (id, einheitId) => tx(() => {
@@ -996,12 +1017,18 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
       const konten = all(`SELECT k.*, (SELECT max(stufe) FROM mahnungen m WHERE m.konto_id = k.id) AS mahnstufe,
           (SELECT max(datum) FROM mahnungen m WHERE m.konto_id = k.id) AS letzte_mahnung,
           (SELECT frist FROM mahnungen m WHERE m.konto_id = k.id ORDER BY datum DESC, id DESC LIMIT 1) AS mahn_frist,
+          (SELECT dokument_id FROM mahnungen m WHERE m.konto_id = k.id ORDER BY datum DESC, id DESC LIMIT 1) AS mahn_dokument_id,
+          (SELECT id FROM mahnungen m WHERE m.konto_id = k.id ORDER BY datum DESC, id DESC LIMIT 1) AS mahnung_id,
           (SELECT count(*) FROM ratenplaene r WHERE r.konto_id = k.id AND coalesce(r.status, 'aktiv') = 'aktiv') AS ratenplan
         FROM konten k WHERE k.objekt_id = ? AND k.klasse = 'person' AND (?2 IS NULL OR k.vertrag_typ = ?2) ORDER BY k.nr`, objektId, typ);
       return konten.map((k) => {
         const op = offenePostenKonto(k.id, stichtag);
         const v = get(`SELECT v.*, p.* , v.id AS vertrag_id FROM ${vertragTabelle(k.vertrag_typ)} v JOIN personen p ON p.id = v.person_id WHERE v.id = ?`, k.vertrag_id);
-        return { konto: k, person: v, ...op, vorrat: mahnVorrat(k, stichtag), zinsen: op.offen.length ? verzugszinsen(k.id, stichtag) : null };
+        // A reminder counts for the next stage only if something it asked for is still open: arrears settled since then do
+        // not make the first reminder of new ones a „Letzte Mahnung“. Fees of reminders do not count as reminded.
+        const aeltester = op.offen.filter((x) => !x.teile.some((t) => t.kategorie === 'mahngebuehr')).map((x) => x.datum).sort()[0];
+        k.mahnstufe_offen = aeltester ? get('SELECT max(stufe) AS s FROM mahnungen WHERE konto_id = ? AND datum >= ?', k.id, aeltester).s : null;
+        return { konto: k, person: v, ...op, vorrat: mahnVorrat(k, stichtag), zwei_mieten: k.vertrag_typ === 'miete' ? zweiMieten(k.vertrag_id, op, stichtag) : null, zinsen: op.offen.length ? verzugszinsen(k.id, stichtag) : null };
       }).filter((x) => x.summe_ct !== 0 || x.offen.length);
     },
 
@@ -1021,19 +1048,28 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     ratenplanStand: (id, stichtag = ortszeit.heute()) => ratenplanStand(id, stichtag),
 
     // Records a reminder; a fee becomes a charge on the contract account.
-    mahnen: ({ konto_id, stufe, gebuehr_ct = 0, frist, datum, offen_ct }) => tx(() => {
+    mahnen: ({ konto_id, stufe, gebuehr_ct = 0, frist, datum, offen_ct, dokument_id = null }) => tx(() => {
       const k = get('SELECT * FROM konten WHERE id = ?', konto_id);
-      db.prepare('INSERT INTO mahnungen (konto_id, datum, stufe, offen_ct, gebuehr_ct, frist) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(konto_id, datum, stufe, offen_ct, gebuehr_ct, frist ?? null);
-      if (gebuehr_ct > 0) {
-        const ertrag = kontoKat(k.objekt_id, 'mahngebuehr');
-        if (ertrag) db.prepare(`INSERT INTO buchungen (objekt_id, datum, text, betrag_ct, soll_id, haben_id, art)
-          VALUES (?, ?, ?, ?, ?, ?, 'mahngebuehr')`).run(k.objekt_id, datum, `Mahngebühr ${stufe}. Mahnung`, gebuehr_ct, k.id, ertrag.id);
-      }
+      const ertrag = gebuehr_ct > 0 ? kontoKat(k.objekt_id, 'mahngebuehr') : null;
+      const buchung = ertrag ? Number(db.prepare(`INSERT INTO buchungen (objekt_id, datum, text, betrag_ct, soll_id, haben_id, art)
+        VALUES (?, ?, ?, ?, ?, ?, 'mahngebuehr')`).run(k.objekt_id, datum, `Gebühr ${MAHNSTUFEN[Math.min(stufe, 3)]}`, gebuehr_ct, k.id, ertrag.id).lastInsertRowid) : null;
+      return Number(db.prepare('INSERT INTO mahnungen (konto_id, datum, stufe, offen_ct, gebuehr_ct, frist, dokument_id, gebuehr_buchung_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(konto_id, datum, stufe, offen_ct, gebuehr_ct, frist ?? null, dokument_id, buchung).lastInsertRowid);
+    }),
+
+    // Takes back the last reminder of an account (made by mistake, never sent): its fee is cancelled, its letter goes to the bin.
+    mahnungZuruecknehmen: (kontoId, id) => tx(() => {
+      const m = get('SELECT * FROM mahnungen WHERE konto_id = ? ORDER BY datum DESC, id DESC LIMIT 1', kontoId);
+      if (!m || m.id !== Number(id)) throw new Error('Zurücknehmen lässt sich nur die letzte Mahnung.');
+      if (m.gebuehr_ct > 0 && !m.gebuehr_buchung_id) throw new Error('Diese Mahnung ist älter als diese Funktion. Bitte storniere ihre Gebühr unter Buchungen.');
+      if (m.gebuehr_buchung_id && !get('SELECT 1 FROM buchungen WHERE storno_von = ?', m.gebuehr_buchung_id)) stornieren(m.gebuehr_buchung_id);
+      db.prepare('DELETE FROM mahnungen WHERE id = ?').run(m.id);
+      return m.dokument_id;
     }),
 
     mahnungen: (kontoId) => all('SELECT * FROM mahnungen WHERE konto_id = ? ORDER BY datum DESC', kontoId),
 
+    zweiMieten: (vertragId, op, t) => zweiMieten(vertragId, op, t),
     verzugszinsen: (kontoId, stichtag) => verzugszinsen(kontoId, stichtag),
     basiszinsen: () => ({ tabelle: bz.tabelle(eigeneBasiszinsen()).map(([ab, satz]) => ({ ab, satz })), eigene: eigeneBasiszinsen(), fehlt: bz.fehltAktuell(ortszeit.heute(), eigeneBasiszinsen()) }),
     // What a payment was meant for (§ 366 Abs. 1 BGB): [{ posten_id, betrag_ct }] replaces the earlier purpose; an
@@ -1088,7 +1124,15 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
         WHERE objekt_id = ? AND typ = 'Rechnung' AND buchung_id IS NULL AND betrag_ct > 0 AND status <> 'papierkorb'`, objektId);
       const projektRechnungen = all(`SELECT pp.id, pp.titel, pp.firma, pp.betrag_ct, p.kosten_konto_id, p.titel AS projekt FROM projektposten pp
         JOIN projekte p ON p.id = pp.projekt_id WHERE p.objekt_id = ? AND pp.art = 'rechnung' AND pp.buchung_id IS NULL AND pp.status <> 'bezahlt'`, objektId);
+      // Who pays for whom: the payers kept with an account, and the rules learned by name before there were payers (E-26).
+      const personIds = new Set(personKonten.map((k) => k.id));
+      const personRegeln = regeln.filter((x) => personIds.has(x.konto_id));
+      const zahler = [...all('SELECT z.* FROM zahler z JOIN konten k ON k.id = z.konto_id WHERE k.objekt_id = ?', objektId),
+        ...personRegeln.map((x) => ({ konto_id: x.konto_id, iban: null, name: x.muster, kennung: null }))];
       const norm = (s) => (s ?? '').replace(/\s/g, '').toUpperCase();
+      // The bank's charge for a returned debit is a cost of its own, not another returned debit.
+      const RUECKGEBUEHR = /(entgelt|geb(ü|ue)hr|spesen|kosten|preis).{0,40}(r(ü|ue)ck|retoure)|(r(ü|ue)ck|retoure).{0,40}(entgelt|geb(ü|ue)hr|spesen|preis)/i;
+      const istRueckgebuehr = (u) => u.betrag_ct < 0 && u.betrag_ct >= -RUECKGEBUEHR_MAX && RUECKGEBUEHR.test(`${u.name} ${u.zweck}`);
       const RUECKLAST = /r(ü|ue|u)ck(lastschrift|buchung|ueberweisung|überweisung)|retoure|r-transaktion|(^|\W)(AC04|AC06|AM04|MD01|MD06|MS02|MS03)(\W|$)/i;
       // The same transaction from another source (CAMT file, then FinTS, MT940, CSV) carries another reference: a bank
       // booking of another source with the same amount and direction within two days is probably it. Each booking
@@ -1108,20 +1152,33 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
         if (r.vermutlich_doppelt) return { ...r, ampel: 'rot', grund: r.vermutlich_doppelt };
         return { ...r, ampel: farbe, grund };
       };
-      return umsaetze.map((u) => {
+      const zeilen = umsaetze.map((u) => {
         const doppelt = schonGebucht(u.ref);
         const gleich = doppelt ? null : aehnlich(u);
         if (gleich) vergeben.add(gleich.id);
         const text = `${u.name ?? ''} ${u.zweck ?? ''} ${u.iban ?? ''}`.toLowerCase();
         const r = { ...u, konto_id: null, doppelt, hinweis: null, ruecklast: false, dokument_id: null, projektposten_id: null,
           vermutlich_doppelt: gleich ? `Vermutlich schon gebucht: gleicher Betrag am ${gleich.datum.split('-').reverse().join('.')} aus ${QUELLEN[quelle(gleich.import_ref)] ?? 'einem anderen Import'}` : null };
+        if (istRueckgebuehr(u)) {
+          r.konto_id = kontoKat(objektId, 'bank', 'kosten')?.id ?? null;
+          r.rueckgebuehr = true;
+          return ampel(r, r.konto_id ? 'gelb' : 'rot', 'Bankgebühr für eine Rücklastschrift');
+        }
         // A returned direct debit re-opens the tenant's or owner's charge: book it back onto their account.
         if (u.betrag_ct < 0 && RUECKLAST.test(`${u.name} ${u.zweck}`)) {
           const k = (u.iban && personKonten.find((p) => norm(p.iban) && norm(p.iban) === norm(u.iban))) ||
-            personKonten.find((p) => p.nachname && text.includes(p.nachname.toLowerCase()));
+            personKonten.find((p) => zahlerModul.wortIn(`${u.name} ${u.zweck}`, p.nachname));
           r.ruecklast = true;
           r.konto_id = k?.id ?? null;
           r.hinweis = k ? `Rücklastschrift – wird ${k.bezeichnung} wieder belastet` : 'Rücklastschrift – Person bitte wählen';
+          // The bank took its charge together with the payment: the payment goes back to the account, the charge is a cost.
+          const mehr = k && !r.doppelt ? -u.betrag_ct - (get(`SELECT b.betrag_ct FROM buchungen b JOIN konten g ON g.id = b.soll_id WHERE b.haben_id = ?1 AND g.klasse = 'geld'
+            AND b.datum BETWEEN date(?2, '-70 days') AND ?2 AND b.betrag_ct BETWEEN ?3 - ${RUECKGEBUEHR_MAX} AND ?3 ORDER BY b.betrag_ct = ?3 DESC, b.datum DESC LIMIT 1`, k.id, u.datum, -u.betrag_ct)?.betrag_ct ?? -u.betrag_ct) : 0;
+          const bankkosten = mehr > 0 ? kontoKat(objektId, 'bank', 'kosten')?.id : null;
+          if (bankkosten) {
+            r.teile = [{ konto_id: k.id, betrag_ct: -u.betrag_ct - mehr }, { konto_id: bankkosten, betrag_ct: mehr }];
+            r.gebuehr_ct = mehr;
+          }
           return ampel(r, k ? 'gelb' : 'rot', 'Rücklastschrift – immer selbst prüfen');
         }
         if (u.betrag_ct < 0) {
@@ -1142,7 +1199,10 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
             }
           }
         }
-        const regel = regeln.find((x) => text.includes(x.muster.toLowerCase()));
+        // A rule may name a cost or income account; rules that name a person count as payers (above), except a learned split.
+        const aufgeteilt = personRegeln.find((x) => x.aufteilung && text.includes(x.muster.toLowerCase()) && !zahlerModul.istSammelzahler(u.name)
+          && !personKonten.some((k) => k.id !== x.konto_id && !x.aufteilung.includes(`"konto_id":${k.id},`) && zahlerModul.wortIn(u.zweck, k.nachname)));
+        const regel = aufgeteilt ?? regeln.find((x) => !personIds.has(x.konto_id) && text.includes(x.muster.toLowerCase()));
         // An expected recurring expense: same amount within ten days of its day; sure when the payee fits too.
         if (u.betrag_ct < 0 && !r.dokument_id && !r.projektposten_id) {
           const d = all(`SELECT d.*, p.iban, p.nachname, p.firma FROM dauerausgaben d LEFT JOIN personen p ON p.id = d.person_id
@@ -1161,12 +1221,15 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
           r.konto_id ??= regel?.konto_id ?? null;
           return ampel(r, r.konto_id ? 'gruen' : 'gelb', r.konto_id ? 'Rechnung mit Betrag erkannt' : 'Rechnung erkannt, Kostenart fehlt');
         }
-        const perIban = u.iban ? personKonten.find((k) => norm(k.iban) && norm(k.iban) === norm(u.iban)) : null;
-        const perName = u.name && u.betrag_ct > 0 ? personKonten.find((k) => k.nachname && text.includes(k.nachname.toLowerCase())) : null;
-        r.konto_id = regel?.konto_id ?? perIban?.id ?? perName?.id ?? null;
-        if (!r.konto_id) return ampel(r, 'rot', 'Kein Gegenkonto erkannt');
+        const wahl = zahlerModul.bestimmen(u, personKonten, u.betrag_ct > 0 ? zahler : []);
+        const perName = !wahl && u.betrag_ct > 0 ? personKonten.find((k) => zahlerModul.wortIn(u.zweck, k.nachname)) ?? personKonten.find((k) => zahlerModul.wortIn(u.name, k.nachname)) : null;
         const monatVon = (x) => { const b = betraege(x.vertrag_typ, x.vertrag_id, u.datum);
           return x.vertrag_typ === 'weg' ? (b.hausgeld_ct ?? 0) + (b.ruecklage_ct ?? 0) : (b.kaltmiete_ct ?? 0) + (b.bk_vz_ct ?? 0) + (b.hk_vz_ct ?? 0) + (b.sonstiges_ct ?? 0); };
+        // Learned for another account (a deposit, say), but the payer is a known tenant whose rent this is: the rent wins.
+        const mieter = wahl?.konto_id ? personKonten.find((k) => k.id === wahl.konto_id) : null;
+        const istMiete = mieter && u.betrag_ct > 0 && u.betrag_ct === monatVon(mieter);
+        r.konto_id = (istMiete && !regel?.aufteilung ? mieter.id : null) ?? regel?.konto_id ?? wahl?.konto_id ?? perName?.id ?? null;
+        if (!r.konto_id) return ampel(r, 'rot', wahl?.grund ?? 'Kein Gegenkonto erkannt');
         // A learned split (bank rule): applied when the amount is the same as then.
         if (regel?.aufteilung) {
           let t = []; try { t = JSON.parse(regel.aufteilung); } catch { t = []; }
@@ -1177,7 +1240,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
         }
         // One transfer for several current contracts of the same payer (flat and garage, two flats): split when it is
         // exactly their monthly amounts together.
-        if (u.betrag_ct > 0 && u.iban && !regel) {
+        if (u.betrag_ct > 0 && u.iban && !regel && wahl?.wer === 'IBAN' && wahl.sicher) {
           const alle = personKonten.filter((x) => norm(x.iban) && norm(x.iban) === norm(u.iban) && (!x.ende || x.ende >= u.datum));
           const teile = alle.map((x) => ({ konto_id: x.id, betrag_ct: monatVon(x) })).filter((x) => x.betrag_ct > 0);
           if (teile.length > 1 && teile.reduce((s, x) => s + x.betrag_ct, 0) === u.betrag_ct) {
@@ -1188,7 +1251,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
           }
         }
         const k = personKonten.find((x) => x.id === r.konto_id);
-        if (!k) return ampel(r, 'gruen', `Gelernte Zuordnung „${regel.muster}“`);
+        if (!k) return ampel(r, mieter ? 'gelb' : 'gruen', mieter ? `Gelernt für ein anderes Konto („${regel.muster}“), der Absender zahlt aber auch für ${mieter.bezeichnung} – bitte prüfen` : `Gelernte Zuordnung „${regel.muster}“`);
         // A tenant's or owner's payment is sure when it matches what they owe: the monthly amount or the open amount.
         const b = betraege(k.vertrag_typ, k.vertrag_id, u.datum);
         const monat = k.vertrag_typ === 'weg' ? (b.hausgeld_ct ?? 0) + (b.ruecklage_ct ?? 0) : (b.kaltmiete_ct ?? 0) + (b.bk_vz_ct ?? 0) + (b.hk_vz_ct ?? 0) + (b.sonstiges_ct ?? 0);
@@ -1207,10 +1270,19 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
           r.hinweis = `Zweck laut Überweisung: ${ziel.text} – wird zuerst damit verrechnet (§ 366 BGB)`;
         }
         const passt = u.betrag_ct > 0 && (u.betrag_ct === monat || u.betrag_ct === offen || (ziel && u.betrag_ct === ziel.offen_ct));
-        const wer = perIban?.id === k.id ? 'IBAN' : regel?.konto_id === k.id ? 'gelernte Zuordnung' : 'Name';
+        const gewaehlt = wahl?.konto_id === k.id ? wahl : null;
+        const wer = gewaehlt ? gewaehlt.wer : regel?.konto_id === k.id ? 'gelernte Zuordnung' : 'Name';
+        if (gewaehlt && !gewaehlt.sicher) return ampel(r, 'gelb', gewaehlt.grund);
         if (wer !== 'Name' && passt) return ampel(r, 'gruen', `${wer} und Betrag passen`);
         return ampel(r, 'gelb', wer === 'Name' ? 'Nur über den Namen erkannt – bitte prüfen' : `${wer} passt, Betrag weicht ab (fällig ${(monat / 100).toFixed(2).replace('.', ',')} €)`);
       });
+      // The bank's charge as a line of its own belongs to the returned debit of the same days (one each).
+      const gebuehren = zeilen.filter((x) => x.rueckgebuehr && !x.doppelt);
+      for (const x of zeilen) if (x.ruecklast && !x.gebuehr_ct && !x.doppelt) {
+        const i = gebuehren.findIndex((g) => Math.abs(tageZwischen(x.datum, g.datum)) <= 3);
+        if (i >= 0) x.gebuehr_ct = -gebuehren.splice(i, 1)[0].betrag_ct;
+      }
+      return zeilen;
     },
 
     bankBuchen: (objektId, geldKontoId, zeilen, lernen) => tx(() => {
@@ -1230,6 +1302,14 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
           Math.abs(z.betrag_ct), ein ? geldKontoId : z.konto_id, ein ? z.konto_id : geldKontoId, z.ref).lastInsertRowid);
         if (teile.length < 2) pruefungOeffnen(id);
         n++;
+        db.prepare('DELETE FROM bank_umsaetze WHERE ref = ?').run(z.ref);
+        // Passed on only when asked for: a claim like a dunning fee, so it counts neither as rent nor for interest.
+        if (z.ruecklast && z.gebuehr_an && z.gebuehr_ct > 0) {
+          const ertrag = kontoKat(objektId, 'mahngebuehr');
+          if (z.gebuehr_ct > RUECKGEBUEHR_MAX) throw new Error('Die Gebühr der Rücklastschrift ist zu hoch – bitte prüfen.');
+          if (ertrag && get(`SELECT 1 FROM konten WHERE id = ? AND klasse = 'person'`, z.konto_id)) db.prepare(`INSERT INTO buchungen (objekt_id, datum, text, betrag_ct, soll_id, haben_id, art)
+            VALUES (?, ?, 'Bankgebühr Rücklastschrift', ?, ?, ?, 'mahngebuehr')`).run(objektId, z.datum, Math.round(z.gebuehr_ct), z.konto_id, ertrag.id);
+        }
         if (ein && z.zuordnung?.length && teile.length < 2) zahlungZuordnen(id, z.zuordnung);
         // A recurring expense paid: linked, and its next day moves on.
         if (z.dauerausgabe_id) {
@@ -1246,7 +1326,11 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
           VALUES (?, ?, 'Mieteranfrage', 'offen', 1, date('now', 'localtime', '+3 days'), ?)`).run(objektId,
           `Rücklastschrift ${get('SELECT bezeichnung FROM konten WHERE id = ?', z.konto_id)?.bezeichnung ?? ''}`,
           `Rücklastschrift über ${(Math.abs(z.betrag_ct) / 100).toFixed(2).replace('.', ',')} € am ${z.datum}. ${z.zweck ?? ''}\nBitte Kontakt aufnehmen; Bankgebühren können weiterberechnet werden.`);
-        if (lernen && z.muster && !z.ruecklast && !z.dokument_id) db.prepare(`INSERT INTO bankregeln (objekt_id, muster, konto_id, aufteilung) VALUES (?, ?, ?, ?)
+        const person = teile.length < 2 && ein ? get(`SELECT k.id, p.iban FROM konten k JOIN (SELECT 'miete' AS t, id, person_id FROM mietverhaeltnisse UNION ALL SELECT 'weg', id, person_id FROM eigentum) v
+          ON v.t = k.vertrag_typ AND v.id = k.vertrag_id JOIN personen p ON p.id = v.person_id WHERE k.id = ?`, z.konto_id) : null;
+        const gleicheIban = person?.iban && z.iban && person.iban.replace(/\s/g, '').toUpperCase() === z.iban.replace(/\s/g, '').toUpperCase();
+        if (lernen && z.muster && person && !gleicheIban) zahlerModul.merken({ db, all }, person.id, z);
+        else if (lernen && z.muster && !person && !z.ruecklast && !z.dokument_id) db.prepare(`INSERT INTO bankregeln (objekt_id, muster, konto_id, aufteilung) VALUES (?, ?, ?, ?)
           ON CONFLICT (objekt_id, muster) DO UPDATE SET konto_id = excluded.konto_id, aufteilung = excluded.aufteilung`).run(objektId, z.muster, teile[0]?.konto_id ?? z.konto_id, teile.length > 1 ? JSON.stringify(teile) : null);
       }
       return n;

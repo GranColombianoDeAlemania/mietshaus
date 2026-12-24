@@ -65,7 +65,7 @@ function datenStand(db) {
 const PROTOKOLLIERT = ['interessenten', 'uebergaben', 'objekte', 'einheiten', 'personen', 'mietverhaeltnisse', 'eigentum', 'konten', 'buchungen', 'anpassungen',
   'kautionen', 'kautionsbewegungen', 'dokumente', 'darlehen', 'beschluesse', 'projekte', 'projektposten', 'zaehlerstaende', 'mahnungen', 'abrechnungen',
   'ratenplaene', 'erhaltungsverteilung', 'selbstnutzung', 'pflichten', 'pflicht_erledigt', 'inventar', 'begehungen', 'dauerausgaben', 'zusatzfelder', 'notizen',
-  'vertrag_einheiten',
+  'vertrag_einheiten', 'zahler',
   // Meters: their readings are the basis of the heating cost statement (§ 6 HeizkostenV); a deleted meter can come back
   // with its readings (F-035, owner's decision E-13).
   'zaehler'];

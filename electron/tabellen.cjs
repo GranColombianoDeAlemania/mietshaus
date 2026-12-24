@@ -24,6 +24,7 @@ const TABLES = Object.assign(Object.create(null), {
   zaehler: ['objekt_id', 'einheit_id', 'art', 'nummer', 'ort', 'einheit', 'faktor', 'einbau', 'ausbau', 'eichung_bis', 'notiz', 'fernablesbar'],
   zaehlerstaende: ['zaehler_id', 'datum', 'stand', 'notiz', 'dokument_id'],
   buchungsvorlagen: ['objekt_id', 'titel', 'art', 'text', 'geld_id', 'einheit_id', 'positionen'],
+  zahler: ['konto_id', 'iban', 'name', 'kennung'],
   bankregeln: ['objekt_id', 'muster', 'konto_id', 'aufteilung'],
   dauerausgaben: ['tag', 'objekt_id', 'bezeichnung', 'kosten_konto_id', 'geld_konto_id', 'person_id', 'einheit_id', 'betrag_ct', 'intervall_monate', 'naechste', 'ende', 'buchen', 'aktiv', 'notiz'],
   zusatzfelder: ['tabelle', 'schluessel', 'bezeichnung', 'typ', 'optionen', 'reihenfolge'],

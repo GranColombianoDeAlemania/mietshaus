@@ -56,10 +56,9 @@ export function Kuendigung(props: { vertrag: Row; einheit: Row; vorgabe?: { zuga
   // Only rent and advance payments (items with a month) count; BK additional payments and fees do not (§ 543 Abs. 2 Nr. 3 BGB).
   const ueberfaellig = (op?.offen ?? []).filter((o: Row) => o.verzug >= 1 && o.monat);
   const monatsmiete = v.monatlich_ct || 1;
-  // § 543 Abs. 2 Nr. 3 BGB: two consecutive due dates with more than one month's rent, or two months' rent in total.
-  const zweiInFolge = ueberfaellig.length >= 2 && ueberfaellig.slice(-2).reduce((s: number, o: Row) => s + o.offen_ct, 0) > monatsmiete;
-  const zweiMonate = ueberfaellig.reduce((s: number, o: Row) => s + o.offen_ct, 0) >= 2 * monatsmiete;
-  const verzugGrund = zweiInFolge || zweiMonate;
+  // § 543 Abs. 2 Nr. 3 BGB: the one rule of the program (electron/buchhaltung.cjs), as in the open items and key figures.
+  const [zwei] = useLoad<Row | null>(() => (op ? call('zweiMieten', v.id, op, heute()) : Promise.resolve(null)), [op, v.id]);
+  const verzugGrund = !!zwei;
 
   useEffect(() => {
     const a = durch === 'aufhebung' ? 'aufhebung' : art;

@@ -1335,6 +1335,25 @@ const MIGRATIONS = [
   `ALTER TABLE dokumente ADD COLUMN gelesen TEXT;
    ALTER TABLE dokumente ADD COLUMN layout TEXT;
    ALTER TABLE dokumente ADD COLUMN mail TEXT;`,
+  // Monthly run (E-26). zahler: who else pays for an account (kennung: null none, '' changing, else what the purpose must
+  // contain); bank_umsaetze: lines of a statement not booked yet; a reminder keeps its letter and the booking of its fee.
+  `CREATE TABLE zahler (
+     id INTEGER PRIMARY KEY,
+     konto_id INTEGER NOT NULL REFERENCES konten(id) ON DELETE CASCADE,
+     iban TEXT, name TEXT, kennung TEXT,
+     geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER);
+   CREATE INDEX zahler_konto ON zahler (konto_id);
+   CREATE TABLE bank_umsaetze (
+     id INTEGER PRIMARY KEY,
+     objekt_id INTEGER NOT NULL REFERENCES objekte(id) ON DELETE CASCADE,
+     ref TEXT NOT NULL UNIQUE,
+     datum TEXT NOT NULL,
+     daten TEXT NOT NULL,
+     verworfen INTEGER NOT NULL DEFAULT 0,
+     geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER);
+   CREATE INDEX bank_umsaetze_objekt ON bank_umsaetze (objekt_id, verworfen);
+   ALTER TABLE mahnungen ADD COLUMN dokument_id INTEGER REFERENCES dokumente(id) ON DELETE SET NULL;
+   ALTER TABLE mahnungen ADD COLUMN gebuehr_buchung_id INTEGER REFERENCES buchungen(id) ON DELETE SET NULL;`,
 ];
 
 module.exports = { MIGRATIONS };

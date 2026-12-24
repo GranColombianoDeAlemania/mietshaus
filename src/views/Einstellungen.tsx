@@ -4,6 +4,7 @@ import { abmelden, anfrage, dateienWaehlen, passkeyHinzufuegen, passkeyMoeglich 
 import { nachricht, type Einladung } from '../einladung';
 import { kopieren } from '../kopieren';
 import { ARTEN, homeBildschirmNoetig, pushAbo, pushAusschalten, pushEinschalten, pushMoeglich } from '../mitteilungen';
+import { alsEuro, mahngebuehren, STUFEN } from '../mahnung';
 import { useLoad } from '../useLoad';
 import { FormDialog } from '../Form';
 import { anzeige, SCHRIFTGROESSEN, type Glas, type SymbolStil, type Thema } from '../anzeige';
@@ -201,7 +202,7 @@ export function Einstellungen() {
     { id: 'allgemein', titel: 'Allgemein & Darstellung', teile: [<div key="a">{absender}</div>, <Darstellung key="d" />, <Zusatzfelder key="z" />] },
     { id: 'benutzer', titel: 'Benutzer & Zugang', teile: info?.modus === 'server' ? [<Benutzer key="b" />] : [] },
     { id: 'dokumente', titel: 'Dokumente & Automatik', teile: [<Dokumenteneingang key="e" />, <EmailVersand key="m" />, <Automatik key="a" />, <Bildsuche key="b" />] },
-    { id: 'buchhaltung', titel: 'Buchhaltung & Steuer', teile: [<SteuerKalender key="s" />, <Festschreibung key="f" />, <Basiszins key="b" />] },
+    { id: 'buchhaltung', titel: 'Buchhaltung & Steuer', teile: [<SteuerKalender key="s" />, <Festschreibung key="f" />, <Mahngebuehren key="m" />, <Basiszins key="b" />] },
     { id: 'geraete', titel: 'Verbindung & Geräte', teile: [window.hvDesktop && <Verbindung key="v" />, window.hvDesktop && <ClaudeVerbindung key="c" />, <Mitteilungen key="m" />].filter(Boolean) },
     { id: 'system', titel: 'Sicherung & System', teile: [<VersionUndUpdates key="v" info={info} />, <div key="s">{sicherung}</div>] },
   ].filter((g) => g.teile.length);
@@ -496,6 +497,29 @@ function Zusatzfelder() {
         onSave={(r) => call('save', 'zusatzfelder', { ...r, ...(r.id ? {} : { schluessel: `${schluessel(r.bezeichnung)}_${Date.now().toString(36).slice(-4)}` }) })}
         onDelete={edit.id ? async () => { if (await bestaetigen(`Zusatzfeld „${edit.bezeichnung}“ entfernen? Eingetragene Werte bleiben gespeichert, werden aber nicht mehr angezeigt.`)) await call('remove', 'zusatzfelder', edit.id); } : undefined}
         onClose={() => { setEdit(null); reload(); }} />}
+    </div>
+  );
+}
+
+// The fee of each reminder stage as the dunning run proposes it.
+function Mahngebuehren() {
+  const [e] = useLoad<Row>(() => call('einstellungen'), []);
+  const [werte, setWerte] = useState<string[] | null>(null);
+  const [meldung, setMeldung] = useState('');
+  if (!e) return null;
+  const w = werte ?? mahngebuehren(e).map(alsEuro);
+  const ct = w.map((x) => (/^\d{1,3}([.,]\d{1,2})?$/.test(x.trim()) ? Math.round(Number(x.trim().replace(',', '.')) * 100) : null));
+  return (
+    <div className="block">
+      <h3>Mahngebühren</h3>
+      <p className="hinweis">Diese Beträge schlägt der Mahnlauf vor; dort lassen sie sich für jeden Lauf ändern. Verlangt werden darf nur, was die Mahnung tatsächlich kostet (Papier, Porto).</p>
+      <div className="toolbar">
+        {STUFEN.map((s, i) => <label key={s}>{s} (€)<input className="num kurz" inputMode="decimal" value={w[i]}
+          onChange={(ev) => { setMeldung(''); setWerte(w.map((x, j) => (j === i ? ev.target.value : x))); }} /></label>)}
+        <button disabled={!werte || ct.includes(null)} onClick={async () => { await call('setzeEinstellungen', { mahngebuehren: JSON.stringify(ct) }); setMeldung('Gespeichert.'); }}>Speichern</button>
+        {meldung && <span className="meldung">{meldung}</span>}
+      </div>
+      {ct.includes(null) && <p className="fehler">Bitte Beträge wie 2,50 eingeben.</p>}
     </div>
   );
 }

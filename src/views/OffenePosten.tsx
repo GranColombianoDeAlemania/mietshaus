@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { anrede, call, datum, euro, heute, parseCent, personName, type Modus, type Row } from '../api';
+import { anrede, call, datum, euro, fehler, fehlerText, heute, parseCent, personName, type Modus, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { Betrag, Dialog } from '../ui';
-import { absaetze, absenderAus, alsPdf, brief, esc, tabelle, empfaengerVon, zahlungsAbsender } from '../dokument';
+import { absaetze, absenderAus, alsPdf, alsPdfAblegen, brief, esc, tabelle, empfaengerVon, zahlungsAbsender } from '../dokument';
 import { L } from '../navi';
 import { girocode } from '../girocode';
+import { alsEuro, mahngebuehren, STUFEN } from '../mahnung';
+import { bestaetigen } from '../frage';
+import { bankAlt, bankText } from './Monatskarte';
 
-const STUFEN = ['Zahlungserinnerung', '1. Mahnung', '2. Mahnung', 'Letzte Mahnung'];
 // Dunning work list: where each account with arrears stands.
 const GRUPPEN: [string, string, string][] = [
   ['mahnen', 'Jetzt mahnen', 'rot'], ['frist', 'Frist läuft', 'gelb'], ['ratenplan', 'Ratenplan', 'akzent'],
@@ -33,9 +35,17 @@ const verjaehrungsTage = (offen: Row[], stichtag: string): string[] => {
   return [tage.find((d) => d < stichtag), tage.find((d) => d >= stichtag)].filter((d): d is string => !!d);
 };
 
-export function OffenePosten(props: { objekt: Row; modus: Modus }) {
+const ZWEI_MIETEN = 'Kann für eine fristlose Kündigung reichen (§ 543 Abs. 2 Nr. 3 BGB) – vorher rechtlich prüfen lassen.';
+
+export function OffenePosten(props: { objekt: Row; modus: Modus; haeuser: number }) {
+  // One list and one run over all houses of this area, or only the chosen one.
+  const [alle, setAlle] = useState(false);
   const [stichtag, setStichtag] = useState(heute());
-  const [rows, reload] = useLoad<Row[]>(() => call('offenePosten', props.objekt.id, stichtag, props.modus), [props.objekt.id, stichtag, props.modus]);
+  const [rows, reload] = useLoad<Row[]>(async () => {
+    if (alle) return call('offenePostenAlle', props.modus, stichtag);
+    const [liste, bank] = await Promise.all([call<Row[]>('offenePosten', props.objekt.id, stichtag, props.modus), call('bankStand', props.objekt.id, stichtag)]);
+    return liste.map((r) => ({ ...r, objekt: { ...props.objekt, bank } }));
+  }, [props.objekt.id, stichtag, props.modus, alle]);
   const [detail, setDetail] = useState<Row | null>(null);
   const [mahnen, setMahnen] = useState<Row[] | null>(null);
   const [minVerzug, setMinVerzug] = useState(14);
@@ -54,6 +64,7 @@ export function OffenePosten(props: { objekt: Row; modus: Modus }) {
       <div className="toolbar">
         <h1>Offene Posten & Mahnwesen</h1>
         <span className="spacer" />
+        {props.haeuser > 1 && <label className="check"><input type="checkbox" checked={alle} onChange={(e) => { setAlle(e.target.checked); setGruppe(null); }} /> Alle Häuser</label>}
         <label>Stichtag <input type="date" value={stichtag} onChange={(e) => setStichtag(e.target.value)} /></label>
       </div>
       <div className="kacheln">
@@ -75,17 +86,21 @@ export function OffenePosten(props: { objekt: Row; modus: Modus }) {
         </div>
       )}
       <div className="scroll-x"><table className="op-tabelle">
-        <thead><tr><th>Konto</th><th>Name</th><th>Offene Monate</th><th className="num">Ältester Verzug</th><th>Verjährt am</th><th>Letzte Mahnung</th><th>Stand</th><th className="num">Rückstand</th><th /></tr></thead>
+        <thead><tr>{alle && <th>Haus</th>}<th>Konto</th><th>Name</th><th>Offene Monate</th><th className="num">Ältester Verzug</th><th>Verjährt am</th><th>Letzte Mahnung</th><th>Stand</th><th className="num">Rückstand</th><th /></tr></thead>
         <tbody>
           {sichtbar.map((r) => (
             <tr key={r.konto.id} onDoubleClick={() => setDetail(r)} data-ziel={r.konto.vertrag_id ? `vertrag:${r.konto.vertrag_typ}:${r.konto.vertrag_id}` : `konto:${r.konto.id}`}>
+              {alle && <td>{r.objekt.bezeichnung}</td>}
               <td className="num"><L zu={{ konto: r.konto.id }}>{r.konto.nr}</L></td>
               <td>{r.konto.vertrag_id ? <L zu={{ vertrag: r.konto.vertrag_id, typ: r.konto.vertrag_typ }}>{r.konto.bezeichnung}</L> : r.konto.bezeichnung}</td>
               <td className="klein">{r.offen.map((o: Row) => (o.monat ? `${o.monat.slice(5)}/${o.monat.slice(2, 4)}${o.status === 'teilweise bezahlt' ? ' (teilw.)' : ''}` : o.text)).join(', ')}</td>
               <td className="num">{Math.max(0, ...r.offen.map((o: Row) => o.verzug))} Tage</td>
               <td>{verjaehrungsTage(r.offen, stichtag).map((am) => <div key={am}><Verjaehrung am={am} stichtag={stichtag} /></div>)}</td>
-              <td>{r.konto.mahnstufe != null ? `${STUFEN[Math.min(r.konto.mahnstufe, 3)]} am ${datum(r.konto.letzte_mahnung)}` : '–'}</td>
-              <td><span className={`chip ${GRUPPE_CHIP[r.vorrat?.gruppe] ?? ''}`} title={r.konto.mahn_notiz ?? undefined}>{r.vorrat?.text}</span></td>
+              <td>{r.konto.mahnstufe == null ? '–' : r.konto.mahn_dokument_id
+                ? <L zu={{ dokument: r.konto.mahn_dokument_id }}>{STUFEN[Math.min(r.konto.mahnstufe, 3)]} am {datum(r.konto.letzte_mahnung)}</L>
+                : `${STUFEN[Math.min(r.konto.mahnstufe, 3)]} am ${datum(r.konto.letzte_mahnung)}`}</td>
+              <td><span className={`chip ${GRUPPE_CHIP[r.vorrat?.gruppe] ?? ''}`} title={r.konto.mahn_notiz ?? undefined}>{r.vorrat?.text}</span>
+                {r.zwei_mieten && <div className="klein fehlertext" title={ZWEI_MIETEN}>zwei Monatsmieten offen</div>}</td>
               <td className="num"><b>{euro(r.summe_ct)}</b></td>
               <td className="aktionen">
                 <button onClick={() => setDetail(r)}>Details</button>
@@ -94,7 +109,7 @@ export function OffenePosten(props: { objekt: Row; modus: Modus }) {
               </td>
             </tr>
           ))}
-          {!rueckstand.length && <tr><td colSpan={9} className="hinweis">Keine Rückstände.</td></tr>}
+          {!rueckstand.length && <tr><td colSpan={alle ? 10 : 9} className="hinweis">Keine Rückstände.</td></tr>}
         </tbody>
       </table></div>
       {guthaben.length > 0 && (
@@ -131,21 +146,35 @@ export function OffenePosten(props: { objekt: Row; modus: Modus }) {
             </tbody>
             <tfoot><tr><td colSpan={4}>Summe {detail.guthaben_ct > 0 ? `(abzgl. ${euro(detail.guthaben_ct)} Guthaben)` : ''}</td><td className="num"><Betrag ct={detail.summe_ct} fett /></td><td colSpan={3} /></tr></tfoot>
           </table>
+          {detail.zwei_mieten && <p className="hinweisbox">Mietrückstand {euro(detail.zwei_mieten.ct)}, das sind {detail.zwei_mieten.monatsmieten.toFixed(1).replace('.', ',')} Monatsmieten. {ZWEI_MIETEN}</p>}
+          {detail.konto.mahnung_id && <p><button className="link klein" onClick={async () => { if (await zuruecknehmen(detail.konto.id, detail.konto.mahnung_id, `${STUFEN[Math.min(detail.konto.mahnstufe, 3)]} vom ${datum(detail.konto.letzte_mahnung)}`)) { setDetail(null); reload(); } }}>Letzte Mahnung zurücknehmen…</button></p>}
           <p className="klein hinweis">Zahlungen werden immer auf den ältesten offenen Monat angerechnet. „Teilweise bezahlt“ heißt: Für diesen Monat ist ein Teil eingegangen, der Rest fehlt.</p>
           <p className="klein hinweis">„Verjährt am“ ist der früheste mögliche Tag: drei Jahre ab dem Ende des Jahres der Fälligkeit (§§ 195, 199 BGB). Eine Mahnung hält die Frist nicht an. Klage und zugestellter Mahnbescheid hemmen sie (§ 204 BGB), eine Rate oder ein anderes Anerkenntnis lässt sie neu beginnen (§ 212 BGB). Gerichtlich festgestellte Forderungen verjähren erst nach 30 Jahren (§ 197 BGB). Das alles berücksichtigt die Anzeige nicht.</p>
         </Dialog>
       )}
-      {mahnen && <Mahnlauf objekt={props.objekt} faelle={mahnen} stichtag={stichtag} onClose={() => { setMahnen(null); reload(); }} />}
+      {mahnen && <Mahnlauf faelle={mahnen} stichtag={stichtag} onClose={() => { setMahnen(null); reload(); }} />}
       {status && <MahnStatus fall={status} onClose={() => { setStatus(null); reload(); }} />}
     </section>
   );
 }
 
-function Mahnlauf(props: { objekt: Row; faelle: Row[]; stichtag: string; onClose: () => void }) {
+// A reminder made by mistake or never sent: its fee is cancelled, its letter goes to the bin.
+async function zuruecknehmen(kontoId: number, id: number, was: string): Promise<boolean> {
+  if (!await bestaetigen(`${was} zurücknehmen? Eine Mahngebühr wird storniert, das Schreiben kommt in den Papierkorb.`, { ja: 'Zurücknehmen' })) return false;
+  try { await call('mahnungZuruecknehmen', kontoId, id); return true; } catch (e) { fehler(e); return false; }
+}
+
+type Ergebnis = { konto_id: number; mahnung_id: number; dokument_id: number; name: string; stufe: number; html: string };
+
+function Mahnlauf(props: { faelle: Row[]; stichtag: string; onClose: () => void }) {
   const [einst] = useLoad<Row>(() => call('einstellungen'), []);
   const [auswahl, setAuswahl] = useState<Record<number, { an: boolean; stufe: number }>>(() =>
-    Object.fromEntries(props.faelle.map((f) => [f.konto.id, { an: true, stufe: Math.min((f.konto.mahnstufe ?? -1) + 1, 3) }])));
-  const [gebuehr, setGebuehr] = useState(['0,00', '5,00', '5,00', '10,00']);
+    Object.fromEntries(props.faelle.map((f) => [f.konto.id, { an: true, stufe: Math.min((f.konto.mahnstufe_offen ?? -1) + 1, 3) }])));
+  const [eigeneGebuehr, setGebuehr] = useState<string[] | null>(null);
+  const gebuehr = eigeneGebuehr ?? mahngebuehren(einst).map(alsEuro);
+  const [ergebnis, setErgebnis] = useState<Ergebnis[] | null>(null);
+  const [fehlschlag, setFehlschlag] = useState('');
+  const [stand, setStand] = useState('');
   const [fristTage, setFristTage] = useState(10);
   // Default interest (§ 288 BGB) shown in the letter; claimed, not booked – interest received is income from capital.
   const [zinsenAn, setZinsenAn] = useState(true);
@@ -156,10 +185,12 @@ function Mahnlauf(props: { objekt: Row; faelle: Row[]; stichtag: string; onClose
     setLaeuft(true);
     const absender = absenderAus(einst);
     const frist = plusTage(heute(), fristTage);
-    const seiten: string[] = [];
-    for (const f of props.faelle) {
+    const fertig: Ergebnis[] = [];
+    const faelle = props.faelle.filter((f) => auswahl[f.konto.id]?.an);
+    for (const f of faelle) try {
       const a = auswahl[f.konto.id];
-      if (!a?.an) continue;
+      const objekt: Row = f.objekt;
+      setStand(`${fertig.length + 1} von ${faelle.length} …`);
       const geb = parseCent(gebuehr[a.stufe]);
       const an = await empfaengerVon(f.person);
       const zins = zinsenAn && a.stufe >= 1 ? f.zinsen : null;
@@ -175,38 +206,68 @@ function Mahnlauf(props: { objekt: Row; faelle: Row[]; stichtag: string; onClose
       const text = [
         a.stufe === 0
           ? 'sicher ist es Ihrer Aufmerksamkeit entgangen: Auf Ihrem Konto sind folgende Beträge noch offen.'
-          : `trotz unserer bisherigen Erinnerung sind auf Ihrem Konto folgende Beträge weiterhin offen.`,
+          : f.konto.mahnstufe_offen != null ? 'trotz unserer bisherigen Erinnerung sind auf Ihrem Konto folgende Beträge weiterhin offen.'
+            : 'auf Ihrem Konto sind folgende fällige Beträge noch offen.',
       ];
       const nach = [
-        geb ? `Für diese Mahnung berechnen wir eine Gebühr von ${euro(geb)}.` : '',
+        geb ? `Für dieses Schreiben berechnen wir eine Gebühr von ${euro(geb)}.` : '',
         zinsen > 0 ? `Für die Zeit des Verzugs berechnen wir Verzugszinsen in Höhe von ${zins.aufschlag} Prozentpunkten über dem jeweiligen Basiszinssatz auf den jeweils offenen Betrag (§ 288 Abs. ${zins.gewerbe ? 2 : 1} BGB), bis heute ${euro(zinsen)}.${zins.gewerbe ? ' Daneben steht uns je Forderung eine Pauschale von 40 € zu (§ 288 Abs. 5 BGB).' : ''}` : '',
         `Bitte überweisen Sie den Gesamtbetrag von ${euro(f.summe_ct + geb + zinsen)} bis spätestens ${datum(frist)} auf das unten genannte Konto` +
-          (props.objekt.iban ? ` (IBAN ${props.objekt.iban})` : '') + '.',
+          (objekt.iban ? ` (IBAN ${objekt.iban})` : '') + '.',
         a.stufe >= 3 ? 'Sollte der Betrag bis dahin nicht eingehen, werden wir ohne weitere Ankündigung rechtliche Schritte einleiten.' : '',
         'Sollten Sie die Zahlung inzwischen geleistet haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.',
       ].filter(Boolean).join('\n\n');
       // Payee as in every letter that asks for money of a house (F-038): its account and the account holder – for a WEG
       // with its own account the community, not the manager, so the bank's verification of payee finds a match.
-      const zahlAn = zahlungsAbsender(einst, props.objekt);
-      const qr = girocode(zahlAn, f.summe_ct + geb + zinsen, `Konto ${f.konto.nr} ${STUFEN[a.stufe]} ${props.objekt.bezeichnung}`);
-      seiten.push(brief({
+      const zahlAn = zahlungsAbsender(einst, objekt);
+      const qr = girocode(zahlAn, f.summe_ct + geb + zinsen, `Konto ${f.konto.nr} ${STUFEN[a.stufe]} ${objekt.bezeichnung}`);
+      const html = brief({
         absender: zahlAn,
         empfaenger: an,
-        betreff: `${STUFEN[a.stufe]} – ${props.objekt.bezeichnung}`,
-        info: [['Objekt', props.objekt.bezeichnung], ['Konto', String(f.konto.nr)]],
+        betreff: `${STUFEN[a.stufe]} – ${objekt.bezeichnung}`,
+        info: [['Objekt', objekt.bezeichnung], ['Konto', String(f.konto.nr)]],
         inhalt: `<p>${esc(anrede(an))}</p>${absaetze(text.join('\n\n'))}${posten}${absaetze(nach)}${qr}<p class="unterschrift">Mit freundlichen Grüßen<br><br>${esc(absender.name)}</p>`,
-      }));
-      await call('mahnen', { konto_id: f.konto.id, stufe: a.stufe, gebuehr_ct: geb, frist, datum: heute(), offen_ct: f.summe_ct });
+      });
+      // First the letter in the archive, then the reminder with its fee: without a letter nothing is recorded.
+      const name = f.person ? personName(f.person) : f.konto.bezeichnung;
+      const titel = `${STUFEN[a.stufe]} ${name} ${datum(heute())}`;
+      const dok = await alsPdfAblegen([html], titel, { objekt_id: objekt.id, einheit_id: f.person?.einheit_id ?? null, person_id: f.person?.person_id ?? null, typ: 'Mahnung', titel, datum: heute() });
+      try {
+        const id = await call<number>('mahnen', { konto_id: f.konto.id, stufe: a.stufe, gebuehr_ct: geb, frist, datum: heute(), offen_ct: f.summe_ct, dokument_id: dok.id });
+        fertig.push({ konto_id: f.konto.id, mahnung_id: id, dokument_id: dok.id, name, stufe: a.stufe, html });
+      } catch (e) {
+        await call('dokumentLoeschen', [dok.id]).catch(() => undefined);
+        throw e;
+      }
+    } catch (e) {
+      setFehlschlag(`Bei ${f.person ? personName(f.person) : f.konto.bezeichnung} hat es nicht geklappt: ${fehlerText(e)} Für dieses Konto und alle danach wurde nichts gemahnt.`);
+      break;
     }
-    if (seiten.length) await alsPdf(seiten, `Mahnungen ${props.objekt.bezeichnung} ${heute()}`);
+    setErgebnis(fertig);
     setLaeuft(false);
-    props.onClose();
   }
+
+  if (ergebnis) return (
+    <Dialog titel={fehlschlag ? 'Mahnlauf abgebrochen' : 'Mahnlauf fertig'} onClose={props.onClose} breit aktionen={ergebnis.length > 0 &&
+      <button className="primary" onClick={() => alsPdf(ergebnis.map((x) => x.html), `Mahnungen ${heute()}`)}>Alle drucken (PDF)</button>}>
+      {fehlschlag && <p className="fehler">{fehlschlag}</p>}
+      {ergebnis.length > 0 && <p>{ergebnis.length === 1 ? '1 Schreiben ist' : `${ergebnis.length} Schreiben sind`} erstellt, vermerkt und beim Mieter oder Eigentümer im Archiv abgelegt. Versendet wird nichts automatisch.</p>}
+      <ul className="liste">{ergebnis.map((x) => (
+        <li key={x.mahnung_id}><span><L zu={{ dokument: x.dokument_id }}>{STUFEN[x.stufe]} – {x.name}</L></span>
+          <button className="link klein" onClick={async () => { if (await zuruecknehmen(x.konto_id, x.mahnung_id, `${STUFEN[x.stufe]} für ${x.name}`)) setErgebnis(ergebnis.filter((y) => y !== x)); }}>Zurücknehmen</button></li>
+      ))}</ul>
+    </Dialog>
+  );
+  const falsch = gebuehr.some((g) => !/^\d{1,3}([.,]\d{1,2})?$/.test(g.trim()));
+  const banken = [...new Map(props.faelle.map((f) => [f.objekt.id, f.objekt])).values()];
+  const alt = banken.filter((o) => bankAlt(o.bank));
 
   return (
     <Dialog titel="Mahnlauf" onClose={props.onClose} breit aktionen={
-      <button className="primary" disabled={laeuft} onClick={erstellen}>Mahnungen erstellen (PDF)</button>}>
-      <p className="hinweis klein">Die Stufe erhöht sich automatisch gegenüber der letzten Mahnung. Mahngebühren werden dem Konto als Forderung belastet.</p>
+      <><span className="hinweis">{laeuft && stand}</span><button className="primary" disabled={laeuft || !einst || falsch || !props.faelle.some((f) => auswahl[f.konto.id]?.an)} onClick={erstellen}>Mahnungen erstellen und ablegen</button></>}>
+      {alt.length > 0 && <p className="hinweisbox">Bankumsätze {alt.map((o) => `${banken.length > 1 ? `${o.bezeichnung}: ` : ''}${bankText(o.bank)}`).join(' · ')}. Wer seitdem gezahlt hat, steht hier noch als säumig – lies am besten zuerst den aktuellen Kontoauszug ein.</p>}
+      {!alt.length && <p className="klein hinweis">Bankumsätze sind aktuell: {banken.map((o) => `${banken.length > 1 ? `${o.bezeichnung} ` : ''}${bankText(o.bank)}`).join(' · ')}.</p>}
+      <p className="hinweis klein">Die Stufe steigt gegenüber der letzten Mahnung; sind deren Beträge bezahlt, beginnt sie von vorn. Mahngebühren werden dem Konto als Forderung belastet.</p>
       <div className="maske">
         {STUFEN.map((s, i) => (
           <label key={s}>Gebühr {s} (€)<input className="num" value={gebuehr[i]} onChange={(e) => setGebuehr(gebuehr.map((g, j) => (j === i ? e.target.value : g)))} /></label>
@@ -216,7 +277,7 @@ function Mahnlauf(props: { objekt: Row; faelle: Row[]; stichtag: string; onClose
       </div>
       {props.faelle.some((f) => f.zinsen?.fehlt_basiszins) && <p className="fehler">Für das laufende Halbjahr ist noch kein Basiszinssatz hinterlegt – bitte unter Einstellungen → Buchhaltung eintragen (Bundesbank).</p>}
       <table>
-        <thead><tr><th /><th>Name</th><th className="num">Rückstand</th><th className="num">Zinsen bis heute</th><th>Stufe</th></tr></thead>
+        <thead><tr><th /><th>Name</th>{banken.length > 1 && <th>Haus</th>}<th className="num">Rückstand</th><th className="num">Zinsen bis heute</th><th>Stufe</th></tr></thead>
         <tbody>
           {props.faelle.map((f) => {
             const a = auswahl[f.konto.id];
@@ -224,6 +285,7 @@ function Mahnlauf(props: { objekt: Row; faelle: Row[]; stichtag: string; onClose
               <tr key={f.konto.id}>
                 <td><input type="checkbox" checked={a.an} onChange={(e) => setAuswahl({ ...auswahl, [f.konto.id]: { ...a, an: e.target.checked } })} /></td>
                 <td>{f.person ? personName(f.person) : f.konto.bezeichnung}</td>
+                {banken.length > 1 && <td>{f.objekt.bezeichnung}</td>}
                 <td className="num">{euro(f.summe_ct)}</td>
                 <td className="num">{f.zinsen?.summe_ct ? euro(f.zinsen.summe_ct) : '–'}</td>
                 <td>

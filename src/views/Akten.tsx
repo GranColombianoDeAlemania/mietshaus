@@ -20,6 +20,8 @@ import { sollNachfrage } from './Sollstellung';
 import { EinheitKennzahlen, Kalender, MieterKennzahlen, SelbstnutzungDialog, Zahlungsverhalten } from './Kennzahlen';
 import { euro0, prozent, Ring, RingZeile, ZONEN_KAUTION } from '../zeiger';
 import { emailSchreiben } from '../Mail';
+import { STUFEN } from '../mahnung';
+import { ZahlerListe } from './Zahler';
 import { Zahlungszweck } from './Zahlungszweck';
 import { Inventar } from './Inventar';
 
@@ -591,11 +593,12 @@ export function VertragSeite(props: { typ: 'miete' | 'weg'; id: number }) {
             {a.mahnungen.length > 0 && (
               <Panel titel="Mahnungen">
                 <ul className="liste">{a.mahnungen.map((m: Row) => (
-                  <li key={m.id}><span>{['Zahlungserinnerung', '1. Mahnung', '2. Mahnung', 'Letzte Mahnung'][Math.min(m.stufe, 3)]} am {datum(m.datum)}</span>
+                  <li key={m.id}><span>{m.dokument_id ? <L zu={{ dokument: m.dokument_id }}>{STUFEN[Math.min(m.stufe, 3)]} am {datum(m.datum)}</L> : <>{STUFEN[Math.min(m.stufe, 3)]} am {datum(m.datum)}</>}</span>
                     <span className="klein">{euro(m.offen_ct)}{m.gebuehr_ct ? ` + ${euro(m.gebuehr_ct)} Gebühr` : ''}</span></li>
                 ))}</ul>
               </Panel>
             )}
+            {v.konto_id && <ZahlerListe kontoId={v.konto_id} />}
             {a.uebergaben.length > 0 && (
               <Panel titel="Übergaben">
                 <ul className="liste">{a.uebergaben.map((u: Row) => (

@@ -643,15 +643,8 @@ module.exports = function kennzahlen({ all, get, PERSON_NAME, bh, aw, ab, vw, dl
       const n = vertragName(typ, k.vertrag_id);
       konten.push({ ...n, vertrag_id: k.vertrag_id, typ, ct: summe, aeltester: Math.max(...ueber.map((x) => x.verzug)) });
       if (typ === 'miete') {
-        const miete = monatlich('miete', k.vertrag_id, t);
-        // Only rent and advance payments count (§ 543 Abs. 2 Nr. 3 BGB), not BK additional payments or fees.
-        const mieten = ueber.filter((x) => x.monat);
-        const mietSumme = mieten.reduce((s, x) => s + x.offen_ct, 0);
-        const monate = mieten.map((x) => x.monat).sort();
-        const letzteZwei = mieten.filter((x) => monate.slice(-2).includes(x.monat)).reduce((s, x) => s + x.offen_ct, 0);
-        const folge = monate.length >= 2 && monatPlus(monate.at(-2), 1) === monate.at(-1);
-        if (miete > 0 && (mietSumme >= 2 * miete || (folge && letzteZwei > miete)))
-          p543.push({ ...n, vertrag_id: k.vertrag_id, ct: mietSumme, monatsmieten: mietSumme / miete, folge });
+        const zwei = bh.zweiMieten(k.vertrag_id, op, t);
+        if (zwei) p543.push({ ...n, vertrag_id: k.vertrag_id, ...zwei });
       }
     }
     konten.sort((a, b) => b.ct - a.ct);

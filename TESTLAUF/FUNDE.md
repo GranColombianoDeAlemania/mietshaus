@@ -1060,3 +1060,50 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Die eigene Datei einer Seite wählt diese Seite immer aus.
 - **Beleg:** testlauf F-094; vorher fehlten Postfach und Archiv in der Auswahl.
 - **Status:** behoben.
+
+## F-095 · Kontoauszug: Zahlung für den falschen Mieter als „sicher“ vorgeschlagen
+- **Schwere:** hoch · **Typ:** BUG.
+- **Ort:** electron/buchhaltung.cjs `bankVorschlaege`, `bankBuchen`.
+- **Ablauf:** Gelernt wurde nur der Name des Absenders. Nach „Jobcenter Musterstadt“ → Falk war die Zahlung des Jobcenters für Berger „sicher“ für Falk. Nach einer gelernten Kaution war auch die Monatsmiete desselben Mieters „sicher“ auf dem Kautionskonto. „Alle sicheren buchen“ hätte beides falsch gebucht.
+- **Fix:** Zahler je Mieter mit IBAN, Name und Kennung (electron/zahler.cjs). Wer für mehrere zahlt, ist nur mit Kennung oder Name im Zweck „sicher“. Die Monatsmiete eines bekannten Mieters geht vor einer gelernten Regel. Namen gelten nur als ganzes Wort.
+- **Beleg:** testlauf F-095/E-26; am alten Stand nachgestellt (Jobcenter, Kaution, „Falkenstein“ als Falk).
+- **Status:** behoben. Schon falsch gebuchte Zahlungen ändert das nicht.
+
+## F-096 · Mahnung vermerkt und Gebühr gebucht, obwohl es kein Schreiben gab
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** src/views/OffenePosten.tsx `Mahnlauf`.
+- **Ablauf:** Speichern der PDF abgebrochen: 3 Mahnungen standen im System, 5 € waren gebucht.
+- **Fix:** Erst wird das Schreiben abgelegt, dann die Mahnung vermerkt. Ohne Ablage bricht der Lauf ab und sagt, bei wem. Die letzte Mahnung lässt sich zurücknehmen (Gebühr storniert, Schreiben im Papierkorb).
+- **Beleg:** im Browser mit nachgestelltem Fehler der Ablage und mit abgebrochenem Druck; Zurücknehmen auch im testlauf E-26. Die Reihenfolge in der Oberfläche hat keinen eigenen automatischen Test.
+- **Status:** behoben.
+
+## F-097 · Bankentgelt einer Rücklastschrift galt als zweite Rücklastschrift
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** electron/buchhaltung.cjs `bankVorschlaege`.
+- **Fix:** Kleine Beträge bis 15 € mit „Entgelt/Gebühr … Rücklastschrift“ werden als Bankgebühr vorgeschlagen.
+- **Beleg:** testlauf F-097; am alten Stand nachgestellt.
+- **Status:** behoben.
+
+## F-098 · Mahntext und Buchungstext falsch
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** src/views/OffenePosten.tsx, electron/buchhaltung.cjs `mahnen`.
+- **Ablauf:** Eine erste „1. Mahnung“ schrieb „trotz unserer bisherigen Erinnerung“, obwohl es keine gab. Die Gebühr einer Zahlungserinnerung hieß „Mahngebühr 0. Mahnung“.
+- **Fix:** Der Satz steht nur, wenn an noch offene Beträge erinnert wurde. Die Gebühr trägt den Namen der Stufe.
+- **Beleg:** Buchungstext im testlauf; Brieftext im Code gelesen.
+- **Status:** behoben.
+
+## F-099 · Mahnstufe stieg weiter, obwohl alles Gemahnte bezahlt war
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/buchhaltung.cjs `offenePosten`.
+- **Ablauf:** Vorgeschlagen wurde immer die höchste je erreichte Stufe plus eins. Ein neuer Rückstand Jahre später begann mit „Letzte Mahnung“.
+- **Fix:** Eine Mahnung zählt nur, solange etwas offen ist, das bei ihr schon fällig war. Die Stufe bleibt im Lauf änderbar.
+- **Beleg:** testlauf F-099.
+- **Status:** behoben.
+
+## F-100 · Nicht gebuchte Umsätze gingen beim Verlassen der Seite verloren
+- **Schwere:** mittel · **Typ:** VERBESSERUNG.
+- **Ort:** src/views/Bank.tsx, electron/zahler.cjs.
+- **Ablauf:** Offene Zeilen standen nur auf der Seite. Beim Buchen der sicheren Zeilen fiel außerdem die Auswahl von Hand weg.
+- **Fix:** Offene Zeilen bleiben gespeichert, bis sie gebucht oder auf „Nicht buchen“ gesetzt sind. Die Auswahl von Hand bleibt.
+- **Beleg:** testlauf E-26 und im Browser.
+- **Status:** behoben.

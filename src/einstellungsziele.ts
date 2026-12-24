@@ -9,7 +9,7 @@ export const EINSTELLUNGS_ZIELE: { gruppe: string; label: string; stichworte: st
   { gruppe: 'dokumente', label: 'Dokumenteneingang', stichworte: 'scanner ordner mail eingang' },
   { gruppe: 'dokumente', label: 'E-Mail-Versand', stichworte: 'smtp mail senden' },
   { gruppe: 'dokumente', label: 'Automatik und Bildsuche', stichworte: 'ki erkennung ocr' },
-  { gruppe: 'buchhaltung', label: 'Steuerkalender, Festschreibung, Basiszins', stichworte: 'umsatzsteuer frist gobd zinsen' },
+  { gruppe: 'buchhaltung', label: 'Steuerkalender, Festschreibung, Mahngebühren, Basiszins', stichworte: 'mahnung gebühr umsatzsteuer frist gobd zinsen' },
   { gruppe: 'geraete', label: 'Verbindung, Claude Desktop, Mitteilungen', stichworte: 'server push benachrichtigung mcp' },
   { gruppe: 'system', label: 'Datensicherung', stichworte: 'backup wiederherstellen sicherung' },
   { gruppe: 'system', label: 'Version und Updates', stichworte: 'update aktualisieren' },
