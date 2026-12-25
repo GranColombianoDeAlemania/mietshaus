@@ -1253,3 +1253,51 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Gelöscht wird erst, wenn die Seite steht.
 - **Beleg:** Im Browser vorher leer, danach ausgefüllt.
 - **Status:** behoben.
+
+## F-120 · Fehlende Sollstellungen wurden vor der Abrechnung nicht gemeldet
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/abrechnung.cjs (nkPruefung).
+- **Ablauf:** Fehlten im Zeitraum Monate in der Sollstellung, zog die Abrechnung zu wenig Vorauszahlungen ab. Die Prüfung sagte nichts.
+- **Fix:** Die Prüfung nennt den Mieter und die fehlenden Monate.
+- **Beleg:** Am alten Stand nachgestellt; Test.
+- **Status:** behoben.
+
+## F-121 · Stornierte Abrechnung stand weiter als „gebucht“
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/abrechnung.cjs.
+- **Ablauf:** Nach dem Storno aller Buchungen zeigte die Liste weiter „gebucht“.
+- **Fix:** Die Abrechnung kennt ihre Buchungen und zeigt „gebucht, danach storniert“.
+- **Beleg:** Am alten Stand nachgestellt; Test.
+- **Status:** behoben.
+
+## F-122 · Jedes Speichern legte einen weiteren Eintrag an
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** src/views/NkAbrechnung.tsx.
+- **Ablauf:** Zweimal „Speichern“ ergab zwei gleiche Abrechnungen.
+- **Fix:** Der Entwurf behält seine Nummer.
+- **Beleg:** Alter Stand: 2 Einträge; Test und Browser: 1.
+- **Status:** behoben.
+
+## F-123 · Verzugszinsen auf eine Nachzahlung ab der Buchung
+- **Schwere:** hoch · **Typ:** BUG.
+- **Ort:** electron/buchhaltung.cjs (verzugszinsen).
+- **Ablauf:** Der Brief gibt 30 Tage ab Zugang. Die Zinsen liefen aber 30 Tage nach der Buchung, auch ohne Zugang.
+- **Fix:** Zinsen ab dem 31. Tag nach dem eingetragenen Zugang, ohne Zugang keine. Alte Abrechnungen ohne Briefzeilen rechnen wie bisher.
+- **Beleg:** Alter Stand: Zinsen ab 02.07. ohne Zugang; Test.
+- **Status:** behoben.
+
+## F-124 · Offene Vorauszahlungen fehlten im Brief nach erneutem Öffnen
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** src/views/NkAbrechnung.tsx.
+- **Ablauf:** Der Betrag kam aus der Prüfung. Nach dem Öffnen einer gespeicherten Abrechnung gab es keine, also fehlte der Hinweis im Brief.
+- **Fix:** Der Betrag wird beim Erstellen des Briefs abgefragt.
+- **Beleg:** Im Code gelesen; im Browser nennt der Brief aus der gespeicherten Abrechnung 100,00 €.
+- **Status:** behoben.
+
+## F-125 · Steuerpaket prüfte die Welt des vorigen Benutzers
+- **Schwere:** hoch · **Typ:** BUG, Sicherheit.
+- **Ort:** server/server.cjs (/api/steuerpaket).
+- **Ablauf:** Ein nur für „Privat“ freigegebener Benutzer bekam das Steuerpaket eines WEG-Hauses, wenn vorher ein Benutzer ohne Begrenzung etwas abgerufen hatte.
+- **Fix:** Der Weg setzt den Benutzer der Anfrage selbst, nach dem Lesen der Daten.
+- **Beleg:** Servertest vorher rot (200 statt Ablehnung), danach grün.
+- **Status:** behoben.

@@ -1,6 +1,6 @@
 // Automation and checks: runs routine work by itself (monthly charges) and reports what needs a decision
 // or is missing. Each hint has a stable key so it can be snoozed or marked as done.
-const { tageZwischen, selbstSql, nkFaellig } = require('./buchhaltung.cjs');
+const { tageZwischen, selbstSql, nkFaellig, nkOhneZugang } = require('./buchhaltung.cjs');
 const ortszeit = require('./zeit.cjs');
 const { verjaehrungDroht } = require('./verjaehrung.cjs');
 const { NICHT_ZAEHLEND } = require('./verwaltung.cjs');
@@ -206,6 +206,16 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
         }
       }
 
+      // Saved is not delivered: the deadline is about the day a statement reaches the tenant (E-29).
+      for (const a of miete ? nkOhneZugang(all, o.id) : []) {
+        const wer = a.vertraege.map((id) => get(`SELECT m.id, ${PERSON_NAME} AS name FROM mietverhaeltnisse m JOIN personen p ON p.id = m.person_id WHERE m.id = ?`, id)).filter(Boolean);
+        const nah = t >= plusTage(a.frist, -92);
+        add({ modus: 'miete', schluessel: `nkzugang:${a.id}`, stufe: nah && !a.ersetzt_id ? 'rot' : 'orange', kategorie: 'Abrechnung', ...ziel('nk'),
+          text: `Betriebskostenabrechnung ${a.name}${a.ersetzt_id ? ' (Korrektur)' : ''}: ${a.gebucht ? 'Zugang noch nicht eingetragen' : 'noch nicht freigegeben'} bei ${wer.map((x) => x.name).join(', ')}.${a.ersetzt_id ? ''
+            : t > a.frist ? ` Die Frist ist am ${datumDe(a.frist)} abgelaufen.` : ` Sie muss bis ${datumDe(a.frist)} beim Mieter sein.`}`,
+          links: wer.map((x) => ({ text: x.name, ziel: { vertrag: x.id, typ: 'miete' } })) });
+      }
+
       if (weg && get('SELECT count(*) AS n FROM eigentum g JOIN einheiten e ON e.id = g.einheit_id WHERE e.objekt_id = ?', o.id).n) {
         if (!get(`SELECT 1 FROM abrechnungen WHERE objekt_id = ? AND typ = 'weg' AND substr(von, 1, 4) = ?`, o.id, String(jahr - 1)) && monat >= 3) {
           add({ modus: 'weg', schluessel: `weg:${o.id}:${jahr - 1}`, stufe: monat >= 7 ? 'rot' : 'orange', kategorie: 'Abrechnung', ...ziel('wegabr'),
@@ -288,7 +298,7 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
           links: [{ text: x.name, ziel: { vertrag: x.vertrag_id, typ: 'miete' } }],
           text: `Kaution ${x.name} (${x.einheit}): ${euro(x.stand_ct)} sind für Betriebskosten einbehalten. ${x.abgerechnet ? 'Die Abrechnung liegt vor' : 'Die Abrechnungsfrist ist vorbei'} – jetzt abrechnen.` });
         // Advance payments too low: last statement asked for a large back payment and nothing was adjusted since.
-        const nk = get(`SELECT * FROM abrechnungen WHERE objekt_id = ? AND typ = 'nk' ORDER BY bis DESC LIMIT 1`, o.id);
+        const nk = get(`SELECT * FROM abrechnungen WHERE objekt_id = ? AND typ = 'nk' ORDER BY bis DESC, id DESC LIMIT 1`, o.id);
         if (nk) {
           const d = JSON.parse(nk.daten);
           for (const e2 of d.ergebnisse ?? []) {
@@ -425,7 +435,7 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
       { punkt: 'zaehler', text: `Zählerstände zum 31.12.${jahr} abgelesen`, auto: zaehlerOffen === 0, hinweis: zaehlerOffen ? `${zaehlerOffen} Zähler ohne Stand` : null, ziel: { seite: 'zaehler' } },
       { punkt: 'rueckstaende', text: 'Offene Posten geprüft, Mahnungen verschickt', auto: false, ziel: { seite: 'op' } },
       ...(mietObjekte.length ? [{ punkt: 'nk', text: `Betriebskostenabrechnung ${jahr - 1} bis 31.12.${jahr} beim Mieter (Frist!)`,
-        auto: mietObjekte.every((o) => get(`SELECT 1 FROM abrechnungen WHERE objekt_id = ? AND typ = 'nk' AND substr(von, 1, 4) = ?`, o.id, String(jahr - 1))), ziel: { seite: 'nk' } }] : []),
+        auto: mietObjekte.every((o) => get(`SELECT 1 FROM abrechnungen WHERE objekt_id = ? AND typ = 'nk' AND substr(von, 1, 4) = ?`, o.id, String(jahr - 1)) && !nkOhneZugang(all, o.id).some((a) => a.von.startsWith(String(jahr - 1)))), ziel: { seite: 'nk' } }] : []),
       ...(mietObjekte.length ? [{ punkt: 'anpassungen', text: `Mieterhöhungen und Indexanpassungen für ${jahr + 1} geprüft`, auto: false, ziel: { seite: 'anpassung' } }] : []),
       ...(wegObjekte.length ? [{ punkt: 'wipl', text: `Wirtschaftsplan ${jahr + 1} beschlossen`,
         auto: wegObjekte.every((o) => get(`SELECT 1 FROM abrechnungen WHERE objekt_id = ? AND typ = 'wipl' AND substr(von, 1, 4) = ?`, o.id, String(jahr + 1))), ziel: { seite: 'wipl', modus: 'weg' } }] : []),

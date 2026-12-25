@@ -262,3 +262,22 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Klicktest (Auswahl):** 0 Fehler (149 Seiten, 835 Knöpfe, 146 Dialoge). Den ganzen Schadensablauf spielt er nicht durch.
 - **Nicht geprüft:** Ablage als PDF in der Mac-App (im Browser wird HTML abgelegt), die Überweisungsdatei bei einer echten Bank, die übrigen Stile.
 - **Offen:** zwei Fragen für den Steuerberater, siehe E-28.
+
+## Betriebskosten: Belege bis Abrechnung, Versand und Widerspruch (E-29, 2026-12-25, nicht veröffentlicht)
+- **Neu:** Eine Abrechnung ist erst Entwurf, dann freigegeben. Die Freigabe bucht und legt je Mieter den Brief in die Akte. „Versand und Zugang“ hält Tag und Weg je Mieter fest und zeigt, bis wann Einwände möglich sind. „Korrigieren…“ zeigt alt und neu, storniert die alte Buchung und bucht die neue. Ein Einwand hängt als Aufgabe an der Abrechnung, die Antwort ist vorausgefüllt. Die Belegmappe sammelt alle Rechnungen nach Kostenart. Kosten einer einzelnen Wohnung kann man auf Wunsch nur ihr zuordnen.
+- **Behoben:** F-120 bis F-125. Am wichtigsten sind F-123 (Zinsen zu früh) und F-125 (Steuerpaket der anderen Welt).
+- **Handgriffe bei drei Mietern (Klick, Auswahl oder Eingabe je eins):**
+
+| Schritt | vorher | jetzt |
+|---|---|---|
+| Buchen und Briefe einzeln ablegen | 3 für Buchung und ein Sammel-PDF, Ablage je Mieter von Hand | 2, abgelegt |
+| Zugang für alle festhalten | nicht möglich | 2 bis 4 |
+| Abrechnung korrigieren | 10, Briefe wieder von Hand ablegen | 3, abgelegt |
+| Einwand aus dem Posteingang beantworten | 6, Frist selbst ausrechnen | 6, Frist und Abrechnung stehen dabei |
+
+  „Vorher“ ist aus dem alten Code gezählt, nicht durchgespielt. Keine Zeit gemessen.
+- **Im Browser durchgespielt, erfundene Daten:** drei Mieter, Grundsteuer nur einer Wohnung (von Hand gerechnet: 700, 400, 400 €), zweimal gespeichert, freigegeben, Zugang für alle, Korrektur auf 730, 430, 430 € mit Storno, zweite Abrechnung für denselben Zeitraum abgelehnt, Widerspruch aus dem Posteingang bis zum vorausgefüllten Brief. Die Belegmappe wurde direkt vom Server abgerufen: drei Belege, eine Buchung ohne Beleg. Hell und dunkel; am Handy ist die Seite nur zum Ansehen.
+- **Umstellung:** Datenbank mit dem alten Code angelegt (Stand 68) und mit dem neuen geöffnet (69): Integrität und Fremdschlüssel in Ordnung, Zeilenzahlen unverändert.
+- **Tests:** Testlauf 720, Rechentest 816, Server 301, Sicherung 31, Claude 37, FinTS 23, alle grün.
+- **Klicktest (Auswahl):** 0 Fehler. Er berechnet eine Abrechnung und erzeugt das PDF; Freigabe, Zugang und Korrektur spielt er nicht durch.
+- **Nicht geprüft:** Ablage als PDF und Speichern der Belegmappe in der Mac-App, die übrigen Stile.

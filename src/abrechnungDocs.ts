@@ -16,7 +16,8 @@ function p35aTabelle(p: Row) {
 // A tenancy whose operating costs are a flat fee or part of the rent: only heating and hot water are settled.
 export const nurHeizung = (e: Row) => !!e.segment?.vertrag && !!e.bk_art && e.bk_art !== 'vorauszahlung';
 
-export function nkBrief(a: Row, e: Row, absender: Absender, objekt: Row, mieter: Row, neu: { bk: number | null; hk: number; ab: string } | null, vzOffen = 0) {
+export function nkBrief(a: Row, e: Row, absender: Absender, objekt: Row, mieter: Row, neu: { bk: number | null; hk: number; ab: string } | null, vzOffen = 0,
+  korrektur: { vom: string | null } | null = null) {
   const s = e.segment;
   const nurHz = nurHeizung(e);
   const kosten = e.umgelegt_ct ?? e.kosten_ct;
@@ -42,6 +43,7 @@ export function nkBrief(a: Row, e: Row, absender: Absender, objekt: Row, mieter:
     <p>${esc(anrede(mieter))}</p>
     <p>hiermit erhalten Sie die ${nurHz ? 'Heizkostenabrechnung' : 'Betriebs- und Heizkostenabrechnung'} für den Zeitraum ${datum(a.von)} bis ${datum(a.bis)}.
     Ihr Nutzungszeitraum: ${datum(s.von)} bis ${datum(s.bis)} (${s.tage} Tage).${s.mit?.length ? ` Abgerechnet sind ${esc(s.einheit.bezeichnung)} und ${esc(s.mit.join(', '))}.` : ''}</p>
+    ${korrektur ? `<p>Sie ersetzt unsere Abrechnung${korrektur.vom ? ` vom ${datum(korrektur.vom)}` : ''} für denselben Zeitraum. Was Sie darauf schon gezahlt oder von uns erhalten haben, wird angerechnet.</p>` : ''}
     ${nurHz ? `<p>Ihre Betriebskosten sind ${e.bk_art === 'inklusiv' ? 'in der Miete enthalten' : 'mit der vereinbarten Pauschale abgegolten'} und werden nicht abgerechnet;
       abgerechnet werden nur Heizung und Warmwasser nach der Heizkostenverordnung.</p>` : ''}
     ${tabelle(['Kostenart', '#rGesamtkosten', 'Verteilung nach', '#rGesamt', '#rIhr Anteil', '#rIhre Kosten'], zeilen,
@@ -53,18 +55,19 @@ export function nkBrief(a: Row, e: Row, absender: Absender, objekt: Row, mieter:
       ...(e.ust_ct ? [[`Ergebnis netto`, `#r${euro(e.ergebnis_ct)}`], [`zuzüglich ${e.ust_satz} % Umsatzsteuer`, `#r${euro(e.ust_ct)}`]] : []),
     ], { summe: [e.ergebnis_ct > 0 ? 'Nachzahlung' : 'Guthaben', `#r${euro(Math.abs(e.ergebnis_ct + (e.ust_ct ?? 0)))}`] })}
     <p>${ergebnis}</p>
-    ${e.ausgeschlossen_ct > 0 ? `<p>Rechnerisch ergäbe sich eine Nachzahlung von ${euro(e.ausgeschlossen_ct)}. Da die Abrechnungsfrist abgelaufen ist, verlangen wir sie nicht (§ 556 Abs. 3 Satz 3 BGB).</p>` : ''}
+    ${e.ausgeschlossen_ct > 0 && e.erstes ? `<p>Rechnerisch fiele das Ergebnis um ${euro(e.ausgeschlossen_ct)} höher aus. Da die Abrechnungsfrist abgelaufen ist, bleibt es beim Ergebnis der ersten Abrechnung (§ 556 Abs. 3 Satz 3 BGB).</p>`
+      : e.ausgeschlossen_ct > 0 ? `<p>Rechnerisch ergäbe sich eine Nachzahlung von ${euro(e.ausgeschlossen_ct)}. Da die Abrechnungsfrist abgelaufen ist, verlangen wir sie nicht (§ 556 Abs. 3 Satz 3 BGB).</p>` : ''}
     ${a.frist?.abgelaufen && a.frist.grund && brutto > 0 ? `<p>Diese Abrechnung erreicht Sie nach Ablauf der Abrechnungsfrist. Die Verspätung haben wir nicht zu vertreten: ${esc(a.frist.grund)} (§ 556 Abs. 3 Satz 3 BGB).</p>` : ''}
     ${vzOffen > 0 ? `<p>Bitte beachten Sie: Von den Vorauszahlungen für diesen Zeitraum sind ${euro(vzOffen)} noch nicht bei uns eingegangen. Die Abrechnung berücksichtigt die vereinbarten Vorauszahlungen;
       ${brutto + vzOffen > 0 ? `insgesamt sind damit noch <b>${euro(brutto + vzOffen)}</b> zu zahlen.` : `nach Verrechnung mit den offenen Vorauszahlungen verbleibt ein Guthaben von <b>${euro(-(brutto + vzOffen))}</b>.`}</p>` : ''}
-    ${girocode(absender, brutto + vzOffen, `${nurHz ? 'Heizkostenabrechnung' : 'Betriebskostenabrechnung'} ${a.von.slice(0, 4)} ${s.einheit.bezeichnung} ${objekt.bezeichnung}`)}
+    ${korrektur ? '' : girocode(absender, brutto + vzOffen, `${nurHz ? 'Heizkostenabrechnung' : 'Betriebskostenabrechnung'} ${a.von.slice(0, 4)} ${s.einheit.bezeichnung} ${objekt.bezeichnung}`)}
     ${heizAngaben(a, e)}
     ${neu ? (neu.bk == null || nurHz ? `<p>Ab dem ${datum(neu.ab)} beträgt Ihre monatliche Vorauszahlung für Heizkosten <b>${euro(neu.hk)}</b>.</p>`
       : `<p>Ab dem ${datum(neu.ab)} betragen Ihre monatlichen Vorauszahlungen für Betriebskosten <b>${euro(neu.bk)}</b> und für Heizkosten <b>${euro(neu.hk)}</b>.</p>`) : ''}
     ${p35aTabelle(e.p35a)}
     <p class="klein">Die Belege können Sie nach Terminvereinbarung bei uns einsehen. Einwendungen gegen die Abrechnung sind spätestens bis zum Ablauf des zwölften Monats nach Zugang mitzuteilen (§ 556 Abs. 3 BGB).</p>
     <p class="unterschrift">Mit freundlichen Grüßen<br><br>${esc(absender.name)}</p>`;
-  return brief({ absender, empfaenger: mieter, betreff: `${nurHz ? 'Heizkostenabrechnung' : 'Betriebskostenabrechnung'} ${a.von.slice(0, 4)} – ${objekt.bezeichnung}, ${s.einheit.bezeichnung}`,
+  return brief({ absender, empfaenger: mieter, betreff: `${korrektur ? 'Korrigierte ' : ''}${nurHz ? 'Heizkostenabrechnung' : 'Betriebskostenabrechnung'} ${a.von.slice(0, 4)} – ${objekt.bezeichnung}, ${s.einheit.bezeichnung}`,
     info: [['Objekt', objekt.bezeichnung], ['Einheit', s.einheit.bezeichnung]], inhalt });
 }
 

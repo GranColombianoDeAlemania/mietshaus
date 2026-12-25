@@ -1407,6 +1407,23 @@ const MIGRATIONS = [
      geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER);
    ALTER TABLE objekte ADD COLUMN wertgrenze_ct INTEGER;
    ALTER TABLE personen ADD COLUMN freistellung_bis TEXT;`,
+  // Operating costs (E-29): one row per tenant and statement – its letter, posting and when it arrived; which statement a
+  // correction replaces, and its postings; the statement an objection is about and when the objection arrived.
+  // Statements from before have no rows: whether they arrived is not known, so nothing is asked about them.
+  `CREATE TABLE abrechnungsbriefe (
+     id INTEGER PRIMARY KEY,
+     abrechnung_id INTEGER NOT NULL REFERENCES abrechnungen(id) ON DELETE CASCADE,
+     vertrag_id INTEGER NOT NULL REFERENCES mietverhaeltnisse(id) ON DELETE CASCADE,
+     dokument_id INTEGER REFERENCES dokumente(id) ON DELETE SET NULL,
+     zugang_am TEXT, zugang_weg TEXT, zugang_notiz TEXT,
+     geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER,
+     UNIQUE (abrechnung_id, vertrag_id));
+   CREATE INDEX abrechnungsbriefe_vertrag ON abrechnungsbriefe (vertrag_id);
+   ALTER TABLE abrechnungen ADD COLUMN buchungen TEXT;
+   ALTER TABLE abrechnungen ADD COLUMN ersetzt_id INTEGER REFERENCES abrechnungen(id) ON DELETE SET NULL;
+   ALTER TABLE vorgaenge ADD COLUMN abrechnung_id INTEGER REFERENCES abrechnungen(id) ON DELETE SET NULL;
+   ALTER TABLE vorgaenge ADD COLUMN einwand_am TEXT;
+   CREATE INDEX vorgaenge_abrechnung ON vorgaenge (abrechnung_id);`,
 ];
 
 module.exports = { MIGRATIONS };

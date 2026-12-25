@@ -16,6 +16,7 @@ import { bestaetigen, frage } from '../frage';
 import { PflichtErledigen } from './Pflichten';
 import { Kassenbon } from './Einkauf';
 import { Schadensakte } from './Schadensakte';
+import { Einwand } from './NkVersand';
 
 // For whom a waiting task waits (E-16); „Anderes“ leaves the reason empty.
 const WARTET_AUF = ['Handwerker', 'Eigentümer', 'Mieter'];
@@ -548,6 +549,7 @@ export function Aufgabenblatt(props: {
           {d.beschreibung && <p className="blatt-lesetext">{d.beschreibung}</p>}
           {wechsel && <p><L zu={{ seite: 'uebergabe', objektId: wechsel.objekt_id, modus: 'miete', aktion: `mieterwechsel:${wechsel.vertrag_id}` }}>Schritte des Mieterwechsels öffnen →</L></p>}
           {(d.kategorie === ARTEN[0].k || d.kategorie === 'mangel') && <Schadensakte aufgabe={d} onGeaendert={() => { ladeEintraege(); geaendert(); }} onErledigen={() => status('erledigt')} onNavigiert={props.onClose} />}
+          {(d.kategorie === 'Mieteranfrage' || d.abrechnung_id) && <Einwand aufgabe={d} onGeaendert={() => { ladeEintraege(); geaendert(); }} onNavigiert={props.onClose} />}
           {!einkauf && !!schritte?.length && <section className="blatt-abschnitt" aria-label="Schritte">{schritteKopf}{schritteListe}</section>}
           {fotos}
           {verlauf}

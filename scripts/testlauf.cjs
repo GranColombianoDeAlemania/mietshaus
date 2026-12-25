@@ -3277,6 +3277,138 @@ async function belegeingang() {
   gleich('E-28 Fremdschlüssel in Ordnung', r.prepare('PRAGMA foreign_key_check').all().length, 0);
 }
 
+// ---------- E-29: operating costs from draft to objection (F-120 to F-123) ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank, kat } = mietshaus(t, { bezeichnung: 'BK-Haus' });
+  const heute = r.prepare("SELECT date('now', 'localtime') AS d").get().d;
+  const J = Number(heute.slice(0, 4)) - 1; // last year: its deadline (31.12. of this year) is never over
+  const eh = [1, 2].map((nr) => t.save('einheiten', { objekt_id: ob, nr, bezeichnung: `W${nr}`, art: 'Wohnung', wohnflaeche: 50 }));
+  const pe = ['Eins', 'Zwei'].map((n) => t.save('personen', { anrede: 'Frau', vorname: 'Test', nachname: n }));
+  const mv = eh.map((e, i) => t.save('mietverhaeltnisse', { einheit_id: e, person_id: pe[i], beginn: '2020-01-01', kaltmiete_ct: 50000, bk_vz_ct: 10000 }));
+  const konto = mv.map((v) => t.kontoVon('miete', v).id);
+  const kosten = (datum, ct, einheit_id = null, k = 'bk01') => t.buchen({ objekt_id: ob, datum, text: 'Kosten', einheit_id, positionen: [{ soll_id: kat(k), haben_id: bank, betrag_ct: ct }] });
+  const rechne = (j, o = {}) => t.nkAbrechnung(ob, `${j}-01-01`, `${j}-12-31`, { heizung: 'ohne', ...o });
+  const punkte = (j, o = {}) => t.nkPruefung(ob, `${j}-01-01`, `${j}-12-31`, { heizung: 'ohne', ...o }).punkte;
+  const erg = (a) => mv.map((v) => a.ergebnisse.filter((e) => e.segment.vertrag?.id === v).reduce((s, e) => s + e.ergebnis_ct, 0));
+  const speichern = (j, daten, x = {}) => t.nkSpeichern(ob, { von: `${j}-01-01`, bis: `${j}-12-31`, daten, ...x });
+  const erinnert = (re) => JSON.stringify(t.hinweise()).match(re)?.length ?? 0;
+  const forderung = (i) => t.offenePostenKonto(konto[i], heute).offen.filter((x) => !x.monat).reduce((s, x) => s + x.offen_ct, 0);
+
+  // F-120: 10 of 12 months charged. Costs 4,000 €, each flat 2,000 € − 10 × 100 € = 1,000 €.
+  t.sollstellung(ob, `${J}-01`, `${J}-10`, false, ['miete']);
+  kosten(`${J}-05-01`, 400000);
+  gleich('F-120 zehn von zwölf Monaten: Ergebnis', erg(rechne(J)), [100000, 100000]);
+  gleich('F-120 fehlende Sollmonate werden je Mieter genannt', punkte(J).filter((p) => p.text.includes(`fehlt die Sollstellung für 11/${J}, 12/${J}`)).length, 2);
+  t.sollstellung(ob, `${J}-11`, `${J}-12`, false, ['miete']);
+  gleich('F-120 alle Monate gestellt: kein Hinweis', punkte(J).filter((p) => /fehlt die Sollstellung/.test(p.text)).length, 0);
+
+  // Costs of one flat: shared unless chosen. 4,000 € + 1,000 € for W1; each 1,200 € paid in advance.
+  kosten(`${J}-06-01`, 100000, eh[0]);
+  gleich('E-29 Kosten einer Wohnung: ohne Wahl auf alle', erg(rechne(J)), [130000, 130000]);
+  const einzeln = punkte(J).find((p) => p.direkt);
+  gleich('E-29 Kosten einer Wohnung: Hinweis mit Betrag', [einzeln?.stufe, einzeln?.direkt, /W1: 1\.000,00/.test(einzeln?.text ?? '')], ['warnung', { konto_id: kat('bk01'), an: false }, true]);
+  const direkt = rechne(J, { direkt: [kat('bk01')] });
+  gleich('E-29 Kosten einer Wohnung: nur diese trägt sie', erg(direkt), [180000, 80000]);
+  gleich('E-29 Summe der Posten bleibt gleich', [direkt.summe_ct, direkt.posten.map((p) => p.gesamt_ct)], [500000, [100000, 400000]]);
+
+  // F-122 and the draft: the same row again, reminders until every letter has arrived.
+  const id = speichern(J, rechne(J));
+  gleich('F-122 zweimal speichern: ein Entwurf', [speichern(J, direkt, { id }), t.abrechnungen(ob, 'nk').length], [id, 1]);
+  gleich('E-29 Entwurf erinnert weiter', erinnert(/noch nicht freigegeben bei/g), 1);
+  gleich('E-29 Zugang erst nach der Freigabe', /zuerst freigeben/.test(fehlerVon(() => t.nkZugang(id, mv, { am: heute }))), true);
+  gleich('E-29 Freigabe bucht die Ergebnisse', [t.nkFreigeben(id, heute), forderung(0), forderung(1)], [{ gebucht: 2, storniert: 0 }, 180000, 80000]);
+  gleich('E-29 zweite Freigabe abgelehnt', /schon freigegeben/.test(fehlerVon(() => t.nkFreigeben(id))), true);
+  gleich('E-29 Freigegebenes bleibt, wie es ist', /„Korrigieren“/.test(fehlerVon(() => speichern(J, direkt, { id }))), true);
+  gleich('E-29 Erinnerung nennt beide Mieter', erinnert(/Zugang noch nicht eingetragen bei [^"]*Eins[^"]*Zwei/g), 1);
+  gleich('E-29 Zugang in der Zukunft abgelehnt', /Zukunft/.test(fehlerVon(() => t.nkZugang(id, [mv[0]], { am: `${J + 3}-01-01` }))), true);
+  gleich('E-29 Zugang vor Ende des Zeitraums abgelehnt', /vor dem Ende/.test(fehlerVon(() => t.nkZugang(id, [mv[0]], { am: `${J}-12-31` }))), true);
+  gleich('F-123 ohne eingetragenen Zugang keine Zinsen', t.verzugszinsen(konto[0], `${J + 2}-12-31`).posten.find((p) => p.text.startsWith('BK-Abrechnung')).ct, 0);
+  t.nkZugang(id, [mv[0]], { am: `${J + 1}-01-15`, weg: 'Einwurf mit Zeuge', notiz: 'Zeugin T.' });
+  gleich('E-29 einer fehlt: Erinnerung nennt nur ihn', [erinnert(/Zugang noch nicht eingetragen bei [^"]*Zwei/g), erinnert(/Zugang noch nicht eingetragen bei [^"]*Eins/g)], [1, 0]);
+  t.nkZugang(id, [mv[1]], { am: `${J + 1}-01-15` });
+  gleich('E-29 alle zugegangen: keine Erinnerung', erinnert(/Betriebskostenabrechnung/g), 0);
+  const zeile = t.nkVersand(id).briefe[0];
+  gleich('E-29 Versand je Mieter', [zeile.ergebnis_ct, zeile.zugang_weg, zeile.zugang_notiz, zeile.einwand_bis], [180000, 'Einwurf mit Zeuge', 'Zeugin T.', `${J + 2}-01-31`]);
+
+  // Correction in one step: the payment made on the old back payment counts for the new one.
+  const zahlung = t.buchen({ objekt_id: ob, datum: heute, text: 'Nachzahlung', art: 'bank', positionen: [{ soll_id: bank, haben_id: konto[0], betrag_ct: 50000 }] });
+  t.zahlungZuordnen(zahlung, [{ posten_id: t.offenePostenKonto(konto[0], heute).offen.find((x) => !x.monat).id, betrag_ct: 50000 }]);
+  gleich('E-29 vor der Korrektur: 1.800 € − 500 €', forderung(0), 130000);
+  const k1 = speichern(J, rechne(J, { ersetzt_id: id }), { ersetzt_id: id });
+  gleich('E-29 Korrektur als Entwurf ändert nichts', [forderung(0), t.abrechnungen(ob, 'nk').find((x) => x.id === id).ersetzt_durch], [130000, null]);
+  gleich('E-29 Korrektur: Storno und neue Buchung', [t.nkFreigeben(k1, heute), forderung(0), forderung(1)], [{ gebucht: 2, storniert: 2 }, 80000, 130000]);
+  gleich('E-29 alt und neu je Mieter', t.nkVersand(k1).briefe.map((b) => [b.vorher_ct, b.ergebnis_ct]), [[180000, 130000], [80000, 130000]]);
+  gleich('E-29 ersetzte Abrechnung nicht noch einmal korrigieren', /schon durch eine Korrektur/.test(fehlerVon(() => speichern(J, direkt, { ersetzt_id: id }))), true);
+  gleich('E-29 Mieterakte zeigt nur die geltende', t.vertragAkte('miete', mv[0]).abrechnungen.map((x) => x.id), [k1]);
+  t.nkZugang(k1, mv, { am: heute });
+  gleich('F-121 gebucht und nicht storniert', t.abrechnungen(ob, 'nk').map((x) => [x.id, x.storniert]).sort(), [[id, 1], [k1, 0]].sort());
+  for (const b of r.prepare(`SELECT id FROM buchungen b WHERE art = 'abrechnung' AND storno_von IS NULL AND NOT EXISTS (SELECT 1 FROM buchungen s WHERE s.storno_von = b.id)`).all()) t.buchungStornieren(b.id, heute);
+  gleich('F-121 von Hand storniert: Liste sagt es', t.abrechnungen(ob, 'nk').find((x) => x.id === k1).storniert, 1);
+  gleich('F-121 danach wieder freigeben', [t.nkFreigeben(k1, heute).gebucht, forderung(1)], [2, 130000]);
+
+  // After the deadline (three years back): the first statement arrived in time with 300 € for W1 and W2 each.
+  const A = J - 2;
+  t.sollstellung(ob, `${A}-01`, `${A}-12`, false, ['miete']);
+  const bk = kosten(`${A}-05-01`, 300000);
+  const spaet = rechne(A);
+  gleich('E-29 nach Fristablauf ohne Vorgänger: nichts', [erg(spaet), spaet.ergebnisse.map((e) => e.ausgeschlossen_ct)], [[0, 0], [30000, 30000]]);
+  const erste = speichern(A, { ...spaet, ergebnisse: spaet.ergebnisse.map((e) => ({ ...e, ergebnis_ct: 30000, ausgeschlossen_ct: 0 })) });
+  t.nkFreigeben(erste, `${A + 1}-06-01`);
+  t.nkZugang(erste, [mv[0]], { am: `${A + 1}-06-05` });
+  kosten(`${A}-07-01`, 10000);
+  const hoch = rechne(A, { ersetzt_id: erste });
+  gleich('E-29 Korrektur 350 €: verlangt werden 300 €, ohne Zugang nichts', [erg(hoch), hoch.ergebnisse.map((e) => e.ausgeschlossen_ct)], [[30000, 0], [5000, 35000]]);
+  gleich('E-29 Prüfung nennt den fehlenden Zugang', punkte(A, { ersetzt_id: erste }).filter((p) => /Kein rechtzeitiger Zugang[^:]*: Zwei, Test\./.test(p.text)).length, 1);
+  t.buchungStornieren(bk, `${A}-12-30`); kosten(`${A}-08-01`, 280000);
+  gleich('E-29 Korrektur 250 €: verlangt werden 250 €', erg(rechne(A, { ersetzt_id: erste }))[0], 25000);
+  t.nkZugang(erste, [mv[1]], { am: `${A + 2}-01-02` });
+  gleich('E-29 Zugang nach Fristablauf zählt nicht', erg(rechne(A, { ersetzt_id: erste }))[1], 0);
+  // F-123: 30 days from the arrival on 05.06.: interest from 06.07., not from 02.07. (booked 01.06.).
+  gleich('F-123 Verzug ab dem 31. Tag nach Zugang', t.verzugszinsen(konto[0], `${A + 1}-12-31`).posten.find((p) => p.text.startsWith('BK-Abrechnung')).ab, `${A + 1}-07-06`);
+
+  // Last year's settings, without amounts.
+  const vg = t.nkVorgabe(ob);
+  gleich('E-29 Vorgabe: Zeitraum und Einstellungen, keine Beträge', [vg.von, vg.heizung, Object.keys(vg).filter((k) => /ct|kg|extern|menge/.test(k))], [`${J}-01-01`, 'ohne', []]);
+
+  // Objection: until the end of the twelfth month after the arrival.
+  t.nkZugang(k1, [mv[0]], { am: `${J + 1}-01-15` });
+  const ew = t.nkEinwandAnlegen(k1, mv[0], { am: heute, text: 'Grundsteuer zu hoch' });
+  const e1 = t.nkEinwand(ew);
+  gleich('E-29 Einwand in der Frist', [e1.vertrag_id, e1.rechtzeitig, e1.einwand_bis, e1.brief.an, e1.brief.werte.Jahr, 'Abrechnung bleibt bestehen' in e1.brief.werte], [mv[0], true, `${J + 2}-01-31`, `m${mv[0]}`, String(J), false]);
+  const alteAufgabe = t.save('vorgaenge', { titel: 'Frage zur Betriebskostenabrechnung', kategorie: 'Mieteranfrage', objekt_id: ob, einheit_id: eh[0], person_id: pe[0], status: 'offen', prioritaet: 2 });
+  gleich('E-29 Aufgabe ohne Zuordnung: Auswahl statt Vermutung', [t.nkEinwand(alteAufgabe).abrechnung, t.nkEinwand(alteAufgabe).auswahl.length], [null, 3]);
+  t.nkEinwandZuordnen(alteAufgabe, erste, `${A + 2}-06-30`);
+  gleich('E-29 Einwand am letzten Tag der Frist', t.nkEinwand(alteAufgabe).rechtzeitig, true);
+  t.nkEinwandZuordnen(alteAufgabe, erste, `${A + 2}-07-01`);
+  gleich('E-29 Einwand einen Tag zu spät', t.nkEinwand(alteAufgabe).rechtzeitig, false);
+  t.nkEinwandZuordnen(alteAufgabe, id);
+  gleich('E-29 Ergebnis der Korrektur steht für die Antwort bereit', t.nkEinwand(alteAufgabe).brief.werte['Abrechnung bleibt bestehen'],
+    'Wir haben die Abrechnung korrigiert. Bisher: Nachzahlung 1.800,00 €. Neu: Nachzahlung 1.300,00 €.');
+  gleich('E-29 andere Aufgabe: kein Streifen', t.nkEinwand(t.save('vorgaenge', { titel: 'Tür klemmt', kategorie: 'Schaden / Reparatur', objekt_id: ob, status: 'offen', prioritaet: 2 })), null);
+
+  // Receipts by kind of cost; what has none is named, cancelled bookings are left out.
+  const mitBeleg = kosten(`${J}-07-01`, 12345, null, 'bk02');
+  r.prepare(`INSERT INTO dokumente (titel, datei, name, status, typ, objekt_id, buchung_id, datum, betrag_ct, absender) VALUES ('Wasser', 'w.pdf', 'w.pdf', 'abgelegt', 'Rechnung', ?, ?, ?, 12345, 'Wasser/Werk')`).run(ob, mitBeleg, `${J}-07-01`);
+  t.buchungStornieren(kosten(`${J}-08-01`, 777), `${J}-08-02`);
+  const mappe = t.belegmappeDaten(k1);
+  gleich('E-29 Belegmappe: Beleg im Ordner der Kostenart', mappe.belege.map((b) => [b.datei, b.name.split('/').length, b.name.endsWith(`/${J}-07-01 Wasser Werk 123,45 EUR.pdf`)]), [['w.pdf', 2, true]]);
+  gleich('E-29 Belegmappe: ohne Beleg genannt, Storniertes nicht', mappe.fehlend.map((f) => f.betrag_ct), [400000, 100000]);
+  gleich('E-29 Belegmappe: Liste', /1 Belege[\s\S]*Ohne Beleg gebucht:[\s\S]*4\.000,00 €/.test(require('../electron/nkversand.cjs').liesmich(mappe)), true);
+
+  // The worlds stay apart, and nothing hangs in the air.
+  kontextSetzen(r, { welt: 'weg' });
+  const zu = (f) => /gehört zur Welt/.test(fehlerVon(f));
+  gleich('E-29 aus der Welt WEG kein Zugriff', [() => t.nkVorgabe(ob), () => speichern(J, direkt), () => t.nkFreigeben(k1), () => t.nkVersand(k1), () => t.nkBriefAblegen(k1, mv[0], 1), () => t.nkZugang(k1, mv, {}),
+    () => t.nkEinwandAnlegen(k1, mv[0]), () => t.nkEinwandZuordnen(ew, k1), () => t.nkEinwand(ew), () => t.belegmappeDaten(k1)].map(zu), Array(10).fill(true));
+  kontextSetzen(r, { welt: null });
+  const fremd = mietshaus(t, { bezeichnung: 'Anderes Haus' });
+  r.prepare(`INSERT INTO dokumente (id, titel, datei, name, status, objekt_id) VALUES (9001, 'x', 'x.pdf', 'x.pdf', 'abgelegt', ?)`).run(fremd.ob);
+  gleich('E-29 Brief eines anderen Hauses abgelehnt', /anderen Haus/.test(fehlerVon(() => t.nkBriefAblegen(k1, mv[0], 9001))), true);
+  gleich('E-29 Fremdschlüssel in Ordnung', r.prepare('PRAGMA foreign_key_check').all().length, 0);
+}
+
 // The GiroCode with the build of the QR library that the screens get (the one for `import`, not for `require`): version 2
 // lacks a function there that the other build has, which would have stopped the app while loading.
 async function girocodeWieImBrowser() {

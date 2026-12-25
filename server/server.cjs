@@ -12,6 +12,7 @@ const analyse = require('../electron/analyse.cjs');
 const eingang = require('../electron/eingang.cjs');
 const sicherung = require('../electron/sicherung.cjs');
 const { zip } = require('../electron/zip.cjs');
+const { liesmich } = require('../electron/nkversand.cjs');
 const ortszeit = require('../electron/zeit.cjs');
 const { ics } = require('./ics.cjs');
 const { kandidaten: zaehlerKandidaten } = require('../electron/zaehlerfoto.cjs');
@@ -823,7 +824,8 @@ async function starten(o) {
       const objektId = Number(u.searchParams.get('objekt')), jahr = Number(u.searchParams.get('jahr'));
       const anlage = await lesen(req);
       const html = /^text\/html/.test(req.headers['content-type'] ?? '');
-      const d = roh.steuerpaketDaten(objektId, jahr);
+      kontext(req, w); // after reading the body: another request may have set its user meanwhile (F-125)
+      const d = fachlich(() => roh.steuerpaketDaten(objektId, jahr));
       const dateien = [
         { name: `Anlage V ${jahr}.${html ? 'html' : 'pdf'}`, daten: anlage },
         { name: `Journal ${jahr}.csv`, daten: d.journal }, { name: `Saldenliste ${jahr}.csv`, daten: d.salden }, { name: `Kontenblätter ${jahr}.csv`, daten: d.kontenblaetter },
@@ -842,6 +844,21 @@ async function starten(o) {
       const inhalt = zip(dateien);
       res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': inhalt.length, 'X-Belege': String(d.belege.length - fehlend), 'X-Buchungen': String(d.anzahl_buchungen),
         'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`Steuerunterlagen ${d.objekt} ${jahr}.zip`)}`, ...SICHERHEIT });
+      return res.end(inhalt);
+    }
+    // The receipts of an operating cost statement, one folder per kind of cost (E-29). The user passes it on himself.
+    if (p === '/api/belegmappe') {
+      kontext(req, w);
+      const d = fachlich(() => roh.belegmappeDaten(Number(u.searchParams.get('abrechnung'))));
+      const dateien = [], ohneDatei = [];
+      for (const b of d.belege) {
+        const q = path.join(dokumentOrdner(), path.basename(b.datei));
+        if (fs.existsSync(q)) dateien.push({ name: b.name, daten: fs.readFileSync(q) }); else ohneDatei.push(b.name);
+      }
+      dateien.push({ name: 'Übersicht.txt', daten: `\ufeff${liesmich(d, ohneDatei)}` });
+      const inhalt = zip(dateien);
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': inhalt.length, 'X-Belege': String(d.belege.length - ohneDatei.length), 'X-Fehlend': String(d.fehlend.length + ohneDatei.length),
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`Belege Betriebskosten ${d.objekt} ${d.von.slice(0, 4)}.zip`)}`, ...SICHERHEIT });
       return res.end(inhalt);
     }
     // ---------- backups ----------

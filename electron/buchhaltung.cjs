@@ -126,6 +126,21 @@ function nkFrist(bis) {
   return monatsEnde ? new Date(Date.UTC(y + 1, m, 0)).toISOString().slice(0, 10) : `${y + 1}-${String(m).padStart(2, '0')}-${String(Math.min(d, new Date(Date.UTC(y + 1, m, 0)).getUTCDate())).padStart(2, '0')}`;
 }
 
+// Objections against a statement: until the end of the twelfth month after it arrived (§ 556 Abs. 3 S. 5 BGB). Whether that
+// is the end of the calendar month or the same day a year on is disputed; the later one, so none is called late too early.
+const nkEinwandBis = (zugang) => new Date(Date.UTC(Number(zugang.slice(0, 4)) + 1, Number(zugang.slice(5, 7)), 0)).toISOString().slice(0, 10);
+
+// Statements that have not reached every tenant yet (E-29): not replaced by a released correction; of several drafts only
+// the newest, and none once the period is released.
+function nkOhneZugang(all, objektId) {
+  return all(`SELECT a.id, a.von, a.bis, a.gebucht, a.ersetzt_id FROM abrechnungen a WHERE a.objekt_id = ? AND a.typ = 'nk'
+      AND NOT EXISTS (SELECT 1 FROM abrechnungen n WHERE n.ersetzt_id = a.id AND n.gebucht = 1)
+      AND (a.gebucht = 1 OR NOT EXISTS (SELECT 1 FROM abrechnungen n WHERE n.objekt_id = a.objekt_id AND n.typ = 'nk' AND n.von = a.von AND n.bis = a.bis AND n.id <> a.id AND (n.gebucht = 1 OR n.id > a.id)))
+      AND EXISTS (SELECT 1 FROM abrechnungsbriefe b WHERE b.abrechnung_id = a.id AND b.zugang_am IS NULL) ORDER BY a.bis, a.id`, objektId)
+    .map((a) => ({ ...a, frist: nkFrist(a.bis), name: a.von.slice(5) === '01-01' && a.bis.slice(5) === '12-31' ? a.von.slice(0, 4) : `${a.von.slice(0, 4)}/${a.bis.slice(2, 4)}`,
+      vertraege: all('SELECT vertrag_id FROM abrechnungsbriefe WHERE abrechnung_id = ? AND zugang_am IS NULL ORDER BY id', a.id).map((b) => b.vertrag_id) }));
+}
+
 function nkFaellig(get, objektId, t) {
   const tag = (iso, monate, tage = 0) => {
     const d = new Date(iso + 'T00:00:00Z');
@@ -388,7 +403,10 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     const offenAm = (d) => { if (!stand.has(d)) stand.set(d, new Map(offenePostenKonto(kontoId, d).offen.map((o) => [o.id, o]))); return stand.get(d); };
     const posten = [...offenAm(stichtag).values()].map((o) => {
       const basis = basisVon(o);
-      const ab = o.monat ? plus(o.datum, 1) : plus(o.datum, 31);
+      // The back payment of a statement: the letter gives 30 days from its arrival, not from the posting (F-123).
+      const brief = o.monat ? null : k.vertrag_typ !== 'miete' ? null : get(`SELECT b.zugang_am FROM abrechnungsbriefe b JOIN abrechnungen a ON a.id = b.abrechnung_id
+        WHERE b.vertrag_id = ? AND EXISTS (SELECT 1 FROM json_each(a.buchungen) j WHERE j.value = ?)`, k.vertrag_id, o.id);
+      const ab = o.monat ? plus(o.datum, 1) : !brief ? plus(o.datum, 31) : brief.zugang_am ? plus(brief.zugang_am > o.datum ? brief.zugang_am : o.datum, 31) : '9999-12-31';
       const grenzen = [ab, ...tageMitBuchung.filter((d) => d > ab)];
       const abschnitte = [];
       grenzen.forEach((von, i) => {
@@ -1440,4 +1458,6 @@ module.exports.monatsliste = monatsliste;
 module.exports.selbstSql = selbstSql;
 module.exports.nkFaellig = nkFaellig;
 module.exports.nkFrist = nkFrist;
+module.exports.nkEinwandBis = nkEinwandBis;
+module.exports.nkOhneZugang = nkOhneZugang;
 module.exports.einheitVonSql = einheitVonSql;

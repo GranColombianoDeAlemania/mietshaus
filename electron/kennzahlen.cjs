@@ -1,7 +1,7 @@
 // Key figures for the cockpit and the tenant, unit and house pages: payment behaviour, account history, occupancy,
 // arrears by age, cash forecast, year comparison, rent increase radar, deadlines, costs by type and what the
 // landlord's own flat costs. Amounts in cents; every figure comes from postings, contracts or meter readings.
-const { tageZwischen, tageImMonat, einheitVonSql, nkFaellig } = require('./buchhaltung.cjs');
+const { tageZwischen, tageImMonat, einheitVonSql, nkFaellig, nkOhneZugang } = require('./buchhaltung.cjs');
 const ortszeit = require('./zeit.cjs');
 const kalenderRegeln = require('./kalender.cjs');
 const zustaendige = require('./zustaendig.cjs');
@@ -783,6 +783,7 @@ module.exports = function kennzahlen({ all, get, PERSON_NAME, bh, aw, ab, vw, dl
       for (const o of objekte.filter((o) => o.art !== 'weg')) {
         const nkf = nkFaellig(get, o.id, t);
         if (nkf) add(nkf.frist, `Betriebskostenabrechnung ${nkf.name} muss beim Mieter sein (${o.bezeichnung})`, { wichtig: true, ziel: { seite: 'nk', objektId: o.id } });
+        for (const a of nkOhneZugang(all, o.id).filter((a) => !a.ersetzt_id)) add(a.frist, `Betriebskostenabrechnung ${a.name} muss beim Mieter sein (${o.bezeichnung})`, { wichtig: true, ziel: { seite: 'nk', objektId: o.id } });
       }
       for (const o of objekte.filter((o) => o.art !== 'weg')) for (const x of vj.rueckgabeFristen(o.id, t, tage))
         add(x.frist, `Ansprüche wegen Schäden bei ${x.name} (${x.einheit}) verjähren (§ 548 BGB)`, { wichtig: true, ziel: { vertrag: x.vertrag_id, typ: 'miete' }, kurz: `Ansprüche wegen Schäden ${x.einheit} verjähren (§ 548 BGB)` });

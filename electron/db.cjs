@@ -18,6 +18,7 @@ const darlehen = require('./darlehen.cjs');
 const mieterwechsel = require('./mieterwechsel.cjs');
 const kautionModul = require('./kaution.cjs');
 const schadenModul = require('./schaden.cjs');
+const nkversand = require('./nkversand.cjs');
 const verjaehrung = require('./verjaehrung.cjs');
 const mitteilungenModul = require('./mitteilungen.cjs');
 const aufgabenModul = require('./aufgaben.cjs');
@@ -379,9 +380,9 @@ function api(db) {
   // world first, so the limit holds for the specialist functions too (an annual statement, a booking), not only for the
   // lists. The numbers are found by the parameter names, so a new function with `objektId` is covered without a list.
   // kontoId is a house account, except in the finances (fin…), where it is an account of the world's own money.
-  const BEGRENZT_PARAM = { objektId: 'objekt', objekt_id: 'objekt', einheitId: 'einheit', projektId: 'projekt', dokumentId: 'dokument', vertragId: 'vertrag', kontoId: 'konto' };
+  const BEGRENZT_PARAM = { objektId: 'objekt', objekt_id: 'objekt', einheitId: 'einheit', projektId: 'projekt', dokumentId: 'dokument', vertragId: 'vertrag', kontoId: 'konto', abrechnungId: 'abrechnung', vorgangId: 'vorgang' };
   const begrenztArt = (fn, param) => (param === 'kontoId' && fn.startsWith('fin') ? 'fin_konto' : BEGRENZT_PARAM[param]);
-  const begrenztWelt = (art, id) => (art === 'vertrag' ? wl.von('einheit', get('SELECT einheit_id FROM mietverhaeltnisse WHERE id = ?', id)?.einheit_id) : wl.von(art, id));
+  const begrenztWelt = (art, id) => (art === 'abrechnung' ? wl.von('objekt', get('SELECT objekt_id FROM abrechnungen WHERE id = ?', id)?.objekt_id) : art === 'vertrag' ? wl.von('einheit', get('SELECT einheit_id FROM mietverhaeltnisse WHERE id = ?', id)?.einheit_id) : wl.von(art, id));
   const parameterNamen = (fn) => {
     const q = Function.prototype.toString.call(fn);
     const m = /^(?:async\s*)?(?:function\s*\w*\s*)?\(([^)]*)\)/.exec(q) ?? /^(?:async\s+)?(\w+)\s*=>/.exec(q);
@@ -839,6 +840,7 @@ function api(db) {
   const mw = mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME });
   const ka = kautionModul({ db, all, get, tx, wl, bh, vw, mw, PERSON_NAME });
   const sch = schadenModul({ db, all, get, tx, wl, PERSON_NAME });
+  const nv = nkversand({ db, all, get, tx, wl, bh, ab, PERSON_NAME });
   const vj = verjaehrung({ all, get, wl, PERSON_NAME });
   const kz = kennzahlen({ db, all, get, PERSON_NAME, bh, aw, ab, vw, dl, da, vj });
   const au = automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, ka, einstellungen: basis.einstellungen });
@@ -849,7 +851,7 @@ function api(db) {
   // Data added since that hangs on a record (foreign key ON DELETE CASCADE or SET NULL): undoing the record's creation
   // would delete or detach it without a word – meters with their readings, units, documents (F-022).
   const ANHANG_NAMEN = { einheiten: 'Einheiten', konten: 'Konten', zaehler: 'Zähler', zaehlerstaende: 'Zählerstände', dokumente: 'Dokumente',
-    projektposten: 'Projektposten', inventar: 'Inventar', vorgaenge: 'Vorgänge', vorgangsposten: 'Angebote und Aufträge', schadenfaelle: 'Versicherungsfälle', termine: 'Termine', pflichten: 'Pflichten', begehungen: 'Begehungen',
+    projektposten: 'Projektposten', inventar: 'Inventar', vorgaenge: 'Vorgänge', vorgangsposten: 'Angebote und Aufträge', schadenfaelle: 'Versicherungsfälle', abrechnungsbriefe: 'Zugang von Abrechnungen', termine: 'Termine', pflichten: 'Pflichten', begehungen: 'Begehungen',
     kautionsbewegungen: 'Kautionsbewegungen', umlageschluessel: 'Umlageschlüssel', versicherungen: 'Versicherungen', mietverhaeltnisse: 'Mietverträge', eigentum: 'Eigentum' };
   function anhaenge(tabelle, id) {
     const namen = new Set();
@@ -945,7 +947,7 @@ function api(db) {
   };
 
   const alles = {
-    ...bh, ...za, ...mo, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...sch, ...vj, ...pr, ...kz, ...basis, ...vorschlaege,
+    ...bh, ...za, ...mo, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...sch, ...nv, ...vj, ...pr, ...kz, ...basis, ...vorschlaege,
     protokollRueckgaengig: rueckgaengig,
     // The notice letter and the hand-over protocol (with the meters and keys of its lists) only from the unit's world (F-060).
     kuendigungDokument: (vertragId, dokumentId) => {

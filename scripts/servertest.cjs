@@ -931,6 +931,13 @@ function client(adresse) {
     const offen = async () => (await c('offenePostenKonto', mk)).offen.reduce((s, x) => s + x.offen_ct, 0);
     const o1 = await offen();
     pruefe('Ablauf: nach Zahlung aller Mieten offen genau die Nachzahlung von 300 €', o1 === 30000, o1);
+    // The receipts of a statement as an archive: the booking of the land tax has no receipt and is named (E-29).
+    const entwurf = await c('nkSpeichern', ob, { von: '2025-01-01', bis: '2025-12-31', daten: nk });
+    const mappe = await anna.anfrage(`/api/belegmappe?abrechnung=${entwurf}`);
+    const zipDaten = Buffer.from(await mappe.arrayBuffer());
+    pruefe('E-29 Belegmappe: Archiv mit Übersicht, Buchung ohne Beleg gezählt', mappe.status === 200 && zipDaten.subarray(0, 2).toString() === 'PK' && zipDaten.includes('Übersicht.txt') && Number(mappe.headers.get('x-fehlend')) >= 1,
+      JSON.stringify([mappe.status, mappe.headers.get('x-belege'), mappe.headers.get('x-fehlend')]));
+    pruefe('E-29 Belegmappe: unbekannte Abrechnung wird abgelehnt', (await anna.anfrage('/api/belegmappe?abrechnung=999999')).status >= 400);
     // Deposit 1,800 €: 300 € kept for the back payment, 1,500 € paid out; the 300 € reach the house account from the
     // deposit account and settle the claim.
     const b0 = (await c('mieterwechsel', v)).kaution?.bestand;
@@ -1034,6 +1041,10 @@ function client(adresse) {
     pruefe('E-14 Nur Privat: Fachfunktionen mit WEG-Hausnummer abgelehnt', fach.every((x) => x === null), JSON.stringify(fach));
     const wegKonto = (await mit(anna, 'weg', 'konten', wegHaus))[0]?.id;
     pruefe('E-14 Nur Privat: Kontoauszug eines WEG-Kontos abgelehnt', wegKonto > 0 && await mit(ben, 'privat', 'kontoauszug', wegKonto, '2026-01-01', '2026-12-31').then(() => false, (e) => e.status >= 400), String(wegKonto));
+    // The two archives to download check the user of this request, not the one of the request before (F-125).
+    const paket = async (wer, haus) => { await anna.call('objekte', 'miete'); return (await wer.anfrage(`/api/steuerpaket?objekt=${haus}&jahr=2026`, { methode: 'POST', kopf: { 'Content-Type': 'text/html' }, roh: '<p>Anlage</p>' })).status; };
+    const pakete = [await paket(ben, wegHaus), await paket(ben, o)];
+    pruefe('F-125 Nur Privat: Steuerpaket des WEG-Hauses abgelehnt, des eigenen erlaubt', pakete[0] >= 400 && pakete[1] === 200, JSON.stringify(pakete));
     pruefe('E-14 … mit eigener Hausnummer erlaubt', await mit(ben, 'privat', 'einheiten', o).then(() => true, (e) => e.message));
     pruefe('E-14 Der Verwalter sieht weiter beide Welten', (await mit(anna, 'weg', 'objekte', 'weg')).some((x) => x.id === wegHaus));
     await anna.call('benutzerAendern', benId, { rolle: 'voll', bereiche: {}, welten: null });

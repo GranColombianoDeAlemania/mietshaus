@@ -163,6 +163,27 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
     FROM konten k WHERE k.objekt_id = ?1 AND k.klasse = 'kosten' ${filter} ORDER BY k.nr`, objektId, von, bis)
     .filter((k) => k.betrag_ct !== 0)
     .map((k) => ({ ...k, p35a_quote: k.p35a ? Math.max(0, Math.min(1, k.p35a_basis_ct / k.betrag_ct)) : 0 }));
+  // The part of an account's costs booked for a single unit (a cancellation counts for the unit of what it cancels).
+  const einheitKosten = (kontoId, von, bis) => all(`SELECT e.id AS einheit_id, e.bezeichnung AS einheit, sum(x.ct) AS betrag_ct, sum(x.lohn) AS p35a_basis_ct FROM (
+      SELECT coalesce(b.einheit_id, u.einheit_id) AS eid, CASE WHEN b.soll_id = ?1 THEN b.betrag_ct ELSE -b.betrag_ct END AS ct,
+        CASE WHEN b.soll_id = ?1 THEN 1 ELSE -1 END * coalesce(b.p35a_ct, b.betrag_ct) AS lohn
+      FROM buchungen b LEFT JOIN buchungen u ON u.id = b.storno_von WHERE (b.soll_id = ?1 OR b.haben_id = ?1) AND b.datum BETWEEN ?2 AND ?3) x
+    JOIN einheiten e ON e.id = x.eid GROUP BY e.id HAVING sum(x.ct) <> 0 ORDER BY e.nr, e.id`, kontoId, von, bis);
+  // The result a tenant already got in time: the last statement of the chain being corrected that reached them before the
+  // deadline. After it, a correction may not ask for more or pay out less (BGH VIII ZR 190/06); null = none reached them.
+  function rechtzeitigesErgebnis(objektId, abrechnungId, vertragId, frist) {
+    const gesehen = new Set();
+    for (let id = abrechnungId; id && !gesehen.has(id);) {
+      gesehen.add(id);
+      const a = get(`SELECT id, daten, ersetzt_id, erstellt FROM abrechnungen WHERE id = ? AND objekt_id = ? AND typ = 'nk'`, id, objektId);
+      if (!a) return null;
+      const zugang = get('SELECT zugang_am FROM abrechnungsbriefe WHERE abrechnung_id = ? AND vertrag_id = ?', id, vertragId)?.zugang_am;
+      const seine = (JSON.parse(a.daten).ergebnisse ?? []).filter((e) => e.segment?.vertrag?.id === vertragId);
+      if (zugang && zugang <= frist && seine.length) return { id, zugang_am: zugang, ergebnis_ct: seine.reduce((s, e) => s + e.ergebnis_ct, 0) };
+      id = a.ersetzt_id;
+    }
+    return null;
+  }
   const p35aTeil = (posten, ct) => Math.round(ct * (posten.konto?.p35a_quote ?? 1));
 
   // Charged advance payments of a contract in the period, by income category; a cancelled charge no longer counts.
@@ -170,6 +191,63 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
       FROM buchungen b JOIN konten e ON e.id = b.haben_id
       WHERE b.soll_id = ? AND e.kategorie = ? AND b.art = 'soll' AND b.datum BETWEEN ? AND ?
         AND NOT EXISTS (SELECT 1 FROM buchungen x WHERE x.storno_von = b.id)`, kontoId, kat, von, bis).s);
+
+  // Books the results on the contract accounts; returns how many and the postings.
+  const ergebnisseBuchen = (objektId, kategorie, datum, text, liste) => tx(() => {
+    const gegen = get(`SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'einnahme' AND kategorie = ? ORDER BY nr LIMIT 1`, objektId, kategorie);
+    if (!gegen) throw new Error('Das Ergebniskonto der Abrechnung fehlt im Kontenplan.');
+    // A statement is booked once (F-026): a second „Speichern & buchen“ – also after opening the saved statement –
+    // would charge or credit every account again. A corrected statement: cancel the old posting first.
+    const schon = db.prepare(`SELECT b.datum FROM buchungen b WHERE b.art = 'abrechnung' AND (b.soll_id = ?1 OR b.haben_id = ?1)
+      AND b.text IN (?2, ?3) AND NOT EXISTS (SELECT 1 FROM buchungen s WHERE s.storno_von = b.id) LIMIT 1`);
+    const doppelt = liste.filter((e) => e.konto_id && e.ergebnis_ct).map((e) => [e.konto_id, schon.get(e.konto_id, `${text} Nachzahlung`, `${text} Guthaben`)])
+      .filter(([, x]) => x).map(([k, x]) => `${get('SELECT bezeichnung FROM konten WHERE id = ?', k)?.bezeichnung ?? 'Konto'} (am ${x.datum.split('-').reverse().join('.')})`);
+    if (doppelt.length) throw new Error(`„${text}“ ist schon gebucht: ${doppelt.join(', ')}. ${kategorie === 'nk_ergebnis' ? 'Öffne die gebuchte Abrechnung unten auf der Seite und wähle „Korrigieren…“.' : 'Soll die Abrechnung neu gelten, storniere zuerst die alte Buchung.'}`);
+    const st = db.prepare(`INSERT INTO buchungen (objekt_id, datum, text, betrag_ct, soll_id, haben_id, art) VALUES (?, ?, ?, ?, ?, ?, 'abrechnung')`);
+    let anzahl = 0;
+    const posten = [];
+    const buche = (betrag, zusatz, gegenkonto, konto, ust = false) => {
+      const [soll, haben] = betrag > 0 ? [konto, gegenkonto] : [gegenkonto, konto];
+      posten.push({ id: Number(st.run(objektId, datum, `${text} ${zusatz}`, Math.abs(betrag), soll, haben).lastInsertRowid), soll_id: soll, haben_id: haben, ust });
+    };
+    for (const e of liste) {
+      if (!e.konto_id || !e.ergebnis_ct) continue;
+      buche(e.ergebnis_ct, e.ergebnis_ct > 0 ? 'Nachzahlung' : 'Guthaben', gegen.id, e.konto_id);
+      // VAT on the result of a commercial tenant goes to the VAT account.
+      if (e.ust_ct) {
+        const ust = get(`SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'steuer' AND kategorie = ?`, objektId, e.ust_satz === 7 ? 'ust7' : 'ust19');
+        if (!ust) throw new Error('Das Umsatzsteuerkonto fehlt im Kontenplan.');
+        buche(e.ust_ct, `USt ${e.ust_satz} %`, ust.id, e.konto_id, true);
+      }
+      anzahl++;
+    }
+    return { anzahl, posten };
+  });
+  // The postings of a saved statement. Older ones do not know them; there the text and the accounts tell.
+  function abrechnungBuchungen(a) {
+    const text = { nk: 'BK-Abrechnung', weg: 'Jahresabrechnung' }[a.typ];
+    if (!a.gebucht || !text) return [];
+    const ids = a.buchungen == null ? null : JSON.parse(a.buchungen);
+    if (ids && !ids.length) return []; // released with nothing to book
+    const SPALTEN = 'b.id, b.text, b.soll_id, b.haben_id, EXISTS (SELECT 1 FROM buchungen s WHERE s.storno_von = b.id) AS storniert';
+    return ids ? all(`SELECT ${SPALTEN} FROM buchungen b WHERE b.id IN (${ids.map(Number).join(',')}) ORDER BY b.id`)
+      : all(`SELECT ${SPALTEN} FROM buchungen b WHERE b.objekt_id = ? AND b.art = 'abrechnung' AND b.storno_von IS NULL AND b.text LIKE ? ORDER BY b.id`, a.objekt_id, `${text} ${a.von.slice(0, 4)} %`);
+  }
+  // Booked once, and every posting of it cancelled since (F-121).
+  function abrechnungStorniert(a) {
+    const b = abrechnungBuchungen(a);
+    return b.length > 0 && b.every((x) => x.storniert);
+  }
+
+  // What is still unpaid today of the advance payments charged for the period.
+  function vorauszahlungenOffen(kontoId, von, bis) {
+    let summe = 0;
+    for (const x of bh.offenePostenKonto(kontoId).offen.filter((x) => x.monat && x.monat >= von.slice(0, 7) && x.monat <= bis.slice(0, 7))) {
+      const vzTeil = x.teile.filter((t) => /Vorauszahlung/.test(t.text ?? '')).reduce((s, t) => s + t.betrag_ct, 0);
+      summe += Math.round(x.offen_ct * vzTeil / x.soll_ct);
+    }
+    return summe;
+  }
 
   // ---------- Service-charge statement (tenants) ----------
   function nkAbrechnung(objektId, von, bis, opt = {}) {
@@ -179,6 +257,10 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
     const konten = kostenImZeitraum(objektId, von, bis, 'AND k.umlagefaehig = 1');
     const flaecheKey = get(`SELECT id FROM umlageschluessel WHERE objekt_id = ? AND typ = 'flaeche' ORDER BY id LIMIT 1`, objektId)?.id;
     const ausnahme = new Set(o.ausnahmen.map(([v, k]) => `${v}:${k}`));
+
+    // Costs charged for one flat only (E-29): the bookings of these accounts that name a unit go to that unit alone, one line
+    // each, split by days between its tenants and vacancy (BGH VIII ZR 252/12); what remains is shared by the key as before.
+    const direkt = new Set((o.direkt ?? []).map(Number));
 
     const posten = []; // one line per cost account (heating may be split into base and consumption)
     const anteil = new Map(); // segment index → array of shares per posten
@@ -196,7 +278,22 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
     };
 
     const heizkonten = konten.filter((k) => k.heizkosten);
-    for (const k of konten.filter((k) => !k.heizkosten || o.heizung === 'ohne')) verteile(k.bezeichnung, k, k.betrag_ct, k.schluessel_id ?? flaecheKey, { kategorie: k.kategorie, p35a: k.p35a, heizkosten: !!k.heizkosten });
+    for (const k of konten.filter((k) => !k.heizkosten || o.heizung === 'ohne')) {
+      const extra = { kategorie: k.kategorie, p35a: k.p35a, heizkosten: !!k.heizkosten };
+      const quote = (basis, ct) => (k.p35a && ct ? Math.max(0, Math.min(1, basis / ct)) : 0);
+      let rest = k.betrag_ct, restBasis = k.p35a_basis_ct;
+      for (const e of direkt.has(k.id) && !k.heizkosten ? einheitKosten(k.id, von, bis) : []) {
+        const seine = segmente.map((s) => (s.einheit.id === e.einheit_id ? s.tage : 0));
+        const p = posten.length, gesamt = seine.reduce((a, b) => a + b, 0);
+        if (!gesamt) continue; // a unit without any day in the period: stays with the key
+        rest -= e.betrag_ct; restBasis -= e.p35a_basis_ct;
+        posten.push({ label: `${k.bezeichnung} – nur ${e.einheit}`, konto: { ...k, p35a_quote: quote(e.p35a_basis_ct, e.betrag_ct) }, gesamt_ct: e.betrag_ct, schluessel: 'direkt zugeordnet', einheit: 'Tage',
+          gesamt_einheiten: gesamt, ...extra, direkt: e.einheit_id });
+        const { ct } = anteileCt({ wert: (x) => x, gesamt }, e.betrag_ct, seine);
+        segmente.forEach((s, i) => add(i, p, s.vertrag && ausnahme.has(`${s.vertrag.id}:${k.id}`) ? 0 : ct[i], seine[i]));
+      }
+      if (rest) verteile(k.bezeichnung, { ...k, p35a_quote: quote(restBasis, rest) }, rest, k.schluessel_id ?? flaecheKey, extra);
+    }
 
     let heizung = null;
     if (heizkonten.length && o.heizung === 'intern') {
@@ -332,17 +429,26 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
       // Commercial lettings with VAT: the result is net, VAT is added on top.
       const ustSatz = s.vertrag ? Number(s.vertrag.ust_satz) || 0 : 0;
       const roh = umgelegt - bkVz - hkVz;
-      const ergebnis = sperre && s.vertrag && roh > 0 ? 0 : roh;
+      const erstes = sperre && s.vertrag && o.ersetzt_id ? rechtzeitigesErgebnis(objektId, o.ersetzt_id, s.vertrag.id, frist) : null;
+      const ergebnis = sperre && s.vertrag && roh > 0 && !erstes ? 0 : roh;
       return {
         segment: { von: s.von, bis: s.bis, tage: s.tage, einheit: s.einheit, vertrag: s.vertrag, konto_id: konto?.id ?? null, selbst: s.selbst ?? null,
           mit: [...new Set([...zurWohnung].filter(([, j]) => j === i).map(([g]) => segmente[g].einheit.bezeichnung))] },
         anteile: a, kosten_ct: kosten, heiz_ct: heiz, bk_ct: kosten - heiz, bk_vz_ct: bkVz, hk_vz_ct: hkVz,
         bk_art: s.vertrag ? bkArt : null, umgelegt_ct: umgelegt, nicht_umgelegt_ct: kosten - umgelegt,
-        ergebnis_ct: ergebnis, ausgeschlossen_ct: roh - ergebnis, ust_satz: ustSatz, ust_ct: ustSatz ? Math.round(ergebnis * ustSatz / 100) : 0, p35a, co2: co2Teil, vergleich,
+        ergebnis_ct: ergebnis, ausgeschlossen_ct: roh - ergebnis, erstes, ust_satz: ustSatz, ust_ct: ustSatz ? Math.round(ergebnis * ustSatz / 100) : 0, p35a, co2: co2Teil, vergleich,
         neu_bk_vz_ct: pauschal ? null : Math.ceil((kosten - heiz) / Math.max(1, monate) / 100) * 100,
         neu_hk_vz_ct: Math.ceil(heiz / Math.max(1, monate) / 100) * 100,
       };
     }).filter((_, i) => !zurWohnung.has(i));
+    // A late correction ends at the result that arrived in time, over all parts of the tenancy together.
+    for (const e of ergebnisse.filter((x) => x.erstes)) {
+      const alle = ergebnisse.filter((x) => x.segment.vertrag?.id === e.segment.vertrag.id);
+      const mehr = alle.reduce((s, x) => s + x.ergebnis_ct, 0) - e.erstes.ergebnis_ct;
+      if (mehr <= 0) continue;
+      e.ergebnis_ct -= mehr; e.ausgeschlossen_ct += mehr;
+      e.ust_ct = e.ust_satz ? Math.round(e.ergebnis_ct * e.ust_satz / 100) : 0;
+    }
 
     return { typ: 'nk', objekt_id: objektId, von, bis, optionen: o, posten, ergebnisse, heizung, co2, frist: fristInfo,
       ausgeschlossen_ct: ergebnisse.reduce((s, e) => s + e.ausgeschlossen_ct, 0),
@@ -419,6 +525,23 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
       const b = kosten(k);
       if (b) add('warnung', `„${k.bezeichnung}“ (${euro(b)}): Sonstige Betriebskosten sind nur umlegbar, wenn sie im Mietvertrag einzeln benannt sind.`, '§ 2 Nr. 17 BetrKV.');
     }
+    // A correction after the deadline may go up to the first result only where that one is known to have arrived in time.
+    if (o.ersetzt_id && a.frist?.abgelaufen && !a.frist.grund) {
+      const ohne = [...new Set(a.ergebnisse.filter((e) => e.segment.vertrag && !e.erstes).map((e) => e.segment.vertrag.name))];
+      if (ohne.length) add('warnung', `Kein rechtzeitiger Zugang der ersten Abrechnung eingetragen: ${ohne.join(', ')}. Eine Nachzahlung wird dort nicht verlangt.`,
+        'Kam die erste Abrechnung vor Fristablauf an, trage den Tag dort ein und berechne neu. Dann gilt die Korrektur bis zum ersten Ergebnis (BGH VIII ZR 190/06).');
+    }
+    // Costs booked for one flat: shared by all, unless the user says so for this kind of cost (E-29).
+    for (const k of umlagefaehig.filter((k) => !k.heizkosten)) {
+      const teile = einheitKosten(k.id, von, bis);
+      if (!teile.length) continue;
+      const wie = (o.direkt ?? []).map(Number).includes(k.id);
+      const text = teile.map((x) => `${x.einheit}: ${euro(x.betrag_ct)}`).join(', ');
+      add(wie ? 'info' : 'warnung', wie ? `„${k.bezeichnung}“: Kosten für einzelne Einheiten trägt nur diese Einheit (${text}).`
+        : `„${k.bezeichnung}“ enthält Kosten, die für einzelne Einheiten gebucht sind (${text}). Sie werden auf alle verteilt.`,
+      'Ein Betrag, der eigens für eine Wohnung erhoben wird, z. B. die Grundsteuer einer Eigentumswohnung, darf direkt an deren Mieter weitergegeben werden (BGH VIII ZR 252/12).',
+      { links: [{ text: `„${k.bezeichnung}“`, ziel: { konto: k.id } }], direkt: { konto_id: k.id, an: wie } });
+    }
     // Allocation keys that sum to zero.
     for (const p of a.posten.filter((p) => p.gesamt_ct && !p.heizung && !p.co2 && p.schluessel !== 'Einzelabrechnung' && !p.gesamt_einheiten)) {
       add('fehler', `„${p.label}“ (${euro(p.gesamt_ct)}) kann nicht verteilt werden: Der Schlüssel „${p.schluessel}“ ergibt 0.`, 'Fehlende Flächen, Personenzahlen oder Zählerstände ergänzen.');
@@ -444,6 +567,19 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
     for (const e of a.ergebnisse.filter((e) => e.segment.vertrag && e.bk_art === 'vorauszahlung' && !e.bk_vz_ct && !e.hk_vz_ct && ((e.segment.vertrag.bk_vz_ct ?? 0) + (e.segment.vertrag.hk_vz_ct ?? 0)) > 0))
       add('warnung', `Bei ${e.segment.vertrag.name} stehen keine Vorauszahlungen im Zeitraum, obwohl der Vertrag welche vorsieht.`, 'Fehlt die Sollstellung für diese Monate? Ohne sie rechnet die Abrechnung ohne Vorauszahlungen.',
         { links: [{ text: e.segment.vertrag.name, ziel: { vertrag: e.segment.vertrag.id, typ: 'miete' } }] });
+    // Some months charged, others not: the missing ones would be billed to the tenant a second time (F-120).
+    for (const e of a.ergebnisse.filter((e) => e.segment.vertrag && e.segment.konto_id && e.bk_vz_ct + e.hk_vz_ct > 0)) {
+      const v = e.segment.vertrag, fehlt = [];
+      for (let m = e.segment.von.slice(0, 7); m <= e.segment.bis.slice(0, 7); m = monatPlus(m, 1)) {
+        const p = bh.periode(v, m);
+        if (!p) continue;
+        const b = bh.betraege('miete', v.id, p.stichtag);
+        if (!((e.bk_art === 'vorauszahlung' ? b.bk_vz_ct ?? 0 : 0) + (b.hk_vz_ct ?? 0))) continue;
+        if (!get(`SELECT 1 FROM buchungen b WHERE b.soll_id = ? AND b.art = 'soll' AND b.monat = ? AND NOT EXISTS (SELECT 1 FROM buchungen x WHERE x.storno_von = b.id) LIMIT 1`, e.segment.konto_id, m)) fehlt.push(`${m.slice(5)}/${m.slice(0, 4)}`);
+      }
+      if (fehlt.length) add('warnung', `Bei ${v.name} fehlt die Sollstellung für ${fehlt.join(', ')}. Diese Vorauszahlungen zieht die Abrechnung nicht ab.`, 'Zuerst die Sollstellung nachholen und neu berechnen, sonst fällt das Ergebnis zu hoch aus.',
+        { links: [{ text: v.name, ziel: { vertrag: v.id, typ: 'miete' } }] });
+    }
     // Meters: expired calibration (MessEG), cold water still by persons although every flat has a meter, remote reading.
     for (const z of all(`SELECT z.*, e.bezeichnung AS einheit FROM zaehler z LEFT JOIN einheiten e ON e.id = z.einheit_id WHERE z.objekt_id = ? AND z.eichung_bis IS NOT NULL AND z.eichung_bis <> ''
         AND z.eichung_bis < ? AND (z.ausbau IS NULL OR z.ausbau = '' OR z.ausbau >= ?)`, objektId, bis, von))
@@ -525,12 +661,7 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
     }
     // Unpaid advance payments: the statement deducts the agreed payments; what is still open stays as arrears.
     for (const e of a.ergebnisse.filter((e) => e.segment.vertrag && e.segment.konto_id)) {
-      const op = bh.offenePostenKonto(e.segment.konto_id);
-      let vzOffen = 0;
-      for (const x of op.offen.filter((x) => x.monat && `${x.monat}-01` >= von.slice(0, 7) + '-01' && x.monat <= bis.slice(0, 7))) {
-        const vzTeil = x.teile.filter((t) => /Vorauszahlung/.test(t.text ?? '')).reduce((s, t) => s + t.betrag_ct, 0);
-        vzOffen += Math.round(x.offen_ct * vzTeil / x.soll_ct);
-      }
+      const vzOffen = vorauszahlungenOffen(e.segment.konto_id, von, bis);
       if (vzOffen > 0) add('warnung', `${e.segment.vertrag.name}: Vorauszahlungen von rund ${euro(vzOffen)} aus dem Zeitraum sind noch nicht bezahlt.`,
         'Die Abrechnung zieht die vereinbarten Vorauszahlungen ab; der offene Betrag bleibt zusätzlich als Rückstand stehen und wird im Brief genannt. Grundsätzlich sind die tatsächlich gezahlten Vorauszahlungen anzusetzen (BGH VIII ZR 108/02) – in der Summe schuldet der Mieter dasselbe.',
         { links: [{ text: e.segment.vertrag.name, ziel: { vertrag: e.segment.vertrag.id, typ: 'miete' } }], vz_offen_ct: vzOffen, vertrag_id: e.segment.vertrag.id });
@@ -806,33 +937,10 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
     }),
 
     // Posts statement results to the contract accounts: arrears as a charge, credits as a credit note.
-    abrechnungBuchen: (objektId, kategorie, datum, text, liste) => tx(() => {
-      const gegen = get(`SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'einnahme' AND kategorie = ? ORDER BY nr LIMIT 1`, objektId, kategorie);
-      if (!gegen) throw new Error('Das Ergebniskonto der Abrechnung fehlt im Kontenplan.');
-      // A statement is booked once (F-026): a second „Speichern & buchen“ – also after opening the saved statement –
-      // would charge or credit every account again. A corrected statement: cancel the old posting first.
-      const schon = db.prepare(`SELECT b.datum FROM buchungen b WHERE b.art = 'abrechnung' AND (b.soll_id = ?1 OR b.haben_id = ?1)
-        AND b.text IN (?2, ?3) AND NOT EXISTS (SELECT 1 FROM buchungen s WHERE s.storno_von = b.id) LIMIT 1`);
-      const doppelt = liste.filter((e) => e.konto_id && e.ergebnis_ct).map((e) => [e.konto_id, schon.get(e.konto_id, `${text} Nachzahlung`, `${text} Guthaben`)])
-        .filter(([, x]) => x).map(([k, x]) => `${get('SELECT bezeichnung FROM konten WHERE id = ?', k)?.bezeichnung ?? 'Konto'} (am ${x.datum.split('-').reverse().join('.')})`);
-      if (doppelt.length) throw new Error(`„${text}“ ist schon gebucht: ${doppelt.join(', ')}. Soll die Abrechnung neu gelten, storniere zuerst die alte Buchung.`);
-      const st = db.prepare(`INSERT INTO buchungen (objekt_id, datum, text, betrag_ct, soll_id, haben_id, art) VALUES (?, ?, ?, ?, ?, ?, 'abrechnung')`);
-      let n = 0;
-      for (const e of liste) {
-        if (!e.konto_id || !e.ergebnis_ct) continue;
-        if (e.ergebnis_ct > 0) st.run(objektId, datum, `${text} Nachzahlung`, e.ergebnis_ct, e.konto_id, gegen.id);
-        else st.run(objektId, datum, `${text} Guthaben`, -e.ergebnis_ct, gegen.id, e.konto_id);
-        // VAT on the result of a commercial tenant goes to the VAT account.
-        if (e.ust_ct) {
-          const ust = get(`SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'steuer' AND kategorie = ?`, objektId, e.ust_satz === 7 ? 'ust7' : 'ust19');
-          if (!ust) throw new Error('Das Umsatzsteuerkonto fehlt im Kontenplan.');
-          if (e.ust_ct > 0) st.run(objektId, datum, `${text} USt ${e.ust_satz} %`, e.ust_ct, e.konto_id, ust.id);
-          else st.run(objektId, datum, `${text} USt ${e.ust_satz} %`, -e.ust_ct, ust.id, e.konto_id);
-        }
-        n++;
-      }
-      return n;
-    }),
+    abrechnungBuchen: (objektId, kategorie, datum, text, liste) => ergebnisseBuchen(objektId, kategorie, datum, text, liste).anzahl,
+    ergebnisseBuchen,
+    abrechnungBuchungen,
+    abrechnungStorniert,
 
     // Special levy: a total amount split by key and charged to the current owners.
     // zweck 'massnahme' (pays costs, counts like an advance in the statement) or 'ruecklage' (a contribution to the reserve,
@@ -866,16 +974,21 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
     }),
 
     nkPruefung,
-    abrechnungen: (objektId, typ) => all(`SELECT id, typ, von, bis, titel, erstellt, gebucht FROM abrechnungen
-      WHERE objekt_id = ? AND (?2 IS NULL OR typ = ?2) ORDER BY erstellt DESC`, objektId, typ ?? null),
-    abrechnungLaden: (id) => {
-      const a = get('SELECT * FROM abrechnungen WHERE id = ?', id);
+    vorauszahlungenOffen,
+    rechtzeitigesErgebnis,
+    abrechnungen: (objektId, typ) => all(`SELECT id, objekt_id, typ, von, bis, titel, erstellt, gebucht, buchungen, ersetzt_id,
+        (SELECT n.id FROM abrechnungen n WHERE n.ersetzt_id = a.id AND n.gebucht = 1 LIMIT 1) AS ersetzt_durch,
+        (SELECT count(*) FROM abrechnungsbriefe b WHERE b.abrechnung_id = a.id) AS briefe, (SELECT count(*) FROM abrechnungsbriefe b WHERE b.abrechnung_id = a.id AND b.zugang_am IS NOT NULL) AS zugegangen
+      FROM abrechnungen a WHERE objekt_id = ?1 AND (?2 IS NULL OR typ = ?2) ORDER BY erstellt DESC, id DESC`, objektId, typ ?? null)
+      .map(({ buchungen, ...a }) => ({ ...a, storniert: abrechnungStorniert({ ...a, buchungen }) ? 1 : 0 })),
+    abrechnungLaden: (abrechnungId) => {
+      const a = get('SELECT * FROM abrechnungen WHERE id = ?', abrechnungId);
       return a ? { ...a, daten: JSON.parse(a.daten) } : null;
     },
     abrechnungSpeichern: (objektId, typ, von, bis, titel, daten) =>
       Number(db.prepare('INSERT INTO abrechnungen (objekt_id, typ, von, bis, titel, daten) VALUES (?, ?, ?, ?, ?, ?)')
         .run(objektId, typ, von, bis, titel, JSON.stringify(daten)).lastInsertRowid),
-    abrechnungGebucht: (id) => db.prepare('UPDATE abrechnungen SET gebucht = 1 WHERE id = ?').run(id),
+    abrechnungGebucht: (abrechnungId) => db.prepare('UPDATE abrechnungen SET gebucht = 1 WHERE id = ?').run(abrechnungId),
   };
 };
 

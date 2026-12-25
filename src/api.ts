@@ -18,6 +18,7 @@ declare global {
       call: (fn: string, ...args: unknown[]) => Promise<any>;
       pdf: (html: string, name: string) => Promise<string | null>;
       steuerpaket: (objektId: number, jahr: number, html: string) => Promise<{ datei: string; belege: number; buchungen: number } | null>;
+      belegmappe: (abrechnungId: number) => Promise<{ datei: string; belege: number; fehlend: number } | null>;
       pdfAblegen: (html: string, name: string, meta: Row) => Promise<{ id: number; datei: string }>;
       speichern: (inhalt: string, name: string, filter?: DateiFilter) => Promise<string | null>;
       oeffnen: (filter?: DateiFilter) => Promise<{ name: string; base64: string } | null>;

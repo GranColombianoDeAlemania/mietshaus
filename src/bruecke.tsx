@@ -391,6 +391,12 @@ export function brueckeEinrichten() {
       const datei = await speichernVon(r, `Steuerunterlagen ${jahr}.zip`, { name: 'ZIP-Archiv', extensions: ['zip'] });
       return datei ? { datei, belege, buchungen } : null;
     },
+    belegmappe: async (abrechnungId) => {
+      const r = await anfrage(`/api/belegmappe?abrechnung=${abrechnungId}`);
+      const belege = Number(r.headers.get('x-belege')), fehlend = Number(r.headers.get('x-fehlend'));
+      const datei = await speichernVon(r, 'Belege Betriebskosten.zip', { name: 'ZIP-Archiv', extensions: ['zip'] });
+      return datei ? { datei, belege, fehlend } : null;
+    },
     speichern: (inhalt, name, filter) => speichern(inhalt, name, filter),
     oeffnen: async (filter) => {
       const [f] = await dateienWaehlen({ endungen: filter?.extensions });

@@ -282,7 +282,8 @@ module.exports = function akten({ db, all, get, PERSON_NAME, bh }) {
           WHERE z.vertrag_id = ? ORDER BY x.nr`, vertragId) : [],
         verbindbar: typ === 'miete' ? all(`SELECT x.id, x.bezeichnung, x.art FROM einheiten x WHERE x.objekt_id = ? AND x.art IN ('Garage', 'Stellplatz')
           AND x.id NOT IN (SELECT einheit_id FROM vertrag_einheiten WHERE vertrag_id = ?) ORDER BY x.nr`, e.objekt_id, vertragId) : [],
-        abrechnungen: all(`SELECT id, titel, von, bis, erstellt, daten FROM abrechnungen WHERE objekt_id = ? AND typ = ? ORDER BY von DESC`, e.objekt_id, typ === 'weg' ? 'weg' : 'nk')
+        abrechnungen: all(`SELECT id, titel, von, bis, erstellt, daten FROM abrechnungen a WHERE objekt_id = ? AND typ = ?
+          AND NOT EXISTS (SELECT 1 FROM abrechnungen n WHERE n.ersetzt_id = a.id AND n.gebucht = 1) ORDER BY von DESC, id DESC`, e.objekt_id, typ === 'weg' ? 'weg' : 'nk')
           .map((a) => {
             const erg = (JSON.parse(a.daten).ergebnisse ?? []).filter((x) => x.segment?.vertrag?.id === vertragId);
             return erg.length ? { id: a.id, titel: a.titel, von: a.von, bis: a.bis, erstellt: a.erstellt, ergebnis_ct: erg.reduce((s, x) => s + (x.ergebnis_ct ?? 0), 0) } : null;

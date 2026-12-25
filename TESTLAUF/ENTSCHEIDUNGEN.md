@@ -251,3 +251,23 @@ Quellen (abgerufen 2026-12-25): [§ 649 BGB](https://www.gesetze-im-internet.de/
 
 Offen, nicht geändert:
 - **Steuerberater:** Welche Freigrenze der Bauabzugsteuer gilt für eine WEG? Wie wird die Erstattung der Versicherung in der Anlage V angesetzt?
+
+## E-29 · Betriebskosten: Belege bis Abrechnung, Versand und Widerspruch (2026-12-25)
+Entschieden vom Eigentümer im Katalog:
+- **Zugang:** je Mieter mit Tag und Weg, auf Wunsch für alle auf einmal. Jeder Brief liegt einzeln in der Akte. Die Fristwarnung bleibt, bis alle Abrechnungen angekommen sind.
+- **Korrektur nach Fristablauf:** höchstens bis zum ersten Ergebnis, und nur wenn dessen rechtzeitiger Zugang eingetragen ist (BGH VIII ZR 190/06). Sonst keine Nachforderung.
+- **Kosten nur einer Wohnung:** Hinweis in der Prüfung, Auswahl je Kostenart. Ohne Auswahl wird auf alle verteilt (BGH VIII ZR 252/12).
+- **Dazu:** Einwand als Vorgang, Belegmappe, Korrektur in einem Schritt, Angaben vom Vorjahr. Nichts wird von selbst gebucht oder verschickt.
+
+Von mir festgelegt:
+- Der Zugang lässt sich erst nach der Freigabe eintragen.
+- Abrechnungen, die vor diesem Stand gespeichert wurden, haben keine Briefzeilen. Für sie wird nicht erinnert; den Tag kann man nachtragen.
+- Von mehreren Entwürfen erinnert nur der neueste, und keiner mehr, sobald der Zeitraum freigegeben ist. Entwürfe einer Korrektur erinnern nicht.
+- Die Einwendungsfrist endet am Monatsende, zwölf Monate nach dem Zugang. Das ist umstritten; ich nehme den späteren Tag, damit kein Einwand zu früh als verspätet gilt.
+- Ist ein Brief abgelegt, aber kein Zugang eingetragen, berechnet Mietshaus für diese Nachzahlung keine Verzugszinsen.
+- Zahlungen auf die alte Nachzahlung zählen bei der Korrektur für die neue.
+- Die Auswahl „Nur diese Wohnung“ wird nicht ins nächste Jahr übernommen.
+- Fehlt bei einer späten Korrektur der Zugang der ersten Abrechnung, wird die Nachforderung gesperrt. Ein kleiner gewordenes Guthaben wird dann nicht auf das alte angehoben; die Prüfung weist auf den fehlenden Zugang hin.
+- Der Korrekturbrief enthält keinen GiroCode, weil auf die erste Abrechnung schon gezahlt sein kann.
+
+Quellen (abgerufen 2026-12-25; die Urteile selbst habe ich nicht gelesen): Korrektur [BMGEV](https://bmgev.de/mietrecht/urteile/nachforderung-aus-einer-berichtigten-betriebskostenabrechnung-nach-ablauf-der-abrechnungsfrist), [IWW](https://www.iww.de/mk/archiv/betriebskosten-ausschlussfrist-keine-nachtraegliche-korrektur-von-mieterguthaben-f17311); Zugang und Einwendungen [BMGEV](https://bmgev.de/mietrecht/tipps/einwendungsfrist-der-mieter-innen-betriebskosten), [Haufe](https://www.haufe.de/id/beitrag/betriebskostenabrechnung-umlage-und-abrechnungsfrist-34-einwendungen-des-mieters-HI2626045.html); Fristende [Berliner Mieterverein, LG Frankfurt (Oder)](https://www.berliner-mieterverein.de/recht/mieturteile/13013lgfrankfurtoder4712.htm), Gegenansicht [Brandenburg](https://gerichtsentscheidungen.brandenburg.de/gerichtsentscheidung/7317); Kosten einer Wohnung [Haufe](https://www.haufe.de/immobilien/verwaltung/bgh-vermieter-kann-wohnungsspezifische-kosten-weitergeben_258_177876.html); digitale Belege nur bei Wohnraum [Rödl](https://www.roedl.com/insights/keine-digitale-belegeinsicht-gewerberaummiete/).

@@ -1,12 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as I from 'lucide-react';
 import { call, datum, diesesJahr, euro, fehler, heute, parseCent, parseZahl, zahl, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { L, mitLinks } from '../navi';
 import { Tabs } from '../ui';
-import { zahlungsAbsender, alsPdf, empfaengerVon } from '../dokument';
+import { zahlungsAbsender, alsPdf, alsPdfAblegen, empfaengerVon } from '../dokument';
 import { nkBrief, nkUebersicht, nurHeizung } from '../abrechnungDocs';
 import { bestaetigen } from '../frage';
+import { Versand, ergebnisText } from './NkVersand';
+
+const feldEuro = (ct: number | null | undefined) => (ct ? (ct / 100).toFixed(2).replace('.', ',') : '');
+const feldZahl = (n: number | null | undefined) => (n ? String(n).replace('.', ',') : '');
 
 const ersterNaechsterMonat = () => {
   const d = new Date();
@@ -38,61 +42,163 @@ export function NkAbrechnung(props: { objekt: Row }) {
   const [neuVz, setNeuVz] = useState<Record<number, { bk: string; hk: string }>>({});
   const [neuAb, setNeuAb] = useState(ersterNaechsterMonat());
   const [meldung, setMeldung] = useState('');
+  const [direkt, setDirekt] = useState<number[]>([]); // cost accounts whose bookings for one flat only that flat bears
+  const [entwurf, setEntwurf] = useState<number | null>(null); // the saved draft on the screen
+  const [frei, setFrei] = useState<number | null>(null); // the released statement on the screen
+  const [korrektur, setKorrektur] = useState<Row | null>(null); // the released statement being corrected
+  const [vorgabe, setVorgabe] = useState<Row | null>(null);
+  const [laeuft, setLaeuft] = useState(false);
+  const [stand, setStand] = useState(0);
   const [gespeichert, ladeGespeichert] = useLoad<Row[]>(() => call('abrechnungen', props.objekt.id, 'nk'), [props.objekt.id]);
   const [vertraege] = useLoad<Row[]>(() => call('vertraege', 'mietverhaeltnisse', props.objekt.id), [props.objekt.id]);
 
   const relevant = (vertraege ?? []).filter((v) => v.beginn <= bis && (!v.ende || v.ende >= von));
 
-  async function berechnen() {
+  const optionen = (): Row => ({
+    heizung, verbrauchsanteil: anteil, co2_kg: parseZahl(co2Kg) ?? 0, co2_kosten_ct: parseCent(co2Eur), leerstand_personen: leerPersonen, verspaetung_grund: grund,
+    ww: { art: ww.art, energie_kwh: parseZahl(ww.energie) ?? 0, ww_kwh: parseZahl(ww.wwKwh) ?? 0, tw: parseZahl(ww.tw) ?? 60 },
+    brennstoff: brennstoff.trim(), abgaben_ct: parseCent(abgaben), brennstoff_menge: co2Menge.trim(), emissionsfaktor: co2Faktor.trim(), co2_halbieren: halbieren,
+    extern: Object.fromEntries(Object.entries(extern).map(([k, v]) => [k, parseCent(v)])), direkt,
+  });
+  // The inputs of a saved statement back into the form.
+  function einsetzen(o: Row) {
+    setHeizung(o.heizung ?? 'intern'); setAnteil(o.verbrauchsanteil ?? 70); setGrund(o.verspaetung_grund ?? '');
+    setCo2Kg(feldZahl(o.co2_kg)); setCo2Eur(feldEuro(o.co2_kosten_ct));
+    setWw({ art: o.ww?.art ?? 'konto', energie: feldZahl(o.ww?.energie_kwh), wwKwh: feldZahl(o.ww?.ww_kwh), tw: feldZahl(o.ww?.tw) || '60' });
+    setBrennstoff(o.brennstoff ?? ''); setAbgaben(feldEuro(o.abgaben_ct)); setCo2Menge(o.brennstoff_menge ?? ''); setCo2Faktor(o.emissionsfaktor ?? ''); setHalbieren(!!o.co2_halbieren);
+    setExtern(Object.fromEntries(Object.entries(o.extern ?? {}).map(([k, v]) => [k, feldEuro(v as number)])));
+    setDirekt(o.direkt ?? []);
+  }
+
+  // Calculates and checks. Nothing is saved; a released statement on the screen gives way to the new figures.
+  async function rechne(v: string, b: string, opt: Row, alt: Row | null, vz: Row = {}) {
     try {
-      const opt = {
-        heizung, verbrauchsanteil: anteil, co2_kg: parseZahl(co2Kg) ?? 0, co2_kosten_ct: parseCent(co2Eur), leerstand_personen: leerPersonen, verspaetung_grund: grund,
-        ww: { art: ww.art, energie_kwh: parseZahl(ww.energie) ?? 0, ww_kwh: parseZahl(ww.wwKwh) ?? 0, tw: parseZahl(ww.tw) ?? 60 },
-        brennstoff: brennstoff.trim(), abgaben_ct: parseCent(abgaben), brennstoff_menge: co2Menge.trim(), emissionsfaktor: co2Faktor.trim(), co2_halbieren: halbieren,
-        extern: Object.fromEntries(Object.entries(extern).map(([k, v]) => [k, parseCent(v)])),
-      };
-      const r = await call('nkAbrechnung', props.objekt.id, von, bis, opt);
+      const o = { ...opt, ersetzt_id: alt?.id };
+      const [r, p] = await Promise.all([call('nkAbrechnung', props.objekt.id, v, b, o), call('nkPruefung', props.objekt.id, v, b, o)]);
       setA(r);
-      setPruefung(await call('nkPruefung', props.objekt.id, von, bis, opt));
-      setNeuVz(Object.fromEntries(r.ergebnisse.filter((e: Row) => e.segment.vertrag && (!e.segment.vertrag.ende || e.segment.vertrag.ende >= heute()))
-        .map((e: Row) => [e.segment.vertrag.id, { bk: e.neu_bk_vz_ct == null ? '' : (e.neu_bk_vz_ct / 100).toFixed(2).replace('.', ','), hk: (e.neu_hk_vz_ct / 100).toFixed(2).replace('.', ',') }])));
+      setPruefung(p);
+      setNeuVz({ ...Object.fromEntries(r.ergebnisse.filter((e: Row) => e.segment.vertrag && (!e.segment.vertrag.ende || e.segment.vertrag.ende >= heute()))
+        .map((e: Row) => [e.segment.vertrag.id, { bk: e.neu_bk_vz_ct == null ? '' : (e.neu_bk_vz_ct / 100).toFixed(2).replace('.', ','), hk: (e.neu_hk_vz_ct / 100).toFixed(2).replace('.', ',') }])), ...vz });
+      setFrei(null);
       setMeldung('');
     } catch (e) {
       fehler(e);
     }
   }
+  const berechnen = () => {
+    // Another period is another statement: neither the draft nor the correction goes with it.
+    const gleich = !!a && a.von === von && a.bis === bis;
+    if (!gleich) { setEntwurf(null); setKorrektur(null); }
+    if (frei) setEntwurf(null);
+    return rechne(von, bis, optionen(), gleich ? korrektur : null);
+  };
+  const direktWaehlen = (kontoId: number, an: boolean) => {
+    const neu = an ? [...direkt, kontoId] : direkt.filter((x) => x !== kontoId);
+    setDirekt(neu);
+    return rechne(a!.von, a!.bis, { ...optionen(), direkt: neu }, korrektur);
+  };
 
-  const mieterErgebnisse = (a?.ergebnisse ?? []).filter((e: Row) => e.segment.vertrag);
+  // A saved statement: a released one is shown as it went out, a draft is calculated anew with its inputs – bookings may
+  // have changed since.
+  async function oeffnen(id: number, korrigieren = false) {
+    try {
+      const g = await call('abrechnungLaden', id);
+      if (!g || g.objekt_id !== props.objekt.id) return;
+      const d = g.daten;
+      setVon(g.von); setBis(g.bis); setSchritt('berechnen'); setMeldung('');
+      if (d.optionen) einsetzen(d.optionen);
+      if (d.neuAb) setNeuAb(d.neuAb);
+      if (g.gebucht && !korrigieren) { setA(d); setPruefung(null); setNeuVz(d.neuVz ?? {}); setKorrektur(null); setEntwurf(null); setFrei(id); return; }
+      const alt = korrigieren ? { id, titel: g.titel, daten: d } : g.ersetzt_id ? await call('abrechnungLaden', g.ersetzt_id) : null;
+      setKorrektur(alt); setEntwurf(korrigieren ? null : id);
+      await rechne(g.von, g.bis, d.optionen ?? optionen(), alt, korrigieren ? {} : d.neuVz);
+    } catch (e) { fehler(e); }
+  }
+  // Opened from a task, or a new statement: then with the settings of the last one (amounts and quantities stay empty).
+  const [ziel] = useState<{ id: number; korrigieren: boolean } | null>(() => { try { return JSON.parse(sessionStorage.getItem('nkOeffnen') ?? 'null'); } catch { return null; } });
+  useEffect(() => {
+    sessionStorage.removeItem('nkOeffnen');
+    if (ziel) { oeffnen(ziel.id, ziel.korrigieren); return; }
+    let da = true;
+    call<Row | null>('nkVorgabe', props.objekt.id).then((x) => {
+      if (!da || !x) return;
+      setVorgabe(x); setVon(x.von); setBis(x.bis);
+      if (x.heizung) setHeizung(x.heizung);
+      if (x.verbrauchsanteil) setAnteil(x.verbrauchsanteil);
+      if (x.ww.art) setWw((alt) => ({ ...alt, art: x.ww.art, tw: feldZahl(x.ww.tw) || alt.tw }));
+    }).catch(fehler);
+    return () => { da = false; };
+  }, []);
+
+  const mieterErgebnisse: Row[] = (a?.ergebnisse ?? []).filter((e: Row) => e.segment.vertrag);
+  const vorher = (vertragId: number): number | null => {
+    const l = (korrektur?.daten?.ergebnisse ?? []).filter((e: Row) => e.segment?.vertrag?.id === vertragId);
+    return l.length ? l.reduce((x: number, e: Row) => x + e.ergebnis_ct + (e.ust_ct ?? 0), 0) : null;
+  };
+
+  // The letters by contract. What is still open of the advance payments is asked for now, not taken from the check: after
+  // opening a saved statement there is none (F-124).
+  async function briefe(a: Row, vz: typeof neuVz, ab: string, alt: Row | null) {
+    const absender = zahlungsAbsender(await call('einstellungen'), props.objekt);
+    const je = new Map<number, { v: Row; seiten: string[] }>();
+    for (const e of (a.ergebnisse as Row[]).filter((x) => x.segment.vertrag)) {
+      // Flat fee or rent including operating costs without heating: nothing to settle, no letter.
+      if (nurHeizung(e) && !e.umgelegt_ct && !e.hk_vz_ct) continue;
+      const v = e.segment.vertrag, n = vz[v.id];
+      const [p, vzOffen] = await Promise.all([empfaengerVon(v), e.segment.konto_id ? call<number>('vorauszahlungenOffen', e.segment.konto_id, a.von, a.bis) : 0]);
+      const seite = nkBrief(a, e, absender, props.objekt, p, n ? { bk: n.bk === '' ? null : parseCent(n.bk), hk: parseCent(n.hk), ab } : null, vzOffen, alt ? { vom: alt.erstellt?.slice(0, 10) ?? null } : null);
+      je.set(v.id, { v, seiten: [...(je.get(v.id)?.seiten ?? []), seite] });
+    }
+    return je;
+  }
+  const alteFassung = async (d: Row) => (d.optionen?.ersetzt_id ? call<Row>('abrechnungLaden', d.optionen.ersetzt_id) : null);
 
   async function pdfs() {
     if (!a) return;
     if (pruefung?.sperrt) { fehler(new Error('Die Prüfung hat einen Fehler gefunden, der erst behoben werden muss (siehe rot markierte Punkte).')); return; }
     if (pruefung?.fehler && !await bestaetigen(`Die Prüfung hat ${pruefung.fehler} Fehler gefunden. Abrechnungen trotzdem erstellen?`)) return;
-    const vzOffen = Object.fromEntries((pruefung?.punkte ?? []).filter((x: Row) => x.vz_offen_ct).map((x: Row) => [x.vertrag_id, x.vz_offen_ct]));
-    const einst = await call('einstellungen');
-    const absender = zahlungsAbsender(einst, props.objekt);
-    const seiten = [nkUebersicht(a, props.objekt)];
-    for (const e of mieterErgebnisse) {
-      // Flat fee or rent including operating costs without heating: nothing to settle, no letter.
-      if (nurHeizung(e) && !e.umgelegt_ct && !e.hk_vz_ct) continue;
-      const p = await empfaengerVon(e.segment.vertrag);
-      const n = neuVz[e.segment.vertrag.id];
-      seiten.push(nkBrief(a, e, absender, props.objekt, p, n ? { bk: n.bk === '' ? null : parseCent(n.bk), hk: parseCent(n.hk), ab: neuAb } : null, vzOffen[e.segment.vertrag.id] ?? 0));
-    }
-    await alsPdf(seiten, `Betriebskostenabrechnung ${props.objekt.bezeichnung} ${von.slice(0, 4)}`);
+    try {
+      const je = await briefe(a, neuVz, neuAb, await alteFassung(a));
+      await alsPdf([nkUebersicht(a, props.objekt), ...[...je.values()].flatMap((x) => x.seiten)], `Betriebskostenabrechnung ${props.objekt.bezeichnung} ${a.von.slice(0, 4)}`);
+    } catch (e) { fehler(e); }
   }
 
-  async function speichernUndBuchen(buchen: boolean) {
-    if (!a) return;
-    if (buchen && pruefung?.sperrt) { fehler(new Error('Erst die rot markierten Fehler beheben, dann buchen.')); return; }
-    const id = await call('abrechnungSpeichern', props.objekt.id, 'nk', von, bis, `Betriebskosten ${datum(von)} – ${datum(bis)}`, { ...a, neuVz, neuAb });
-    if (buchen) {
-      const n = await call('abrechnungBuchen', props.objekt.id, 'nk_ergebnis', heute(), `BK-Abrechnung ${von.slice(0, 4)}`,
-        mieterErgebnisse.map((e: Row) => ({ konto_id: e.segment.konto_id, ergebnis_ct: e.ergebnis_ct, ust_ct: e.ust_ct, ust_satz: e.ust_satz })));
-      await call('abrechnungGebucht', id);
-      setMeldung(`Gespeichert und ${n} Ergebnisse auf die Mieterkonten gebucht.`);
-    } else setMeldung('Abrechnung gespeichert.');
+  // Each letter on its own in the tenant's file.
+  async function ablegen(id: number, nur: number[] | null = null) {
+    const g = await call('abrechnungLaden', id);
+    const je = await briefe(g.daten, g.daten.neuVz ?? {}, g.daten.neuAb ?? neuAb, await alteFassung(g.daten));
+    for (const [vertragId, x] of je) {
+      if (nur && !nur.includes(vertragId)) continue;
+      const v = vertraege?.find((y) => y.id === vertragId) ?? x.v;
+      const d = await alsPdfAblegen(x.seiten, `Betriebskostenabrechnung ${g.von.slice(0, 4)}${g.ersetzt_id ? ' Korrektur' : ''} ${x.v.name}`,
+        { objekt_id: props.objekt.id, einheit_id: v.einheit_id ?? null, person_id: v.person_id ?? null, typ: 'Abrechnung', datum: heute() });
+      await call('nkBriefAblegen', id, vertragId, d.id);
+    }
+  }
+
+  const speichern = async () => {
+    const id = await call<number>('nkSpeichern', props.objekt.id, { id: entwurf, von: a!.von, bis: a!.bis, daten: { ...a, neuVz, neuAb }, ersetzt_id: korrektur?.id ?? null });
+    setEntwurf(id);
     ladeGespeichert();
+    return id;
+  };
+  async function nurSpeichern() {
+    try { await speichern(); setMeldung('Als Entwurf gespeichert. Gebucht ist noch nichts.'); } catch (e) { fehler(e); }
+  }
+  async function freigeben() {
+    if (pruefung?.sperrt) { fehler(new Error('Erst die rot markierten Fehler beheben, dann freigeben.')); return; }
+    if (!await bestaetigen(korrektur ? 'Die alte Abrechnung wird storniert, die neuen Ergebnisse werden auf die Mieterkonten gebucht. Für jeden Mieter wird der neue Brief in der Akte abgelegt.'
+      : 'Nachzahlungen werden als Forderung, Guthaben als Gutschrift auf die Mieterkonten gebucht. Für jeden Mieter wird der Brief in der Akte abgelegt. Verschickt wird nichts.', { titel: korrektur ? 'Korrektur freigeben?' : 'Abrechnung freigeben?', ja: 'Freigeben & buchen' })) return;
+    setLaeuft(true);
+    try {
+      const id = await speichern();
+      const n = await call('nkFreigeben', id);
+      setFrei(id); setEntwurf(null); setKorrektur(null); setPruefung(null);
+      setMeldung(`Freigegeben: ${n.gebucht} Ergebnisse gebucht${n.storniert ? `, ${n.storniert} alte Buchungen storniert` : ''}.`);
+      // The booking stands even when a letter fails; the missing ones can be filed below.
+      await ablegen(id);
+    } catch (e) { fehler(e); }
+    setLaeuft(false); setStand((x) => x + 1); ladeGespeichert();
   }
 
   async function vzUebernehmen() {
@@ -110,7 +216,9 @@ export function NkAbrechnung(props: { objekt: Row }) {
     <section>
       <div className="toolbar"><h1>Betriebskostenabrechnung</h1></div>
       <div className="panel">
+        {korrektur && <p className="hinweisbox">Korrektur von „{korrektur.titel}“. Die alte Abrechnung gilt, bis du die neue freigibst. <button className="link" onClick={() => oeffnen(korrektur.id)}>Abbrechen</button></p>}
         <Tabs tabs={schritte} value={schritt} onChange={setSchritt} />
+        {schritt === 'zeitraum' && vorgabe && !a && <p className="hinweis klein" style={{ marginTop: 12 }}>Einstellungen von „{vorgabe.aus}“ übernommen. Beträge und Mengen trägst du neu ein.</p>}
         {schritt === 'zeitraum' && (
           <div className="maske" style={{ marginTop: 12 }}>
             <label>Abrechnungszeitraum von<input type="date" value={von} onChange={(e) => setVon(e.target.value)} /></label>
@@ -204,7 +312,9 @@ export function NkAbrechnung(props: { objekt: Row }) {
                 {pruefung.punkte.map((x: Row, i: number) => (
                   <li key={i} className={x.stufe === 'fehler' ? 'hinweis-rot' : x.stufe === 'warnung' ? 'hinweis-orange' : 'hinweis-gelb'}>
                     <span className="punkt">{x.stufe === 'fehler' ? <I.CircleX size={15} /> : x.stufe === 'warnung' ? <I.TriangleAlert size={15} /> : <I.Info size={15} />}</span>
-                    <div className="inhalt"><div>{mitLinks(x.text, x.links)}</div>{x.hilfe && <div className="klein hinweis">{x.hilfe}</div>}</div>
+                    <div className="inhalt"><div>{mitLinks(x.text, x.links)}</div>{x.hilfe && <div className="klein hinweis">{x.hilfe}</div>}
+                      {x.direkt && <Tabs tabs={[['alle', 'Auf alle verteilen'], ['eine', 'Nur diese Wohnung']]} value={x.direkt.an ? 'eine' : 'alle'}
+                        onChange={(w) => { if ((w === 'eine') !== x.direkt.an) direktWaehlen(x.direkt.konto_id, w === 'eine'); }} />}</div>
                   </li>
                 ))}
               </ul>
@@ -226,7 +336,7 @@ export function NkAbrechnung(props: { objekt: Row }) {
           <div className="block">
             <h3>Ergebnis je Mieter</h3>
             <table>
-              <thead><tr><th>Einheit</th><th>Mieter</th><th>Zeitraum</th><th className="num">Kosten</th><th className="num">Vorausz.</th><th className="num">Ergebnis</th><th>Neue BK-VZ</th><th>Neue HK-VZ</th></tr></thead>
+              <thead><tr><th>Einheit</th><th>Mieter</th><th>Zeitraum</th><th className="num">Kosten</th><th className="num">Vorausz.</th>{korrektur && <th className="num">Bisher</th>}<th className="num">Ergebnis</th><th>Neue BK-VZ</th><th>Neue HK-VZ</th></tr></thead>
               <tbody>
                 {a.ergebnisse.map((e: Row, i: number) => {
                   const v = e.segment.vertrag;
@@ -240,8 +350,10 @@ export function NkAbrechnung(props: { objekt: Row }) {
                         {nurHeizung(e) && <div className="klein hinweis" title="Betriebskosten als Pauschale oder in der Miete enthalten: abgerechnet wird nur die Heizung">
                           {e.bk_art === 'inklusiv' ? 'Inklusivmiete' : 'BK-Pauschale'}: nur Heizung, {euro(e.nicht_umgelegt_ct)} beim Vermieter</div>}</td>
                       <td className="num">{euro(e.bk_vz_ct + e.hk_vz_ct)}</td>
+                      {korrektur && <td className="num">{v ? ergebnisText(vorher(v.id)) : ''}</td>}
                       <td className="num"><b className={e.ergebnis_ct > 0 ? 'negativ' : ''}>{v ? (e.ergebnis_ct > 0 ? 'Nachz. ' : 'Guth. ') + euro(Math.abs(e.ergebnis_ct + (e.ust_ct ?? 0))) : ''}</b>
-                        {e.ust_ct ? <div className="klein hinweis">inkl. {e.ust_satz} % USt {euro(Math.abs(e.ust_ct))}</div> : null}</td>
+                        {e.ust_ct ? <div className="klein hinweis">inkl. {e.ust_satz} % USt {euro(Math.abs(e.ust_ct))}</div> : null}
+                        {e.ausgeschlossen_ct > 0 ? <div className="klein hinweis">{euro(e.ausgeschlossen_ct)} nach Fristablauf ausgeschlossen</div> : null}</td>
                       <td>{n && (nurHeizung(e) ? <span className="klein hinweis">–</span> : <input className="num zelle" value={n.bk} onChange={(ev) => setNeuVz({ ...neuVz, [v.id]: { ...n, bk: ev.target.value } })} />)}</td>
                       <td>{n && <input className="num zelle" value={n.hk} onChange={(ev) => setNeuVz({ ...neuVz, [v.id]: { ...n, hk: ev.target.value } })} />}</td>
                     </tr>
@@ -255,18 +367,21 @@ export function NkAbrechnung(props: { objekt: Row }) {
             <button onClick={vzUebernehmen}>Vorauszahlungen übernehmen</button>
             <span className="spacer" />
             {meldung && <span className="meldung">{meldung}</span>}
-            <button onClick={pdfs}>Abrechnungen als PDF</button>
-            <button onClick={() => speichernUndBuchen(false)}>Speichern</button>
-            <button className="primary" onClick={async () => { if (pruefung?.sperrt) { fehler(new Error('Erst die rot markierten Fehler beheben, dann buchen.')); return; } if (await bestaetigen('Ergebnisse auf die Mieterkonten buchen (Nachzahlung als Forderung, Guthaben als Gutschrift)?')) await speichernUndBuchen(true); }}>Speichern & buchen</button>
+            {!frei && <>
+              <button onClick={pdfs}>Abrechnungen als PDF</button>
+              <button onClick={nurSpeichern}>Speichern</button>
+              <button className="primary" disabled={laeuft} onClick={freigeben}>Freigeben & buchen</button>
+            </>}
           </div>
+          {frei && <Versand key={frei} id={frei} stand={stand} onBriefe={(nur) => ablegen(frei, nur)} onAllePdf={pdfs} onKorrigieren={() => oeffnen(frei, true)} onOeffnen={oeffnen} onGeaendert={ladeGespeichert} />}
         </>
       )}
-      <Gespeichert liste={gespeichert} onOpen={(d) => { setA(d); setNeuVz(d.neuVz ?? {}); if (d.neuAb) setNeuAb(d.neuAb); setVon(d.von); setBis(d.bis); }} />
+      <Gespeichert liste={gespeichert} onOpen={(_, g) => oeffnen(g.id)} />
     </section>
   );
 }
 
-export function Gespeichert(props: { liste?: Row[]; onOpen: (daten: Row) => void }) {
+export function Gespeichert(props: { liste?: Row[]; onOpen: (daten: Row, g: Row) => void }) {
   if (!props.liste?.length) return null;
   return (
     <div className="block">
@@ -276,8 +391,8 @@ export function Gespeichert(props: { liste?: Row[]; onOpen: (daten: Row) => void
         <tbody>
           {props.liste.map((g) => (
             <tr key={g.id}>
-              <td>{g.titel}</td><td>{datum(g.erstellt.slice(0, 10))}</td><td>{g.gebucht ? 'gebucht' : 'nicht gebucht'}</td>
-              <td className="aktionen"><button onClick={async () => props.onOpen((await call('abrechnungLaden', g.id)).daten)}>Öffnen</button></td>
+              <td>{g.titel}</td><td>{datum(g.erstellt.slice(0, 10))}</td><td>{g.ersetzt_durch ? 'durch Korrektur ersetzt' : g.storniert ? 'gebucht, danach storniert' : !g.gebucht ? 'nicht gebucht' : g.briefe ? `gebucht, ${g.zugegangen} von ${g.briefe} zugegangen` : 'gebucht'}</td>
+              <td className="aktionen"><button onClick={async () => props.onOpen((await call('abrechnungLaden', g.id)).daten, g)}>Öffnen</button></td>
             </tr>
           ))}
         </tbody>

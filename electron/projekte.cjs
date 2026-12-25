@@ -3,6 +3,7 @@ const { KW, objektSql, zeileSql } = require('./welt.cjs');
 // Projects: schedule (Gantt), quotes, orders and invoices with budget control. A project can stand alone
 // or be linked to an object, in which case its invoices are booked in that object's ledger.
 const { GILT } = require('./zahlweg.cjs');
+const { nkOhneZugang } = require('./buchhaltung.cjs');
 module.exports = function projekte({ db, all, get, tx, bh, wl }) {
   const summen = (projektId) => {
     const s = (art, extra = '') => get(`SELECT coalesce(sum(betrag_ct), 0) AS s FROM projektposten WHERE projekt_id = ? AND art = ? ${extra}`, projektId, art).s;
@@ -278,7 +279,7 @@ module.exports = function projekte({ db, all, get, tx, bh, wl }) {
       const t = ortszeit.heute();
       for (const o of all(`SELECT * FROM objekte o WHERE ${objektSql('o.id')} ORDER BY bezeichnung`)) {
         const fertig = (typ, j) => !!get('SELECT 1 FROM abrechnungen WHERE objekt_id = ? AND typ = ? AND substr(von, 1, 4) = ?', o.id, typ, String(j));
-        if (o.art !== 'weg') zeilen.push({ gruppe: o.bezeichnung, titel: `Betriebskostenabrechnung ${jahr - 1}`, beginn: `${jahr}-01-01`, ende: `${jahr}-12-31`, erledigt: fertig('nk', jahr - 1), art: 'frist' });
+        if (o.art !== 'weg') zeilen.push({ gruppe: o.bezeichnung, titel: `Betriebskostenabrechnung ${jahr - 1}`, beginn: `${jahr}-01-01`, ende: `${jahr}-12-31`, erledigt: fertig('nk', jahr - 1) && !nkOhneZugang(all, o.id).some((a) => a.von.startsWith(String(jahr - 1))), art: 'frist' });
         if (o.art !== 'miete') {
           zeilen.push({ gruppe: o.bezeichnung, titel: `Jahresabrechnung ${jahr - 1}`, beginn: `${jahr}-01-15`, ende: `${jahr}-06-30`, erledigt: fertig('weg', jahr - 1), art: 'frist' });
           zeilen.push({ gruppe: o.bezeichnung, titel: `Wirtschaftsplan ${jahr + 1}`, beginn: `${jahr}-09-01`, ende: `${jahr}-12-15`, erledigt: fertig('wipl', jahr + 1), art: 'frist' });
