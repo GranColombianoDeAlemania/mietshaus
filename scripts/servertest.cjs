@@ -404,6 +404,15 @@ function client(adresse) {
   pruefe('E-Rechnung gelesen', dok.analyse === 'fertig' && dok.betrag_ct === 37890, `${dok.analyse} ${dok.betrag_ct}`);
   pruefe('Ereignis dokumentAnalysiert', ereignisse.join('').includes('event: dokumentAnalysiert'));
   pruefe('Dokument für Angemeldete', (await anna.anfrage(`/dateien/dokument/${dok.datei}`)).headers.get('content-type') === 'application/pdf');
+  // Opened with a program or in a tab, a document carries its title instead of the name it is stored under (F-142).
+  {
+    const id = (await anna.call('dokumentListe', { q: '' })).find((d) => d.datei === dok.datei).id, vorher = (await anna.call('dokument', id)).titel;
+    await anna.call('dokumentSpeichern', { id, titel: 'Brief: Müller/Süd' });
+    const kopf = async (rest) => (await anna.anfrage(`/dateien/dokument/${dok.datei}${rest}`)).headers.get('content-disposition');
+    const mit = await kopf('?titel=1'), ohne = await kopf('');
+    await anna.call('dokumentSpeichern', { id, titel: vorher });
+    pruefe('Dokument öffnen: Titel als Dateiname, Endung der Datei', decodeURIComponent(mit ?? '') === "inline; filename*=UTF-8''Brief_ Müller_Süd.pdf" && ohne === null, mit);
+  }
   pruefe('Dokument nicht für Fremde', (await fremd.anfrage(`/dateien/dokument/${dok.datei}`)).status === 401);
   pruefe('Kein Pfad aus dem Ordner heraus', (await anna.anfrage('/dateien/dokument/..%2F..%2Fmietshaus.sqlite')).status === 404);
   {
@@ -569,10 +578,15 @@ function client(adresse) {
     const k = await (await unterwegs).json();
     smtpWarten = 0;
     const annaId = raw.prepare("SELECT id FROM benutzer WHERE login = 'anna'").get().id;
-    const kz = raw.prepare('SELECT welt, geaendert_benutzer, geaendert_von FROM dokumente WHERE id = ?').get(k.dokument_id);
-    const kp = raw.prepare("SELECT benutzer FROM protokoll WHERE tabelle = 'dokumente' AND datensatz = ? ORDER BY id DESC LIMIT 1").get(k.dokument_id);
-    pruefe('Gesendete Mail behält Absender, Gerät und Welt (F-055)', kz?.geaendert_benutzer === annaId && kz.geaendert_von === 'annas-mac' && kz.welt === 'privat' && kp?.benutzer === annaId,
-      JSON.stringify({ kz, kp, annaId }));
+    const welt = raw.prepare('SELECT welt FROM dokumente WHERE id = ?').get(k.dokument_id)?.welt;
+    // The log, not the stamp on the document: the text recognition reads the new mail in the background and may have
+    // stamped it as the program before this line runs (that made the check fail now and then).
+    const log = raw.prepare(`SELECT aktion, quelle, benutzer, geraet, neu FROM protokoll WHERE tabelle = 'dokumente' AND datensatz = ?1
+      AND id > coalesce((SELECT max(id) FROM protokoll WHERE tabelle = 'dokumente' AND datensatz = ?1 AND aktion = 'gelöscht'), 0) ORDER BY id`).all(k.dokument_id); // a deleted document's number is given again
+    const vonAnna = (x) => x.benutzer === annaId && x.geraet === 'annas-mac';
+    const ablage = log.filter((x) => x.aktion === 'angelegt' || /"titel":"E-Mail: Kontext"/.test(x.neu ?? '') && x.quelle === 'app');
+    pruefe('Gesendete Mail behält Absender, Gerät und Welt (F-055)', welt === 'privat' && log[0]?.aktion === 'angelegt' && ablage.length >= 2 && ablage.every(vonAnna)
+      && log.every((x) => vonAnna(x) || (x.benutzer === null && x.quelle !== 'app')), JSON.stringify({ welt, annaId, log: log.map(({ neu, ...x }) => x) }));
   }
   pruefe('Ungültige Adresse abgelehnt', (await anna.anfrage('/api/mail/senden', { methode: 'POST', json: { an: 'kein-mail', betreff: 'x' } })).status === 400);
   smtp.close();

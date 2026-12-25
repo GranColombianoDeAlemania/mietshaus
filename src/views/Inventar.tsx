@@ -9,6 +9,7 @@ import { Chip } from '../ui';
 import { L } from '../navi';
 import { handy } from '../Foto';
 import { dokUrl } from './Archiv';
+import { DokLink } from '../DokLink';
 
 const alsEuro = (ct?: number | null) => (ct == null ? '' : (ct / 100).toFixed(2).replace('.', ','));
 
@@ -71,7 +72,7 @@ export function Inventar(props: { objekt: Row; einheit?: Row; ohneKopf?: boolean
           { id: 'preis', titel: 'Preis', wert: (r) => (r.preis_ct != null ? euro(r.preis_ct) : ''), sortWert: (r) => r.preis_ct, klasse: 'num' },
           { id: 'rest', titel: 'Restwert', wert: (r) => (r.restwert_ct != null ? (r.gwg ? <span className="hinweis klein" title="Geringwertiges Wirtschaftsgut: im Kaufjahr voll abgeschrieben">GWG</span> : euro(r.restwert_ct)) : ''), klasse: 'num' },
           { id: 'garantie', titel: 'Garantie', wert: garantie, sortWert: (r) => r.garantie_bis },
-          { id: 'rechnung', titel: 'Rechnung', wert: (r) => (r.rechnung_datei ? <a href={dokUrl(r.rechnung_datei)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>öffnen</a> : '') },
+          { id: 'rechnung', titel: 'Rechnung', wert: (r) => (r.rechnung_datei ? <DokLink datei={r.rechnung_datei} titel={`Rechnung ${r.bezeichnung}`}>öffnen</DokLink> : '') },
         ]}
         aktionen={(r) => <button onClick={(e) => { e.stopPropagation(); foto(r); }}>{handy() ? 'Foto' : 'Foto …'}</button>} />
       {edit && (

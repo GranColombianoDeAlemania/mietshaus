@@ -54,6 +54,7 @@ export function RueckgabeFrist(props: { x: Row | null | undefined }) {
     <p className={`hinweisbox ${vorbei ? 'fehler' : ''}`}>
       Ansprüche wegen Schäden an der Wohnung {vorbei ? 'sind spätestens seit dem Ablauf des' : 'verjähren mit Ablauf des'} <b>{datum(x.frist)}</b>{vorbei ? ' verjährt, wenn die Frist nicht gehemmt war' : ''} (sechs Monate ab {x.geschaetzt ? 'Vertragsende, weil kein abgeschlossenes Auszugsprotokoll vorliegt' : 'Rückgabe'}, § 548 BGB).
       {!vorbei && ' Ein Forderungsschreiben allein hält die Frist nicht an.'}{x.maengel.length > 0 && ` Mängel laut Protokoll: ${x.maengel.join(', ')}.`}
+      {vorbei && x.aufrechenbar_ct > 0 && ` Gegen die Barkaution kannst du sie oft trotzdem noch aufrechnen, wenn sie schon vor Fristablauf bestanden – höchstens ${euro(x.aufrechenbar_ct)} (§ 215 BGB, BGH VIII ZR 184/23). Im Zweifel rechtlich prüfen lassen.`}
     </p>
   );
 }

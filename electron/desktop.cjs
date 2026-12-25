@@ -58,9 +58,12 @@ function einrichten(o) {
       if (ziel.origin !== basis.origin || !ziel.pathname.startsWith('/dateien/')) throw new Error('Nur Dokumente des Mietshaus-Servers.');
       const r = await e.sender.session.fetch(ziel.href);
       if (!r.ok) throw new Error(`Dokument nicht abrufbar (${r.status}).`);
-      const ordner = path.join(os.tmpdir(), 'mietshaus-dokumente');
+      // The server names the document by its title (F-142); a folder of its own each, so equal titles do not overwrite.
+      let titel = null;
+      try { titel = decodeURIComponent(/filename\*=UTF-8''([^;]+)/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? ''); } catch { /* keeps the stored name */ }
+      const ordner = path.join(os.tmpdir(), 'mietshaus-dokumente', crypto.randomUUID());
       fs.mkdirSync(ordner, { recursive: true });
-      const datei = path.join(ordner, path.basename(String(name)));
+      const datei = path.join(ordner, path.basename(titel || String(name)));
       fs.writeFileSync(datei, Buffer.from(await r.arrayBuffer()));
       // Only known document kinds go to their program; a script or an app is shown, never run (F-065).
       if (oeffnenErlaubt(datei)) await shell.openPath(datei); else shell.showItemInFolder(datei);

@@ -77,7 +77,8 @@ function Versicherung(props: { akte: Row; tun: (f: () => Promise<unknown>) => vo
         {rechnungen.map((r: Row) => <label key={r.id} className="check klein"><input type="checkbox" checked={fall.eingereicht.includes(r.id)}
           onChange={(e) => sichern({ eingereicht: e.target.checked ? [...fall.eingereicht, r.id] : fall.eingereicht.filter((x: number) => x !== r.id) })} /> {r.titel} ({euro(r.betrag_ct)})</label>)}
         {summe > 0 && <p className="klein hinweis">Zusammen {euro(summe)}{fall.selbstbehalt_ct ? `, vereinbarter Selbstbehalt ${euro(fall.selbstbehalt_ct)}` : ''}.</p>}</div>}
-      <p className="klein hinweis">Die Erstattung wird hier nur vermerkt. Gebucht wird sie über den Kontoauszug.</p>
+      <p className="klein hinweis">Die Erstattung wird hier nur vermerkt. Gebucht wird sie über den Kontoauszug.
+        {props.akte.objekt.art !== 'weg' && ' Steuer bei vermieteten Häusern: Soweit du die Reparatur als Werbungskosten abziehst, buche die Erstattung als „Sonstige Einnahmen“. Im Zweifel den Steuerberater fragen.'}</p>
       <button onClick={props.onBrief}>Schadensmeldung schreiben…</button>
     </div>
   );

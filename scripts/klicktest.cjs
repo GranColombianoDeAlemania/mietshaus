@@ -9,6 +9,7 @@ const { execFileSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { harness } = require('./harness.cjs');
 const { umfang } = require('./klickauswahl.cjs');
+const { unterschriftPruefen } = require('./beruehrung.cjs');
 const U = umfang();
 
 const out = path.resolve(process.argv[process.argv.length - 1]);
@@ -87,6 +88,17 @@ app.whenReady().then(async () => {
   const zuBreit = () => js(`(() => { const m = document.querySelector('main'), d = m ? m.scrollWidth - m.clientWidth : 0; if (d <= 2) return null;
     const rand = m.getBoundingClientRect().left + m.clientWidth, e = [...m.querySelectorAll('*')].find((x) => x.offsetParent && x.getBoundingClientRect().right > rand + 1);
     return d + ' px' + (e ? ' (' + e.tagName.toLowerCase() + (e.getAttribute('class') ? '.' + e.getAttribute('class').split(' ')[0] : '') + ')' : ''); })()`);
+  // The same for an open dialog in the width of a phone (F-146): what sticks out and does not lie in a box that scrolls on its own.
+  const dialogZuBreit = async () => {
+    const [breit, hoch] = win.getContentSize();
+    win.setContentSize(375, 812); await wait(300);
+    const zuViel = await js(`(() => { const o = [...document.querySelectorAll('.overlay')].pop(); if (!o) return null;
+      const rand = o.getBoundingClientRect().left + o.clientWidth, rollt = (x) => { for (let p = x.parentElement; p && p !== o; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false; };
+      const e = [...o.querySelectorAll('*')].filter((x) => x.getClientRects().length && x.getBoundingClientRect().right > rand + 1 && !rollt(x)).pop();
+      return e ? Math.round(e.getBoundingClientRect().right - rand) + ' px (' + e.tagName.toLowerCase() + (e.getAttribute('class') ? '.' + e.getAttribute('class').split(' ')[0] : '') + ' „' + e.textContent.trim().slice(0, 30) + '“)' : null; })()`);
+    win.setContentSize(breit, hoch); await wait(200);
+    return zuViel;
+  };
   const ohneHaus = (m) => m === 'projekt' || m === 'finanz';
   console.log(`Umfang: ${U.voll ? 'voll' : 'Auswahl'} (${U.grund})${U.voll ? '' : `; Klicks auf: ${[...U.seiten].join(', ') || 'keiner Seite'}, alle übrigen Seiten nur geöffnet`}`);
   // ---------- 1. Every page, every button (in a selection: every page opened, buttons only on changed pages) ----------
@@ -151,7 +163,12 @@ app.whenReady().then(async () => {
         knopfZahl++;
         await wait(350);
         const d = await js(`document.querySelector('.overlay h2')?.textContent ?? null`);
-        if (d) { dialogZahl++; await dialogZu(); await wait(250); await dialogZu(); await wait(150); }
+        if (d) {
+          dialogZahl++;
+          const zuViel = await dialogZuBreit();
+          if (zuViel) meldeFehler(`Dialog zu breit für das Handy: ${modus} / ${eintrag} / ${d}: ${zuViel}`);
+          await dialogZu(); await wait(250); await dialogZu(); await wait(150);
+        }
         if ((await titel()) !== h1) await hin();
       }
     }
@@ -202,6 +219,10 @@ app.whenReady().then(async () => {
     win.setContentSize(breit, hoch); await wait(600);
     await zu({ seite: 'uebersicht', modus: 'miete', welt: 'privat', objektId: o });
   }
+
+  // ---------- 1c. Signing with a finger (F-145) ----------
+  await unterschriftPruefen({ win, js, wait, zu, db, objekt: o, vertrag: V.v1.id, meldeFehler, shot }).catch((e) => meldeFehler('Unterschrift abgebrochen:', e.message));
+  await js(stubs);
 
   // ---------- 2. Detail pages ----------
   for (const z of [{ person: db.get('mietverhaeltnisse', V.v1.id).person_id }, { einheit: db.get('mietverhaeltnisse', V.v3b.id).einheit_id }, { vertrag: V.v2.id, typ: 'miete' },

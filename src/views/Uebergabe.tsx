@@ -14,6 +14,7 @@ import { Kautionsabrechnung } from './Kautionsabrechnung';
 import { musterbrief } from './Kommunikation';
 import { bestaetigen } from '../frage';
 import { istVorlaeufig } from '../ausgang';
+import { istOffline } from '../bruecke';
 import { Grund, Punkt, Wer } from '../Ablauf';
 
 const ZUSTAENDE: [string, string][] = [['gut', 'in Ordnung'], ['gebraucht', 'normale Abnutzung'], ['maengel', 'Mängel']];
@@ -21,28 +22,53 @@ const zustandName = (k?: string | null) => ZUSTAENDE.find(([x]) => x === k)?.[1]
 // Keys the tenant had and does not bring back.
 const fehlen = (u: Row, s: Row) => (u.art === 'auszug' ? Math.max(0, (s.bei_mieter ?? 0) - Number(s.anzahl ?? 0)) : 0);
 
-// Signature pad: draw with mouse, trackpad or pen.
+// Signature pad: draw with finger, pen, mouse or trackpad.
 function Unterschrift(props: { wert?: string | null; onChange: (dataUrl: string | null) => void; titel: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const zeichnet = useRef(false);
-  useEffect(() => {
-    const c = ref.current!;
+  // The one finger or pen that draws; a second finger or the ball of the hand does not (F-145).
+  const stift = useRef<number | null>(null);
+  // The canvas gets twice as many pixels as it is wide on the screen, and keeps its picture in proportion.
+  const einrichten = (bild: CanvasImageSource | null, breite = 0, hoehe = 0) => {
+    const c = ref.current!, g = c.getContext('2d')!;
     c.width = c.clientWidth * 2;
     c.height = c.clientHeight * 2;
-    const g = c.getContext('2d')!;
+    if (bild && breite && hoehe) { const f = Math.min(c.width / breite, c.height / hoehe); g.drawImage(bild, 0, 0, breite * f, hoehe * f); }
     g.scale(2, 2);
-    g.lineWidth = 2.2; g.lineCap = 'round'; g.strokeStyle = '#111';
-    if (props.wert) { const img = new Image(); img.onload = () => g.drawImage(img, 0, 0, c.clientWidth, c.clientHeight); img.src = props.wert; }
+    g.lineWidth = 2.2; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#111';
+  };
+  useEffect(() => {
+    const c = ref.current!;
+    einrichten(null);
+    if (props.wert) { const img = new Image(); img.onload = () => { if (ref.current) einrichten(img, img.naturalWidth, img.naturalHeight); }; img.src = props.wert; }
+    // Turning the phone changes the width: without new pixels the strokes would land beside the finger.
+    const beobachter = new ResizeObserver(() => {
+      if (!c.clientWidth || c.width === c.clientWidth * 2) return;
+      const alt = document.createElement('canvas');
+      alt.width = c.width; alt.height = c.height;
+      if (alt.width && alt.height) alt.getContext('2d')!.drawImage(c, 0, 0);
+      stift.current = null;
+      einrichten(alt, alt.width, alt.height);
+    });
+    beobachter.observe(c);
+    return () => beobachter.disconnect();
   }, []);
-  const pos = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const linie = (e: React.PointerEvent, anfang = false) => {
+    const r = ref.current!.getBoundingClientRect(), g = ref.current!.getContext('2d')!, x = e.clientX - r.left, y = e.clientY - r.top;
+    if (!anfang) { g.lineTo(x, y); g.stroke(); return; }
+    // A dot at the start, so a tap is seen too; a line without length is not drawn.
+    g.beginPath(); g.arc(x, y, g.lineWidth / 2, 0, 2 * Math.PI); g.fillStyle = g.strokeStyle; g.fill();
+    g.beginPath(); g.moveTo(x, y);
+  };
+  // Also when the system takes the finger away (pointercancel): what is on the pad is the signature.
+  const ende = (e: React.PointerEvent) => { if (stift.current !== e.pointerId) return; stift.current = null; props.onChange(ref.current!.toDataURL('image/png')); };
   return (
     <div>
       <div className="toolbar" style={{ marginBottom: 4 }}><b>{props.titel}</b><span className="spacer" />
         <button onClick={() => { const c = ref.current!; c.getContext('2d')!.clearRect(0, 0, c.width, c.height); props.onChange(null); }}>Löschen</button></div>
       <canvas ref={ref} className="unterschrift-feld"
-        onPointerDown={(e) => { zeichnet.current = true; const g = ref.current!.getContext('2d')!; const [x, y] = pos(e); g.beginPath(); g.moveTo(x, y); ref.current!.setPointerCapture(e.pointerId); }}
-        onPointerMove={(e) => { if (!zeichnet.current) return; const g = ref.current!.getContext('2d')!; const [x, y] = pos(e); g.lineTo(x, y); g.stroke(); }}
-        onPointerUp={() => { zeichnet.current = false; props.onChange(ref.current!.toDataURL('image/png')); }} />
+        onPointerDown={(e) => { if (stift.current !== null) return; stift.current = e.pointerId; ref.current!.setPointerCapture(e.pointerId); linie(e, true); }}
+        onPointerMove={(e) => { if (stift.current === e.pointerId) linie(e); }}
+        onPointerUp={ende} onPointerCancel={ende} />
     </div>
   );
 }
@@ -51,16 +77,30 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
   const [u, setU] = useState<Row | null>(null);
   const [gespeichert, setGespeichert] = useState(true);
   useEffect(() => { call('uebergabe', props.id).then(setU); }, [props.id]);
+  // Saves itself a moment after each change, a signature at once: a call or the camera may end the app on the phone (E-32).
+  const zuletzt = useRef<Row | null>(null), sofort = useRef(false), schlange = useRef<Promise<unknown>>(Promise.resolve());
+  zuletzt.current = u;
+  useEffect(() => {
+    if (!u || gespeichert || u.abgeschlossen) return;
+    const t = setTimeout(() => { sofort.current = false; speichern(u).catch(fehler); }, sofort.current ? 0 : 1200);
+    return () => clearTimeout(t);
+  }, [u, gespeichert]);
+  // One after the other, so an older state never arrives last.
+  async function speichern(x: Row = u!) {
+    const lauf = schlange.current.catch(() => {}).then(() => call('uebergabeSpeichern', x));
+    schlange.current = lauf;
+    await lauf;
+    if (zuletzt.current === x) setGespeichert(true);
+  }
   if (!u) return null;
   const fertig = !!u.abgeschlossen;
   // Always from the newest state: a photo still uploading must not bring back what was typed over meanwhile.
   const aendern = (x: Partial<Row> | ((alt: Row) => Partial<Row>)) => { setU((alt) => ({ ...alt!, ...(typeof x === 'function' ? x(alt!) : x) })); setGespeichert(false); };
+  const unterschreiben = (x: Partial<Row>) => { sofort.current = true; aendern(x); };
   const raum = (i: number, x: Row) => aendern((alt) => ({ raeume: alt.raeume.map((r: Row, j: number) => (j === i ? { ...r, ...x } : r)) }));
   const ungeprueft = u.raeume.filter((r: Row) => !r.zustand).length;
   // What the move-in protocol of this tenant said about the room.
   const damals = (r: Row): Row | null => u.einzug?.raeume.find((x: Row) => x.name === r.name && (x.zustand || x.bemerkung?.trim() || x.fotos?.length)) ?? null;
-
-  async function speichern() { await call('uebergabeSpeichern', u); setGespeichert(true); }
 
   async function fotoHinzu(i: number, files: FileList | null) {
     const r = await (files ? window.hv.importieren(files, { objekt_id: u!.einheit.objekt_id, einheit_id: u!.einheit_id, status: 'abgelegt', typ: 'Foto' })
@@ -101,7 +141,7 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
     if (!await bestaetigen(`${u!.unterschrift_mieter ? '' : 'Es fehlt die Unterschrift des Mieters.\n'}Mietshaus übernimmt die Zählerstände${u!.vertrag_id ? ' und Schlüssel' : ''} und legt das Protokoll${bestaetigung ? ' und die Wohnungsgeberbestätigung' : ''} im Archiv ab. Verschickt wird nichts.\nZurücknehmen geht nicht: Das Protokoll lässt sich danach nicht mehr ändern.`,
       { titel: 'Übergabe abschließen?', ja: u!.unterschrift_mieter ? 'Abschließen' : 'Ohne Unterschrift abschließen' })) return;
     try {
-      await call('uebergabeSpeichern', u);
+      await speichern();
       await call('uebergabePruefen', u!.id);
       const d = await alsPdfAblegen([html()], `${u!.art === 'einzug' ? 'Einzugs' : 'Auszugs'}protokoll ${u!.einheit.bezeichnung} ${u!.datum}`,
         { objekt_id: u!.einheit.objekt_id, einheit_id: u!.einheit_id, person_id: u!.vertrag?.person_id, typ: 'Protokoll', datum: u!.datum });
@@ -115,7 +155,7 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
   return (
     <Dialog titel={`${u.art === 'einzug' ? 'Einzugs' : 'Auszugs'}übergabe – ${u.einheit.bezeichnung}${u.vertrag ? ` (${u.vertrag.name})` : ''}`} onClose={async () => { if (!gespeichert && !fertig) await speichern(); props.onClose(); }} breit
       aktionen={fertig ? <span className="meldung">Abgeschlossen – das Protokoll liegt im Archiv.</span> : <>
-        <button onClick={speichern} disabled={gespeichert}>Zwischenspeichern</button>
+        <button onClick={() => speichern().catch(fehler)} disabled={gespeichert}>{gespeichert ? (istOffline() ? 'Auf dem Gerät gespeichert' : 'Gespeichert') : 'Zwischenspeichern'}</button>
         <button className="primary" onClick={abschliessen}>Abschließen & Protokoll erstellen</button></>}>
       <fieldset disabled={fertig} style={{ border: 0, padding: 0, margin: 0 }}>
         <div className="maske">
@@ -181,9 +221,9 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
         <h3>Sonstiges</h3>
         <textarea rows={3} className="brieftext" value={u.notiz ?? ''} placeholder="z. B. Vereinbarungen zu Schönheitsreparaturen, Einbauten, Fristen" onChange={(e) => aendern({ notiz: e.target.value })} />
         <h3>Unterschriften</h3>
-        <div className="zweispaltig" style={{ gridTemplateColumns: '1fr 1fr' }}>
-          <Unterschrift titel="Mieter/in" wert={u.unterschrift_mieter} onChange={(d) => aendern({ unterschrift_mieter: d })} />
-          <Unterschrift titel="Vermieter/in bzw. Verwaltung" wert={u.unterschrift_vermieter} onChange={(d) => aendern({ unterschrift_vermieter: d })} />
+        <div className="zweispaltig gleich">
+          <Unterschrift titel="Mieter/in" wert={u.unterschrift_mieter} onChange={(d) => unterschreiben({ unterschrift_mieter: d })} />
+          <Unterschrift titel="Vermieter/in bzw. Verwaltung" wert={u.unterschrift_vermieter} onChange={(d) => unterschreiben({ unterschrift_vermieter: d })} />
         </div>
       </fieldset>
     </Dialog>

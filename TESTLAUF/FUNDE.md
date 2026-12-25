@@ -1401,3 +1401,83 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Nebenbei:** Im unveröffentlichten Stand brach das Cockpit deshalb ganz ab, sobald es beide Welten gab. Aufgefallen erst im Browser, weil kein Test die Hinweise mit beiden Welten lud. Jetzt gibt es einen.
 - **Beleg:** Test vor der Änderung rot, danach grün; an der Stichprobe des Rechentests fehlt kein Punkt.
 - **Status:** behoben.
+
+## F-138 · CSV-Auszüge mehrerer Banken falsch oder gar nicht gelesen
+- **Schwere:** hoch · **Typ:** BUG.
+- **Ort:** src/bankformate.ts, src/views/Bank.tsx.
+- **Ablauf:** DKB, ING und Deutsche Bank: kein Umsatz gelesen. Sparkasse und N26: falscher oder leerer Verwendungszweck. Volksbank: das eigene Konto als Zahler. Vorgemerkte Umsätze zählten mit.
+- **Fix:** Spalten nach Vorrang, Gegenseite nach Richtung, Soll/Haben als Spalte oder Buchstabe, Vorgemerktes bleibt draußen, klare Meldung statt leerer Liste. Früher gebuchte Umsätze behalten ihre Kennung.
+- **Beleg:** Prüfungen mit erfundenen Dateien; am alten Stand waren 17 von 20 der neuen Bankprüfungen rot, danach alle grün. Die Kopfzeilen von Volksbank, Deutscher Bank und N26 sind nachgebildet; echte Bankdateien wurden nicht gelesen.
+- **Status:** behoben.
+
+## F-139 · ZIP der Bank angeboten, aber nicht lesbar
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** src/bankformate.ts, src/views/Bank.tsx, src/views/Finanzen.tsx.
+- **Ablauf:** Die Auswahl erlaubte ZIP-Dateien, gelesen wurden sie nicht.
+- **Fix:** ZIP wird entpackt, alle Tage werden zusammengeführt, Doppeltes nur einmal.
+- **Beleg:** Prüfungen mit erfundenen Dateien; am alten Stand waren 17 von 20 der neuen Bankprüfungen rot, danach alle grün.
+- **Status:** behoben.
+
+## F-140 · CAMT: Rückgabe, Sammelbuchung und Vorgemerktes falsch
+- **Schwere:** hoch · **Typ:** BUG.
+- **Ort:** src/bankformate.ts.
+- **Ablauf:** Bei einer zurückgegebenen Lastschrift stand das eigene Konto als Gegenseite, bei Sammelbuchungen stimmte der Betrag je Zahler nicht, vorgemerkte Umsätze wurden übernommen.
+- **Fix:** Gegenseite nach eigener IBAN, Betrag aus dem einzelnen Umsatz, nur gebuchte Umsätze.
+- **Beleg:** Prüfungen mit erfundenen Dateien; am alten Stand waren 17 von 20 der neuen Bankprüfungen rot, danach alle grün.
+- **Status:** behoben.
+
+## F-141 · MT940: Tag der Wertstellung statt der Buchung
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** src/bankformate.ts.
+- **Ablauf:** Am Jahreswechsel landete ein Umsatz im falschen Jahr.
+- **Fix:** Es gilt der Buchungstag.
+- **Beleg:** Prüfungen mit erfundenen Dateien; am alten Stand waren 17 von 20 der neuen Bankprüfungen rot, danach alle grün.
+- **Status:** behoben.
+
+## F-142 · Geöffnete Dokumente hießen nach einer Zufallsfolge
+- **Schwere:** niedrig · **Typ:** VERBESSERUNG.
+- **Ort:** server/server.cjs, src/bruecke.tsx, electron/desktop.cjs.
+- **Ablauf:** Beim Öffnen in der Mac-App und beim Sichern aus dem Browser stand eine Zeichenfolge statt des Titels.
+- **Fix:** Der Dateiname ist der Titel des Dokuments.
+- **Beleg:** Servertest, auch mit Schrägstrich im Titel.
+- **Status:** behoben.
+
+## F-143 · Fehler des Postfachs englisch und unverständlich
+- **Schwere:** mittel · **Typ:** VERBESSERUNG.
+- **Ort:** electron/mailfehler.cjs, electron/eingang.cjs, server/versand.cjs.
+- **Ablauf:** Falsches Passwort, falscher Ordner oder falscher Port gaben nur die Meldung der Programmbibliothek weiter.
+- **Fix:** Deutsche Meldung mit nächstem Schritt, dahinter die Antwort des Servers.
+- **Beleg:** Test gegen eigene IMAP- und SMTP-Testserver auf diesem Rechner.
+- **Status:** behoben.
+
+## F-144 · Vom Mailserver abgelehnte Empfänger blieben unbemerkt
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** server/versand.cjs, src/Mail.tsx.
+- **Ablauf:** Lehnte der Server einen von mehreren Empfängern ab, galt die Mail als an alle gesendet.
+- **Fix:** Abgelehnte Empfänger werden gemeldet und stehen im Archiv.
+- **Beleg:** Test gegen den eigenen SMTP-Testserver.
+- **Status:** behoben.
+
+## F-145 · Unterschrift am Handy ging verloren oder verrutschte
+- **Schwere:** hoch · **Typ:** BUG (Datenverlust).
+- **Ort:** src/views/Uebergabe.tsx.
+- **Ablauf:** Unterbrach das System den Finger, war die Unterschrift zu sehen, aber nicht gespeichert. Nach dem Drehen lag der Strich neben dem Finger, ein zweiter Finger zeichnete mit, ein Tippen zählte unsichtbar als Unterschrift.
+- **Fix:** Ein Finger zeichnet, eine Unterbrechung speichert, beim Drehen bleibt das Bild stehen, Tippen setzt einen Punkt.
+- **Beleg:** Echte Berührungsereignisse im Fenster mit 375 px (Chromium, nicht Safari): vorher 5 Fehler, danach 0. Teil des Klicktests.
+- **Status:** behoben.
+
+## F-146 · Übergabeprotokoll breiter als das Handy
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** src/styles.css, src/views/Uebergabe.tsx, src/views/Vermietung.tsx.
+- **Ablauf:** Das Protokoll ließ sich bei 375 px seitlich schieben.
+- **Fix:** Spalten stehen auf schmalen Bildschirmen untereinander.
+- **Beleg:** Der Klicktest misst jetzt jeden geöffneten Dialog bei 375 px, 0 Fehler.
+- **Status:** behoben.
+
+## F-147 · Links auf Fotos und Dokumente in der Mac-App ohne Wirkung
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** src/DokLink.tsx, src/views/Zaehler.tsx, Inventar.tsx, Pflichten.tsx, Begehung.tsx.
+- **Ablauf:** Die lokale Mac-App lässt keine neuen Fenster zu. Ein Klick auf ein Zählerfoto oder einen Nachweis tat nichts.
+- **Fix:** Fotos öffnen in der Bildansicht, andere Dateien im passenden Programm.
+- **Beleg:** Prüfung im Testlauf gegen den Quelltext; im alten Stand fünf solche Links auf vier Seiten, jetzt keiner.
+- **Status:** behoben.

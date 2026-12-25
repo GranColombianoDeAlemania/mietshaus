@@ -408,7 +408,7 @@ export function brueckeEinrichten() {
     sicherungsOrdnerOeffnen: async () => { const i = await jsonVon('/api/info'); if (d?.lokal) await d.ordnerZeigen(i.sicherungen); return i.sicherungen; },
     dokumentAblegen: async () => [],
     dokumentOeffnen: async (datei) => {
-      const url = `/dateien/dokument/${encodeURIComponent(datei)}`;
+      const url = `/dateien/dokument/${encodeURIComponent(datei)}?titel=1`;
       if (d) return d.dateiOeffnen(url, datei);
       window.open(url, '_blank');
       return datei;

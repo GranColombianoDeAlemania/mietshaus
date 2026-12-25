@@ -10,6 +10,7 @@ import { handy } from '../Foto';
 import { alsPdfAblegen, bericht, esc, absaetze } from '../dokument';
 import { bestaetigen } from '../frage';
 import { dokUrl } from './Archiv';
+import { DokLink } from '../DokLink';
 import { PflichtErledigen } from './Pflichten';
 import { DiktatKnopf } from '../Diktat';
 import { istOffline } from '../bruecke';
@@ -145,7 +146,7 @@ export function BegehungEditor(props: { id: number; onClose: () => void }) {
             <textarea rows={2} className="brieftext" placeholder="Notiz zu diesem Bereich" value={r.notiz ?? ''} onChange={(e) => bereich(i, { notiz: e.target.value })} />
             {r.fotos?.length > 0 && <div className="galerie begehung-fotos">{r.fotos.map((f: Row) => {
               const url = f.datei ? dokUrl(f.datei) : f.vorschau;
-              return url ? <a key={f.id} href={url} target="_blank" rel="noreferrer" className="kachelbild"><div className="bild" style={{ backgroundImage: `url("${url}")` }} /></a>
+              return url ? <DokLink key={f.id} datei={f.datei} vorschau={f.vorschau} titel={`Foto ${r.name}`} className="kachelbild"><div className="bild" role="img" aria-label="Foto vergrößern" style={{ backgroundImage: `url("${url}")` }} /></DokLink>
                 : <div key={f.id} className="kachelbild"><div className="bild wartet klein hinweis">wird übertragen</div></div>;
             })}</div>}
             {r.maengel?.length > 0 && <ul className="maengel">{r.maengel.map((m: Row, j: number) => (

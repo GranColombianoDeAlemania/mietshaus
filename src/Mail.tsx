@@ -5,6 +5,7 @@ import { Fenster, FensterTitel } from './ui';
 import { useEffect, useState } from 'react';
 import { call, fehler, type Row } from './api';
 import { anfrage } from './bruecke';
+import { hinweis } from './frage';
 
 type Vorlage = { an?: string; betreff?: string; text?: string; dokumente?: { id: number; titel: string }[];
   ablage?: { objekt_id?: number | null; person_id?: number | null; einheit_id?: number | null } };
@@ -31,9 +32,10 @@ export function MailHost() {
   const senden = async () => {
     setLaeuft(true);
     try {
-      await anfrage('/api/mail/senden', { json: { ...f, dokumente: dokumente.map((d) => d.id), ablage: v.ablage ?? {} } });
+      const r = await (await anfrage('/api/mail/senden', { json: { ...f, dokumente: dokumente.map((d) => d.id), ablage: v.ablage ?? {} } })).json();
       setV(null);
-      window.dispatchEvent(new CustomEvent('hv-meldung', { detail: `E-Mail an ${f.an} gesendet und im Archiv abgelegt.` }));
+      window.dispatchEvent(new CustomEvent('hv-meldung', { detail: `E-Mail an ${r.an} gesendet und im Archiv abgelegt.` }));
+      if (r.abgelehnt?.length) await hinweis(`Der Mailserver hat ${r.abgelehnt.join(', ')} abgelehnt. Dort ist die E-Mail nicht angekommen. Bitte die Adresse prüfen.`);
     } catch (e) { fehler(e); } finally { setLaeuft(false); }
   };
   return (

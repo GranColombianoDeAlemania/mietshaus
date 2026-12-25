@@ -8,7 +8,7 @@ import { Liste } from '../Liste';
 import { Chip, Dialog } from '../ui';
 import type { Field } from '../Form';
 import { handy } from '../Foto';
-import { dokUrl } from './Archiv';
+import { DokLink } from '../DokLink';
 import { KATEGORIEN_KOSTEN } from './Konten';
 
 const turnus = (m?: number | null) => (!m ? 'laut Bescheid' : m === 12 ? 'jährlich' : m % 12 === 0 ? `alle ${m / 12} Jahre` : `alle ${m} Monate`);
@@ -153,7 +153,7 @@ export function PflichtErledigen(props: { pflicht: Row; onClose: (ok: boolean) =
       </div>
       <div className="toolbar">
         <button onClick={() => ablegen()}>{handy() ? 'Nachweis fotografieren' : 'Nachweis ablegen …'}</button>
-        {nachweis && <span className="klein">{nachweis.datei ? 'Abgelegt' : 'Auf dem Gerät, wird übertragen'}: <a href={nachweis.datei ? dokUrl(nachweis.datei) : nachweis.vorschau} target="_blank" rel="noreferrer">{nachweis.titel}</a></span>}
+        {nachweis && <span className="klein">{nachweis.datei ? 'Abgelegt' : 'Auf dem Gerät, wird übertragen'}: <DokLink datei={nachweis.datei} vorschau={nachweis.vorschau} titel={nachweis.titel} /></span>}
       </div>
     </Dialog>
   );
@@ -170,7 +170,7 @@ function PflichtVerlauf(props: { pflicht: Row; onClose: () => void }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}><td>{datum(r.datum)}</td>
-                <td>{r.datei ? <a href={dokUrl(r.datei)} target="_blank" rel="noreferrer">{r.dokument ?? r.dokument_name}</a> : <span className="hinweis">–</span>}</td>
+                <td>{r.datei ? <DokLink datei={r.datei} titel={r.dokument ?? r.dokument_name} /> : <span className="hinweis">–</span>}</td>
                 <td>{r.notiz}</td></tr>
             ))}
           </tbody>

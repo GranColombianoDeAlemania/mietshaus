@@ -153,7 +153,7 @@ export function Medienansicht(props: { medien: Row[]; index: number; onIndex: (i
         onClick={(e) => e.target === e.currentTarget && props.onClose()}>
         {istVideo(d.datei)
           ? <video key={d.id} src={dokUrl(d.datei)} controls playsInline autoPlay preload="metadata" />
-          : <img key={d.id} src={dokUrl(d.datei)} alt={d.titel} draggable={false} />}
+          : <img key={d.id} src={d.bildUrl ?? dokUrl(d.datei)} alt={d.titel} draggable={false} />}
         {n > 1 && <>
           <button type="button" className="lightbox-pfeil links" aria-label="Vorheriges" title="Vorheriges (←)" onClick={() => weiter(-1)}><ChevronLeft size={28} /></button>
           <button type="button" className="lightbox-pfeil rechts" aria-label="Nächstes" title="Nächstes (→)" onClick={() => weiter(1)}><ChevronRight size={28} /></button>

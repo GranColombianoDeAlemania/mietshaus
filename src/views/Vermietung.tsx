@@ -113,7 +113,7 @@ function EinheitVermietung(props: { einheit: Row; objekt: Row; reload: () => voi
 
   return (
     <>
-      <div className="zweispaltig" style={{ gridTemplateColumns: '1fr 1fr' }}>
+      <div className="zweispaltig gleich">
         <div className="panel">
           <h3>Angebot</h3>
           {vorbelegt && <p className="klein hinweis">Miete, Vorauszahlungen und Kaution sind mit den Werten von {vm.name}{vm.ende ? ` (bis ${datum(vm.ende)})` : ''} vorbelegt. Prüfe sie und speichere das Angebot.</p>}

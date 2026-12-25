@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { betrag, call, datum, euro, fehler, fehlerText, heute, inTagen, parseCent, personName, type Modus, type Row } from '../api';
-import { bestaetigen } from '../frage';
+import { bestaetigen, hinweis } from '../frage';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
 import { Dialog, KontoSelect, Tabs } from '../ui';
-import { ibanGueltig, leseKontoauszug, painLastschrift, type Umsatz } from '../bankformate';
+import { ibanGueltig, leseBankdatei, painLastschrift, type Umsatz } from '../bankformate';
 import { BankAbruf } from './Bankzugang';
 
 type Zeile = Umsatz & { objekt_id: number; hand?: boolean; verworfen?: boolean; ruecklast?: boolean; gebuehr_ct?: number; gebuehr_an?: boolean; konto_id: number | '' | null; doppelt: boolean; bestaetigt_id?: number; vermutlich_doppelt?: string | null; an: boolean; lernen: boolean; ampel?: string; grund?: string; zuordnung?: { posten_id: number; betrag_ct: number }[]; dauerausgabe_id?: number; teile?: { konto_id: number; betrag_ct: number }[] };
@@ -68,7 +68,9 @@ function Import(props: { objekt: Row }) {
     const f = await window.hv.oeffnen({ name: 'Kontoauszug (CAMT, MT940, CSV)', extensions: ['xml', 'sta', 'mt940', 'txt', 'csv', 'zip'] });
     if (!f) return;
     try {
-      await vorschlagen(leseKontoauszug(Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0))), f.name);
+      const gelesen = await leseBankdatei(Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0)));
+      if (!gelesen.length) return void hinweis(`In „${f.name}“ steht kein gebuchter Umsatz.`);
+      await vorschlagen(gelesen, f.name);
     } catch (e) {
       fehler(e);
     }

@@ -310,3 +310,16 @@ Von mir festgelegt:
 - **Klicktest in Teilen:** `npm run test:klick` läuft jetzt in vier Teilen, höchstens drei gleichzeitig. Es sind dieselben Prüfungen; fehlt ein Bereich, gilt der Lauf als fehlgeschlagen. Keine neue Abhängigkeit.
 
 Grundlagen: [WCAG 1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html), [Microsoft-Leitlinien für Mensch und KI](https://www.microsoft.com/en-us/research/blog/guidelines-for-human-ai-interaction-design), [Nielsen-Heuristiken](https://www.nngroup.com/articles/ten-usability-heuristics/) (alle drei gelesen); [Parasuraman u. a. 2000](https://bibbase.org/network/publication/parasuraman-sheridan-wickens-amodelfortypesandlevelsofhumaninteractionwithautomation-2000) und [Parasuraman/Manzey 2010](https://pubmed.ncbi.nlm.nih.gov/21077562/) (nur Zusammenfassung).
+
+## E-32 · Aufrechnung nach der Frist, Steuer bei Erstattung, Protokoll speichert selbst (2026-12-25)
+Entschieden vom Eigentümer im Katalog:
+- **Schäden nach Auszug:** Nach Ablauf der sechs Monate sagt der Hinweis, dass man gegen eine Barkaution oft noch aufrechnen kann, höchstens bis zu ihrer Höhe und nur, wenn der Anspruch schon vor Fristablauf bestand. Nicht bei Bürgschaft oder verpfändetem Konto.
+- **Schadensakte:** Bei vermieteten Häusern steht ein kurzer Hinweis zur Steuer der Versicherungserstattung. Mietshaus bucht nichts selbst.
+- **Übergabeprotokoll:** speichert sich laufend selbst, eine Unterschrift sofort. Abgeschlossen wird es nur vom Benutzer.
+
+Von mir festgelegt:
+- Als Barkaution zählt auch das Kautionskonto des Vermieters („Kautionskonto (Sparbuch)“), weil er das Geld in der Hand hat. So trennt es auch die Kautionsabrechnung.
+- Ohne Empfang bleibt von einem Protokoll oder einer Begehung nur der letzte Stand im Ausgangskorb.
+- Unverändert nach Prüfung: Freigrenze der Bauabzugsteuer für die WEG 5.000 €; einbehaltene Kaution als „Sonstige Einnahmen“.
+
+Grundlagen (abgerufen 2026-12-25): [§ 215 BGB](https://www.gesetze-im-internet.de/bgb/__215.html), [BGH VIII ZR 184/23](https://rewis.io/urteile/urteil/yuc-10-07-2024-viii-zr-18423/), [§ 48 EStG](https://www.gesetze-im-internet.de/estg/__48.html), [Haufe: Versicherungsleistungen](https://www.haufe.de/id/beitrag/mieteinnahmen-abc-versicherungsleistungen-HI8698822.html) (nur der freie Teil gelesen). Keine neue Abhängigkeit; die Testserver für Mail sind eigene Skripte.

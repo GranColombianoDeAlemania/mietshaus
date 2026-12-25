@@ -309,3 +309,13 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Tests:** Testlauf 834, Rechentest 816, Server 303, Sicherung 31, Claude 37, FinTS 23, alle grün.
 - **Klicktest (Auswahl):** 0 Fehler, 149 Seiten, 585 Knöpfe. Danach geändert: ein Zeichen im Mieterwechsel, durch einen Test gedeckt. Läuft jetzt in Teilen, gut 6 Minuten.
 - **Nicht geprüft:** ob die Zeichen die Arbeit wirklich beschleunigen (nichts gemessen), Mac-App, echtes Handy, Mieterwechsel und Betriebskosten in den übrigen Stilen.
+
+## Offene Punkte abgearbeitet (E-32, 2026-12-25, noch nicht veröffentlicht)
+- **Behoben:** F-138 bis F-147. Am wichtigsten: Kontoauszüge mehrerer Banken (F-138, F-140) und verlorene Unterschriften am Handy (F-145).
+- **Neu:** Hinweise zu Aufrechnung und Versicherungserstattung, Übergabeprotokoll speichert sich selbst.
+- **Mac-App:** als Paket gebaut (Stand vor F-142 und F-147) und mit erfundenen Daten durchgespielt: PDF sichern, ablegen und öffnen, Belegmappe, Steuerpaket, Sicherung, Texterkennung. In Ordnung.
+- **Stile:** Mieterwechsel (33 Texte) und Betriebskosten mit fertiger Berechnung (139 Texte) in drei Stilen, hell und dunkel, 1280 und 375 px: Kontrast und Breite in Ordnung. Farbige Links in hellen Glas-Fenstern dunkler (F-112), rechnerisch mindestens 4,6 statt 3,8.
+- **Seltener Testfehler zu F-055:** kein Fehler des Programms. Die Texterkennung stempelte das Dokument manchmal vor der Prüfung; geprüft wird jetzt am Änderungsprotokoll.
+- **Tests:** Testlauf 877, Rechentest 816, Server 304, Sicherung 31, Claude 37, FinTS 23, alle grün.
+- **Klicktest:** voll am Zwischenstand (vor den drei Neuerungen und der Linkfarbe) 149 Seiten, 1.156 Knöpfe, 219 Dialoge, 0 Fehler; danach in Auswahl 149 Seiten, 635 Knöpfe, 92 Dialoge, 0 Fehler. Jeder geöffnete Dialog wird jetzt auch bei 375 px gemessen.
+- **Nicht geprüft:** echtes iPhone mit Safari, echtes Postfach, echte Bankdateien, signierte Mac-App samt Update auf dem Gerät des Eigentümers.

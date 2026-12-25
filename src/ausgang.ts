@@ -109,11 +109,19 @@ export async function liste(): Promise<Eintrag[]> {
   try { return (await vorgang('readonly', (s) => s.getAll())).filter((e: Eintrag) => e.benutzer === benutzer()); } catch { return []; }
 }
 
+// These store the whole record each time (it saves itself while typing), so a newer state makes the waiting one needless.
+const GANZER_STAND = ['begehungSpeichern', 'uebergabeSpeichern'];
+
 // Keeps a change for later; answers what the caller expects for now: a provisional number for a new record, else true.
 export async function ablegen(e: Omit<Eintrag, 'zeit' | 'status' | 'titel' | 'benutzer' | 'vorlaeufig'> & { titel?: string }) {
   const vorlaeufig = e.art === 'upload' || neueNummer(e.fn!, e.args ?? []) ? neueVorlaeufige() : null;
   const eintrag: Eintrag = { ...e, benutzer: benutzer(), zeit: Date.now(), status: 'wartet', vorlaeufig, titel: e.titel ?? titelVon(e.fn!, e.args ?? []) };
+  // Only the last entry is replaced, never one something else waits behind, and never while sending. The new one has its own
+  // key: if the old one did reach the server, its key would make the server skip the newer state.
+  const letzter = !laeuft && GANZER_STAND.includes(e.fn ?? '') ? (await liste()).sort((a, b) => b.nr! - a.nr!)[0] : undefined;
+  const nummer = (x?: { args?: unknown[] }) => (x?.args?.[0] as { id?: number } | undefined)?.id;
   await vorgang('readwrite', (s) => s.add(eintrag));
+  if (letzter?.fn === e.fn && letzter?.status === 'wartet' && nummer(letzter) === nummer(e)) await vorgang('readwrite', (s) => s.delete(letzter!.nr!));
   await melden();
   return vorlaeufig ?? true;
 }

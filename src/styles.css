@@ -325,6 +325,9 @@ button.kachel:hover:not(:disabled) { border-color: var(--accent); color: var(--i
 .kachel .label { color: var(--muted); font-size: var(--klein-3); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; margin-top: 2px; }
 .block { margin-bottom: 8px; }
 .zweispaltig { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; align-items: start; }
+/* A fieldset is never narrower than its content by itself: on a phone it would push the dialog out of the screen (F-146). */
+fieldset { min-width: 0; }
+.zweispaltig.gleich { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .raster2 { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .raster2 > .spalte { display: flex; flex-direction: column; min-width: 0; }
 .raster2 > .panel { margin-bottom: 0; }
@@ -527,10 +530,10 @@ fieldset.begehung { border: 0; padding: 0; margin: 0; min-width: 0; }
 ul.maengel { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; font-size: var(--klein-2); }
 ul.maengel li { display: flex; align-items: center; gap: 6px; color: var(--rot); }
 @media (max-width: 800px) {
-  .bereich .kopfzeile { flex-wrap: wrap; row-gap: 6px; }
-  .bereich .kopfzeile .bereich-name { flex: 1 1 100%; }
-  .bereich .kopfzeile .spacer { display: none; }
-  .bereich .zustand button, .bereich-knoepfe button { min-height: 40px; }
+  .bereich .kopfzeile, .raum .kopfzeile { flex-wrap: wrap; row-gap: 6px; }
+  .bereich .kopfzeile .bereich-name, .raum .kopfzeile > :first-child { flex: 1 1 100%; }
+  .bereich .kopfzeile .spacer, .raum .kopfzeile .spacer { display: none; }
+  .bereich .zustand button, .raum .zustand button, .bereich-knoepfe button { min-height: 40px; }
 }
 .inventar-foto { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; display: block; }
 
@@ -630,7 +633,7 @@ ul.maengel li { display: flex; align-items: center; gap: 6px; color: var(--rot);
 .kau-offen { border: 1px solid var(--line-stark); border-radius: var(--radius); padding: 12px 14px; margin: 10px 0; }
 .kau-offen .buttons { align-items: end; flex-wrap: wrap; }
 .kau-tag { display: flex; flex-direction: column; gap: 4px; font-size: var(--klein-1); }
-.unterschrift-feld { border: 1px solid var(--line-stark); border-radius: 10px; background: #ffffff; touch-action: none; display: block; width: 100%; height: 150px; cursor: crosshair; }
+.unterschrift-feld { border: 1px solid var(--line-stark); border-radius: 10px; background: #ffffff; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; display: block; width: 100%; height: 150px; cursor: crosshair; }
 .schritte { list-style: none; margin: 0; padding: 0; counter-reset: s; }
 .schritte li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .schritte li .inhalt { flex: 1; min-width: 0; }
@@ -1454,6 +1457,9 @@ html:root .overlay:has(.orig-gross), html:root .dialog:has(.orig-gross) { -webki
 /* Behind a dialog lies the darkened page: grey and state-coloured writing has to be darker there (F-112, WCAG 4.5:1). */
 :root[data-glas='an']:not([data-thema='dunkel'], [data-stil='mosaik']) .dialog { --muted: #4b4f4f; --rot: #9c1f18; --gelb: #704700; --gruen: #1c5634; }
 :root[data-glas='an'][data-stil='warm']:not([data-thema='dunkel']) .dialog { --muted: #4d4c48; }
+/* The same for links and coloured buttons; blue (projects) and purple (finances) are dark enough, as is the green of the warm style. */
+:root[data-glas='an']:not([data-thema='dunkel'], [data-stil='mosaik'], [data-modus='weg'], [data-modus='projekt'], [data-modus='finanz']) .dialog { --accent-text: #933917; }
+:root[data-glas='an'][data-modus='weg']:not([data-thema='dunkel'], [data-stil='mosaik'], [data-stil='warm']) .dialog { --accent-text: #1b604c; }
 :root[data-glas='an'] .overlay { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 /* nearly solid surfaces: readable figures, no blur */
 :root[data-glas='an'] .panel, :root[data-glas='an'] table, :root[data-glas='an'] .korb-liste, :root[data-glas='an'] .vorgang-eingebettet,
@@ -1838,7 +1844,7 @@ tr.gewaehlt > td:first-child { font-weight: 600; box-shadow: inset 3px 0 var(--a
 .zu-pruefen .kopf .num { white-space: nowrap; }
 .zu-pruefen .knoepfe { display: flex; gap: 8px; }
 /* On a phone the second column stands below the first instead of running out of the screen. */
-@media (max-width: 760px) { .zweispaltig { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .zweispaltig, .zweispaltig.gleich { grid-template-columns: minmax(0, 1fr); } }
 
 /* The year of an owners' association in one bar (E-30). */
 .wegblick { margin: 0 0 14px; }

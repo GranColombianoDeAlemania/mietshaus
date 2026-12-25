@@ -9,7 +9,7 @@ import { useLoad } from '../useLoad';
 import { FormDialog, type Field } from '../Form';
 import { Dialog, Tabs } from '../ui';
 import { bestaetigen, hinweis } from '../frage';
-import { leseKontoauszug } from '../bankformate';
+import { leseBankdatei } from '../bankformate';
 import { prozent as prozentKz } from '../zeiger';
 import { aktuelleWelt, WELT_NAME } from '../welt';
 
@@ -148,10 +148,10 @@ export function FinBuchungen() {
   async function importieren() {
     const ziel = kontoId || (aktiv.length === 1 ? aktiv[0].id : null);
     if (!ziel) return hinweis('Wähle oben zuerst das Konto, zu dem der Kontoauszug gehört.');
-    const f = await window.hv.oeffnen({ name: 'Kontoauszug (CAMT, MT940, CSV)', extensions: ['xml', 'sta', 'mt940', 'txt', 'csv'] });
+    const f = await window.hv.oeffnen({ name: 'Kontoauszug (CAMT, MT940, CSV)', extensions: ['xml', 'sta', 'mt940', 'txt', 'csv', 'zip'] });
     if (!f) return;
     try {
-      const zeilen = leseKontoauszug(Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0)));
+      const zeilen = await leseBankdatei(Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0)));
       const r = await call<Row>('finImport', ziel, zeilen);
       reload(); ladeUmb();
       hinweis(`${r.neu} neue Buchungen übernommen${r.doppelt ? `, ${r.doppelt} waren schon da` : ''}${r.bestaetigt ? `, ${r.bestaetigt} vorgemerkte bestätigt` : ''}${r.zugeordnet ? `, ${r.zugeordnet} einem Vertrag zugeordnet` : ''}. ${r.kategorisiert} davon haben über deine Regeln eine Kategorie bekommen.`, 'Kontoauszug');

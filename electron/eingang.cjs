@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const { mailFehler } = require('./mailfehler.cjs');
 const crypto = require('node:crypto');
 const ortszeit = require('./zeit.cjs');
 
@@ -111,7 +112,7 @@ module.exports = function eingang({ db, importieren, melden, passwort }) {
   async function verbinden(k) {
     const { ImapFlow } = require('imapflow');
     const client = new ImapFlow({ host: k.host, port: k.port, secure: k.secure, auth: { user: k.user, pass: passwort.lesen() }, logger: false, socketTimeout: 60_000 });
-    await client.connect();
+    await client.connect().catch((e) => { throw mailFehler(e, k); });
     return client;
   }
 
@@ -119,8 +120,8 @@ module.exports = function eingang({ db, importieren, melden, passwort }) {
     const k = konfig();
     const client = await verbinden(k);
     try {
-      const st = await client.status(k.ordner, { messages: true, unseen: true });
-      return `Verbindung erfolgreich: ${st.messages} Nachrichten in „${k.ordner}“.`;
+      const st = await client.status(k.ordner, { messages: true, unseen: true }).catch((e) => { throw mailFehler(e, k); });
+      return `Verbindung erfolgreich: ${st.messages} ${st.messages === 1 ? 'Nachricht' : 'Nachrichten'} in „${k.ordner}“.`;
     } finally {
       await client.logout().catch(() => {});
     }
@@ -191,7 +192,8 @@ module.exports = function eingang({ db, importieren, melden, passwort }) {
       db.setzeEinstellungen({ mail_letzter_abruf: new Date().toISOString(), mail_letzter_fehler: '' });
       if (neu) melden(`${neu} Dokument(e) aus ${mails} E-Mail(s) ins Postfach übernommen.`);
       return { neu, mails };
-    } catch (e) {
+    } catch (roh) {
+      const e = mailFehler(roh, k);
       db.setzeEinstellungen({ mail_letzter_fehler: String(e?.message ?? e).slice(0, 300) });
       throw e;
     } finally {

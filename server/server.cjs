@@ -351,7 +351,7 @@ async function starten(o) {
   }
 
   // A file of the archive. Byte ranges are answered too: Safari plays videos only from a server that does (206).
-  function datei(req, res, ordner, name, herunterladen = null) {
+  function datei(req, res, ordner, name, herunterladen = null, benannt = null) {
     const p = path.join(ordner, path.basename(name));
     if (!fs.existsSync(p)) return json(res, 404, { fehler: 'Datei nicht gefunden.' });
     const groesse = fs.statSync(p).size;
@@ -359,6 +359,7 @@ async function starten(o) {
     const kopf = { 'Content-Type': TYPEN[ext] ?? 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600', ...SICHERHEIT };
     if (SKRIPTFAEHIG.has(ext)) kopf['Content-Security-Policy'] = ABGESCHOTTET;
     if (herunterladen) kopf['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(herunterladen)}`;
+    else if (benannt) kopf['Content-Disposition'] = `inline; filename*=UTF-8''${encodeURIComponent(benannt)}`;
     const b = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? '').trim());
     if (b && (b[1] || b[2])) {
       // "bytes=a-b", "bytes=a-" or the last n bytes "bytes=-n".
@@ -725,7 +726,12 @@ async function starten(o) {
       auth.sitzungBeendenId(id, w.benutzer?.verwalter ? null : w.benutzer?.id);
       return json(res, 200, { ok: true });
     }
-    if (p.startsWith('/dateien/dokument/')) return datei(req, res, dokumentOrdner(), p.slice('/dateien/dokument/'.length), u.searchParams.get('name'));
+    if (p.startsWith('/dateien/dokument/')) {
+      // ?titel=1: shown under its title, not under the random name it is stored with (F-142).
+      const name = path.basename(p.slice('/dateien/dokument/'.length)), ext = path.extname(name);
+      const titel = u.searchParams.has('titel') ? raw.prepare('SELECT coalesce(titel, name) AS t FROM dokumente WHERE datei = ?').get(name)?.t : null;
+      return datei(req, res, dokumentOrdner(), name, u.searchParams.get('name'), titel ? dateiname(`${titel}${titel.toLowerCase().endsWith(ext.toLowerCase()) ? '' : ext}`.replaceAll('/', '_')) : null);
+    }
     if (p.startsWith('/dateien/vorschau/')) return datei(req, res, vorschauOrdner(), p.slice('/dateien/vorschau/'.length));
     if (post && p === '/api/hochladen') {
       const { standort, ...opt } = objektAus(u.searchParams.get('opt') ?? '{}');

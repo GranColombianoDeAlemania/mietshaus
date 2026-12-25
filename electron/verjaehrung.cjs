@@ -42,9 +42,13 @@ module.exports = function verjaehrung({ all, get, wl, PERSON_NAME }) {
       FROM kautionsbewegungen b JOIN kautionen k ON k.id = b.kaution_id WHERE k.vertrag_id = ?
         AND NOT EXISTS (SELECT 1 FROM kautionsabrechnungen a WHERE a.kaution_id = k.id)`, v.id).s;
     const maengel = raeume.filter((r) => r.zustand === 'maengel');
+    // Against money the landlord holds, a claim can still be set off after the period if it existed before its end (§ 215 BGB,
+    // BGH VIII ZR 184/23). A guarantee or a pledged account is not decided there, so nothing is said about them (E-32).
+    const ohneGeld = ['buergschaft', 'verpfaendung'].includes(get('SELECT art FROM kautionen WHERE vertrag_id = ?', v.id)?.art);
+    const aufrechenbar_ct = ohneGeld ? 0 : Math.max(0, kaution_ct);
     // kaution_ct: a deposit not settled yet (what is kept back after a settlement has a note of its own).
     return { vertrag_id: v.id, objekt_id: v.objekt_id, einheit: v.einheit, name: v.name, rueckgabe, geschaetzt: !fertig, frist: rueckgabeFrist(rueckgabe),
-      maengel: maengel.map((r) => r.name), maengel_text: maengel.map((r) => [r.name, String(r.bemerkung ?? '').trim()].filter(Boolean).join(': ')), kaution_ct };
+      maengel: maengel.map((r) => r.name), maengel_text: maengel.map((r) => [r.name, String(r.bemerkung ?? '').trim()].filter(Boolean).join(': ')), kaution_ct, aufrechenbar_ct };
   }
   const VERTRAG = `SELECT m.id, m.ende, m.einheit_id, e.objekt_id, e.bezeichnung AS einheit, ${PERSON_NAME} AS name FROM mietverhaeltnisse m
     JOIN einheiten e ON e.id = m.einheit_id JOIN personen p ON p.id = m.person_id`;

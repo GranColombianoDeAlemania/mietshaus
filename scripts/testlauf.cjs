@@ -1976,6 +1976,12 @@ async function robustheit() {
   const frist = (id) => { const x = t.rueckgabeFrist?.(id); return x && [x.rueckgabe, x.geschaetzt, x.frist, x.maengel, x.kaution_ct]; };
   gleich('E-24 Frist ab dem fertigen Protokoll, sonst ab dem Vertragsende', [a, b, c, d, e].map(frist),
     [['2026-08-31', false, '2027-02-28', ['Bad'], 0], ['2026-06-30', true, '2026-12-30', [], 100000], ['2026-08-31', false, '2027-02-28', [], 0], ['2026-07-31', true, '2027-01-31', ['Bad'], 0], null]);
+  // E-32: after the period the deposit may still be set off (§ 215 BGB, BGH VIII ZR 184/23) – only money the landlord holds.
+  const kautionB = r.prepare('SELECT id FROM kautionen WHERE vertrag_id = ?').get(b).id;
+  const aufrechenbar = (art) => { r.prepare('UPDATE kautionen SET art = ? WHERE id = ?').run(art, kautionB); return t.rueckgabeFrist(b).aufrechenbar_ct; };
+  gleich('E-32 Aufrechnung nach der Frist nur bei Geld in der Hand des Vermieters', ['bar', 'konto', 'buergschaft', 'verpfaendung'].map(aufrechenbar), [100000, 100000, 0, 0]);
+  aufrechenbar('konto');
+  gleich('E-32 ohne Kaution nichts aufzurechnen', t.rueckgabeFrist(a).aufrechenbar_ct, 0);
   const f = mieter(8, 'Baldfrist', { beginn: '2020-01-01', ende: ortszeit.inTagen(-150) });
   protokoll(f, ortszeit.inTagen(-150), 'maengel', true);
   const g = mieter(9, 'Frisch', { beginn: '2020-01-01', ende: ortszeit.inTagen(-10) });
@@ -3767,9 +3773,202 @@ async function girocodeWieImBrowser() {
   gleich('GiroCode: Fassung für den Browser lädt und zeichnet denselben Code', [browser.startsWith('<svg'), browser === svg(require('qrcode-generator'))], [true, true]);
 }
 
+// The Mac app's window opens no second one: a plain link to a document into a new tab does nothing there (F-147).
+{
+  const fs = require('node:fs'), path = require('node:path'), src = path.join(__dirname, '..', 'src');
+  const tote = fs.readdirSync(src, { recursive: true }).filter((f) => /\.tsx$/.test(f) && path.basename(f) !== 'DokLink.tsx' && /<a [^>]*target="_blank"/.test(fs.readFileSync(path.join(src, f), 'utf8')));
+  gleich('F-147 Links auf Dokumente gehen über DokLink', tote, []);
+}
+
+// ---------- E-32: bank statement files the way the banks write them (F-138 to F-141) ----------
+// Column names: DKB and ING as in the open importers beancount-dkb and beancount-ing, the savings banks' CSV-CAMT as in
+// bank2ynab; the others rebuilt from memory. All transactions are invented.
+async function bankdateien(quelle = 'src/bankformate.ts') {
+  // Just enough of a DOM for the CAMT reader.
+  class Knoten {
+    constructor(name, eltern) { this.localName = name; this.parentNode = eltern; this.childNodes = []; this.eigen = ''; }
+    get textContent() { return this.eigen + this.childNodes.map((k) => k.textContent).join(''); }
+    getElementsByTagNameNS(_ns, name) { return this.childNodes.flatMap((k) => [...(k.localName === name ? [k] : []), ...k.getElementsByTagNameNS(_ns, name)]); }
+  }
+  class DOMParser {
+    parseFromString(xml) {
+      const wurzel = new Knoten('#doc', null);
+      let k = wurzel;
+      for (const [, zu, name, leer, text] of xml.replace(/<\?.*?\?>/g, '').matchAll(/<(\/?)([\w:]+)[^>]*?(\/?)>|([^<]+)/g)) {
+        if (text !== undefined) { k.eigen += text; continue; }
+        if (zu) { k = k.parentNode; continue; }
+        const n = new Knoten(name.split(':').pop(), k);
+        k.childNodes.push(n);
+        if (!leer) k = n;
+      }
+      return wurzel;
+    }
+  }
+  const { parseZahl, parseCent, lokalZeit } = oberflaechenModul('src/api.ts', ['parseZahl', 'parseCent', 'lokalZeit']);
+  const { leseKontoauszug, leseBankdatei } = oberflaechenModul(quelle, ['leseKontoauszug', 'leseBankdatei'], { parseZahl, parseCent, lokalZeit, DOMParser });
+  const bytes = (t, art = 'utf8') => new Uint8Array(Buffer.from(t, art));
+  const kurz = (u) => [u.datum, u.betrag_ct, u.name, u.iban, u.zweck];
+  const lies = (t, art) => { try { return leseKontoauszug(bytes(t, art)).map(kurz); } catch (e) { return e.message; } };
+  const EIGEN = 'DE02120300000000202051', EVA = 'DE75512108001245126199', ROHR = 'DE89370400440532013000';
+  const miete = ['2026-12-03', 60000, 'Eva Altmann', EVA, 'Miete 12/2026'], rohr = ['2026-12-04', -123456, 'Rohr GmbH', ROHR, 'R-1 Heizung'];
+
+  const dkb = `"Girokonto";"${EIGEN}"\n"Zeitraum:";"01.12.2026 - 24.12.2026"\n"Kontostand vom 24.12.2026:";"1.000,00 €"\n""\n`
+    + '"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n'
+    + `"05.12.26";"";"Vorgemerkt";"Haus Muster";"Baumarkt";"Karte";"Ausgang";"${ROHR}";"-10,00";"";"";""\n`
+    + `"04.12.26";"04.12.26";"Gebucht";"Haus Muster";"Rohr GmbH";"R-1 Heizung";"Ausgang";"${ROHR}";"-1.234,56";"";"";""\n`
+    + `"03.12.26";"03.12.26";"Gebucht";"Eva Altmann";"Haus Muster";"Miete 12/2026";"Eingang";"${EVA}";"600,00";"";"";""\n`;
+  gleich('F-138 DKB: Betrag statt Umsatztyp, Gegenseite nach Richtung, Vorgemerktes nicht', lies(dkb), [rohr, miete]);
+  gleich('F-138 DKB mit Komma als Trenner', lies(dkb.replace(/";"/g, '","')), [rohr, miete]);
+  const ing = `Umsatzanzeige;Datei erstellt am: 24.12.2026 10:00\n;Letztes Update: aktuell\n\nIBAN;DE02 1203 0000 0000 2020 51\nKontoname;Girokonto\nBank;ING\nKunde;Haus Muster\nZeitraum;01.12.2026 - 24.12.2026\nSaldo;1.000,00;EUR\n\nSortierung;Datum absteigend\n\n`
+    + 'In der CSV-Datei finden Sie alle bereits gebuchten Umsätze. Die vorgemerkten Umsätze werden nicht aufgenommen.\n\nBuchung;Valuta;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Saldo;Währung;Betrag;Währung\n'
+    + '04.12.2026;04.12.2026;Rohr GmbH;Überweisung;R-1 "Heizung;365,44;EUR;-1.234,56;EUR\n03.12.2026;03.12.2026;Eva Altmann;Gutschrift;Miete 12/2026;1.600,00;EUR;600,00;EUR\n';
+  gleich('F-138 ING: Vorspann „Datei erstellt am“, Umlaute in Latin-1, einzelnes Anführungszeichen', lies(ing, 'latin1'),
+    [['2026-12-04', -123456, 'Rohr GmbH', '', 'R-1 "Heizung'], ['2026-12-03', 60000, 'Eva Altmann', '', 'Miete 12/2026']]);
+  const spkKopf = '"Auftragskonto";"Buchungstag";"Valutadatum";"Buchungstext";"Verwendungszweck";"Glaeubiger ID";"Mandatsreferenz";"Kundenreferenz (End-to-End)";"Sammlerreferenz";"Lastschrift Ursprungsbetrag";"Auslagenersatz Ruecklastschrift";"Beguenstigter/Zahlungspflichtiger";"Kontonummer/IBAN";"BIC (SWIFT-Code)";"Betrag";"Waehrung";"Info"\n';
+  const spk = (tag, art, zweck, wer, iban, ct, info = 'Umsatz gebucht') => `"${EIGEN}";"${tag}";"${tag}";"${art}";"${zweck}";"";"";"";"";"";"";"${wer}";"${iban}";"X";"${ct}";"EUR";"${info}"\n`;
+  gleich('F-138 Sparkasse: Verwendungszweck statt Buchungstext; Rücklastschrift bleibt erkennbar; Vorgemerktes nicht', lies(spkKopf
+    + spk('07.12.26', 'KARTENZAHLUNG', 'offen', 'Baumarkt', ROHR, '-10,00', 'Umsatz vorgemerkt') + spk('05.12.26', 'RUECKLASTSCHRIFT', 'Miete 12/2026', 'Eva Altmann', EVA, '-600,00')
+    + spk('03.12.26', 'GUTSCHR. UEBERWEISUNG', 'Miete 12/2026', 'Eva Altmann', EVA, '600,00')), [['2026-12-05', -60000, 'Eva Altmann', EVA, 'RUECKLASTSCHRIFT: Miete 12/2026'], miete]);
+  gleich('F-138 Volksbank: der Beteiligte, nicht das eigene Konto', lies('Bezeichnung Auftragskonto;IBAN Auftragskonto;BIC Auftragskonto;Bankname Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;IBAN Zahlungsbeteiligter;BIC (SWIFT-Code) Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Waehrung;Saldo nach Buchung\n'
+    + `Giro;${EIGEN};X;Testbank;04.12.2026;04.12.2026;Rohr GmbH;${ROHR};X;Überweisung;R-1 Heizung;-1234,56;EUR;365,44\nGiro;${EIGEN};X;Testbank;03.12.2026;03.12.2026;Eva Altmann;${EVA};X;Gutschrift;Miete 12/2026;600,00;EUR;1600,00\n`), [rohr, miete]);
+  gleich('F-138 ältere Volksbank-Datei: Soll und Haben als Buchstabe', lies('"Buchungstag";"Valuta";"Auftraggeber/Zahlungsempfänger";"Empfänger/Zahlungspflichtiger";"Konto-Nr.";"IBAN";"BLZ";"BIC";"Vorgang/Verwendungszweck";"Kundenreferenz";"Währung";"Umsatz";" "\n'
+    + `"04.12.2026";"04.12.2026";"Haus Muster";"Rohr GmbH";"";"${ROHR}";"";"X";"R-1\nHeizung";"";"EUR";"1.234,56";"S"\n"03.12.2026";"03.12.2026";"Haus Muster";"Eva Altmann";"";"${EVA}";"";"X";"Miete 12/2026";"";"EUR";"600,00";"H"\n`), [rohr, miete]);
+  gleich('F-138 Deutsche Bank: Beträge in Soll und Haben, Umsatzart ist kein Betrag', lies('Umsätze Girokonto;;;\nBuchungstag;Wert;Umsatzart;Begünstigter / Auftraggeber;Verwendungszweck;IBAN / Kontonummer;BIC;Kundenreferenz;Mandatsreferenz;Gläubiger ID;Fremde Gebühren;Betrag;Abweichender Empfänger;Anzahl der Aufträge;Anzahl der Schecks;Soll;Haben;Währung\n'
+    + `04.12.2026;04.12.2026;SEPA-Überweisung;Rohr GmbH;R-1 Heizung;${ROHR};X;;;;;;;;;-1.234,56;;EUR\n03.12.2026;03.12.2026;SEPA-Gutschrift;Eva Altmann;Miete 12/2026;${EVA};X;;;;;;;;;;600,00;EUR\nKontostand;24.12.2026;;;365,44;EUR\n`), [rohr, miete]);
+  gleich('F-138 N26: englische Spalten, Punkt als Dezimalzeichen', lies(`"Booking Date","Value Date","Partner Name","Partner Iban",Type,"Payment Reference","Account Name","Amount (EUR)","Original Amount","Original Currency","Exchange Rate"\n2026-12-04,2026-12-04,"Rohr GmbH",${ROHR},"Debit Transfer","R-1 Heizung","Hauptkonto",-1234.56,,,\n2026-12-03,2026-12-03,"Eva Altmann",${EVA},"Credit Transfer","Miete 12/2026","Hauptkonto",600.0,,,\n`), [rohr, miete]);
+  gleich('F-138 erkannte Spalten, aber nichts lesbar: Meldung statt leerer Liste', /kein Umsatz lesen/.test(lies('Buchungstag;Name;Betrag\n12/03/2026;Eva;600,00\n')), true);
+  gleich('F-138 leerer Auszug ist kein Fehler', lies('Buchungstag;Name;Betrag\n'), []);
+  // The reference as before the change (values read with 0.39.0): a statement imported then is not booked a second time.
+  gleich('F-138 Kennung bleibt: früher eingelesene Umsätze gelten weiter als gebucht', leseKontoauszug(bytes(spkKopf + spk('03.12.26', 'GUTSCHR. UEBERWEISUNG', 'Miete 12/2026', 'Eva Altmann', EVA, '600,00'))).map((u) => u.ref), ['csv:bgadfv']);
+
+  // ---- CAMT ----
+  const seite = (rolle, name, iban, neu) => `<${rolle}>${neu ? `<Pty><Nm>${name}</Nm></Pty>` : `<Nm>${name}</Nm>`}</${rolle}><${rolle}Acct><Id><IBAN>${iban}</IBAN></Id></${rolle}Acct>`;
+  const eintrag = ({ ct, art, sts = '<Sts><Cd>BOOK</Cd></Sts>', ref, tx, storno = '' }) => `<Ntry><Amt Ccy="EUR">${ct}</Amt><CdtDbtInd>${art}</CdtDbtInd>${storno}${sts}<BookgDt><Dt>2026-12-04</Dt></BookgDt><ValDt><Dt>2026-12-03</Dt></ValDt>${ref ? `<AcctSvcrRef>${ref}</AcctSvcrRef>` : ''}<NtryDtls>${tx}</NtryDtls></Ntry>`;
+  const tx = (von, an, zweck, neu = true, betrag = '') => `<TxDtls>${betrag}<RltdPties>${seite('Dbtr', ...von, neu)}${seite('Cdtr', ...an, neu)}</RltdPties><RmtInf><Ustrd>${zweck}</Ustrd></RmtInf></TxDtls>`;
+  const camt = (e, k = 'BkToCstmrStmt', s = 'Stmt') => `<?xml version="1.0" encoding="UTF-8"?>\n<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><${k}><${s}><Acct><Id><IBAN>${EIGEN}</IBAN></Id></Acct>${e}</${s}></${k}></Document>`;
+  const ich = ['Haus Muster', EIGEN], eva = ['Eva Altmann', EVA], ben = ['Ben Brandt', ROHR];
+  gleich('E-32 CAMT.053: alte und neue Fassung', lies(camt(eintrag({ ct: '600.00', art: 'CRDT', ref: 'A1', tx: tx(eva, ich, 'Miete 12/2026') }) + eintrag({ ct: '1234.56', art: 'DBIT', ref: 'A2', sts: '<Sts>BOOK</Sts>', tx: tx(ich, ['Rohr GmbH', ROHR], 'R-1 Heizung', false) }))),
+    [['2026-12-04', ...miete.slice(1)], rohr]);
+  gleich('F-140 CAMT.052: Vorgemerktes wird nicht übernommen', lies(camt(['<Sts>PDNG</Sts>', '<Sts><Cd>PDNG</Cd></Sts>', '<Sts><Cd>BOOK</Cd></Sts>'].map((sts, i) => eintrag({ ct: `${i + 1}.00`, art: 'CRDT', ref: `P${i}`, sts, tx: tx(eva, ich, 'x') })).join(''), 'BkToCstmrAcctRpt', 'Rpt')).map((u) => u[1]), [300]);
+  gleich('F-140 CAMT Rückgabe einer Lastschrift: die Mieterin, nicht das eigene Konto', lies(camt(eintrag({ ct: '600.00', art: 'DBIT', ref: 'R1', storno: '<RvslInd>true</RvslInd>', tx: tx(eva, ich, 'Rücklastschrift Miete 12/2026') }))),
+    [['2026-12-04', -60000, 'Eva Altmann', EVA, 'Rücklastschrift Miete 12/2026']]);
+  const bt = (t) => `<AmtDtls><InstdAmt><Amt Ccy="EUR">1.00</Amt></InstdAmt><TxAmt><Amt Ccy="EUR">${t}</Amt></TxAmt></AmtDtls>`;
+  gleich('F-140 CAMT Sammelbuchung: je Zahler eine Zeile mit dem gebuchten Betrag', lies(camt(eintrag({ ct: '1100.00', art: 'CRDT', ref: 'S1', tx: tx(eva, ich, 'Miete A', true, bt('600.00')) + tx(ben, ich, 'Miete B', true, bt('500.00')) }))).map((u) => [u[1], u[2]]), [[60000, 'Eva Altmann'], [50000, 'Ben Brandt']]);
+
+  // ---- MT940 ----
+  const mt = (z61, z86) => `:20:STARTUMS\r\n:25:12030000/1234567890\r\n:28C:1/1\r\n:60F:C261130EUR1000,00\r\n:61:${z61}\r\n:86:${z86}\r\n:62F:C261204EUR1600,00\r\n-\r\n`;
+  gleich('F-141 MT940: Tag der Buchung, nicht der Wertstellung', lies(mt('2612031204CR600,00NMSCNONREF', `166?00GUTSCHRIFT?20Miete 12/20?2126?30GENODEF1S10?31${EVA}?32Eva Altma?33nn`)), [['2026-12-04', 60000, 'Eva Altmann', EVA, 'Miete 12/2026']]);
+  gleich('F-141 MT940 am Jahreswechsel', [lies(mt('2612310102DR5,00NMSCNONREF', '805?20Entgelt'))[0][0], lies(mt('2701021231DR5,00NMSCNONREF', '805?20Entgelt'))[0][0]], ['2027-01-02', '2026-12-31']);
+
+  // ---- ZIP ----
+  const { zip } = require('../electron/zip.cjs');
+  const tag = (ref, ct) => camt(eintrag({ ct, art: 'CRDT', ref, tx: tx(eva, ich, 'Miete') }));
+  const archiv = (d) => leseBankdatei(new Uint8Array(zip(d))).then((l) => l.map((u) => [u.ref, u.betrag_ct]), (e) => e.message);
+  gleich('F-139 ZIP der Bank: alle Tage, Doppeltes einmal, Fremdes nicht', await archiv([{ name: '2026-12-04.xml', daten: tag('Z2', '2.00') }, { name: 'c53/2026-12-03.xml', daten: tag('Z1', '1.00') }, { name: 'c53/kopie.xml', daten: tag('Z1', '1.00') }, { name: 'liesmich.pdf', daten: 'x' }]),
+    [['camt:Z2', 200], ['camt:Z1', 100]]);
+  gleich('F-139 ZIP ohne Auszug und beschädigtes ZIP: verständliche Meldung', [/kein Kontoauszug/.test(await archiv([{ name: 'bild.png', daten: 'x' }])), await leseBankdatei(new Uint8Array(zip([{ name: 'a.xml', daten: tag('Z1', '1.00') }])).slice(0, 80)).catch((e) => /beschädigt/.test(e.message))], [true, true]);
+  gleich('F-139 einzelne Datei geht denselben Weg', (await leseBankdatei(bytes(dkb))).length, 2);
+}
+
+// ---------- E-32: mailbox and sending against real servers of the test (F-143) ----------
+// E-32: a protocol or round that saves itself leaves one entry waiting without a connection, not one for every change.
+async function ausgangskorb() {
+  let nr = 0;
+  const zeilen = new Map(), danach = (wert) => { const a = { result: wert }; queueMicrotask(() => a.onsuccess?.()); return a; };
+  const speicher = { add: (e) => { zeilen.set(++nr, { ...e, nr }); return danach(nr); }, put: (e) => { zeilen.set(e.nr, e); return danach(e.nr); },
+    delete: (n) => { zeilen.delete(n); return danach(); }, get: (n) => danach(zeilen.get(n)), getAll: () => danach([...zeilen.values()]) };
+  const indexedDB = { open: () => danach({ transaction: () => ({ objectStore: () => speicher }) }) };
+  const A = oberflaechenModul('src/ausgang.ts', ['ablegen', 'liste', 'senden', 'einrichten'], { indexedDB, schreiben() {}, localStorage: { getItem: () => null }, window: { addEventListener() {} }, setInterval() {} });
+  let netz = false;
+  const gesendet = [];
+  A.einrichten({ benutzer: () => 'anna', aktualisiert() {}, hochladen: async () => ({ id: 1 }),
+    rufen: async (fn, args, _k, schluessel) => { if (!netz) throw Object.assign(new Error('offline'), { status: 0 }); gesendet.push([fn, args[0].id ?? args[0], args[0].notiz, schluessel]); return true; } });
+  const speichern = (id, notiz, schluessel, fn = 'uebergabeSpeichern') => A.ablegen({ art: 'call', fn, args: [{ id, notiz }], schluessel });
+  await speichern(1, 'a', 's1'); await speichern(1, 'ab', 's2'); await speichern(1, 'abc', 's3');
+  gleich('E-32 ohne Empfang wartet nur der letzte Stand', (await A.liste()).map((e) => e.args[0].notiz), ['abc']);
+  await speichern(2, 'x', 's4'); await A.ablegen({ art: 'upload', blob: {}, name: 'f.jpg', opt: {}, schluessel: 's5' }); await speichern(2, 'xy', 's6'); await speichern(2, 'xyz', 's7');
+  await speichern(2, 'Runde', 's8', 'begehungSpeichern'); await speichern(2, 'm', 's9', 'vorgangKommentieren'); await speichern(2, 'n', 's10', 'vorgangKommentieren');
+  gleich('E-32 Reihenfolge bleibt: anderes Protokoll, Foto dazwischen, Kommentare', (await A.liste()).map((e) => e.schluessel), ['s3', 's4', 's5', 's7', 's8', 's9', 's10']);
+  netz = true; await A.senden();
+  gleich('E-32 mit Empfang geht alles in dieser Reihenfolge hinaus, jedes mit eigenem Schlüssel', [gesendet.map((g) => g[3]), (await A.liste()).length], [['s3', 's4', 's7', 's8', 's9', 's10'], 0]);
+}
+
+async function postfach() {
+  const fs = require('node:fs'), path = require('node:path');
+  const { imapServer, smtpServer } = require('./mailserver.cjs');
+  const auf = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)));
+  const meldung = (p) => p.then((x) => x, (e) => e.message);
+  // imapflow itself: belegeingang() puts a mock in its place and takes it back; a fresh module makes sure.
+  delete require.cache[require.resolve('../electron/eingang.cjs')];
+  const pdf = Buffer.from(`%PDF-1.4 erfunden ${'x'.repeat(90_000)}`);
+  const b64 = pdf.toString('base64').replace(/.{76}/g, '$&\r\n');
+  const adr = '(("=?utf-8?Q?M=C3=BCller_Haustechnik?=" NIL "rechnung" "mueller.example"))';
+  const anhang = (name) => `("APPLICATION" "PDF" NIL NIL NIL "BASE64" ${b64.length} NIL ("ATTACHMENT" ${name}) NIL NIL)`;
+  const teil = { mime: 'Content-Type: application/pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n', body: b64 };
+  const imap = imapServer({ passwort: 'richtig', mails: [{ uid: 5,
+    envelope: `("Thu, 24 Dec 2026 09:00:00 +0100" "=?iso-8859-1?Q?Rechnung_f=FCr_Dezember?=" ${[adr, adr, adr, adr].join(' ')} NIL NIL NIL "<1@x>")`,
+    struktur: `(("TEXT" "PLAIN" ("CHARSET" "iso-8859-1") NIL NIL "QUOTED-PRINTABLE" 40 1 NIL NIL NIL NIL)${anhang('("FILENAME" "=?utf-8?Q?Rechnung_M=C3=BCller=2Epdf?=")')}${anhang(`("FILENAME*" "utf-8''Pr%C3%BCfung.pdf")`)} "MIXED" ("BOUNDARY" "b") NIL NIL NIL)`,
+    teile: { 1: { mime: 'Content-Type: text/plain; charset=iso-8859-1\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n', body: 'Sch=F6ne Gr=FC=DFe,\r\nanbei die Rech=\r\nnung.' }, 2: teil, 3: teil } }] });
+  const e = { mail_server: '127.0.0.1', mail_port: String(await auf(imap)), mail_ssl: '0', mail_benutzer: 't' };
+  let pw = 'richtig';
+  const da = [], gespeichert = [];
+  const ein = require('../electron/eingang.cjs')({ melden: () => {}, passwort: { lesen: () => pw },
+    db: { einstellungen: () => ({ ...e }), setzeEinstellungen: (x) => Object.assign(e, x), dokumentSpeichern: (d) => gespeichert.push(d) },
+    importieren: (l) => l.map((p) => { da.push([path.basename(p), fs.readFileSync(p).equals(pdf)]); return { id: da.length, name: path.basename(p) }; }) });
+  gleich('E-32 Postfach: Verbindung prüfen', await meldung(ein.mailTesten()), 'Verbindung erfolgreich: 1 Nachricht in „INBOX“.');
+  await ein.mailAbrufen();
+  gleich('E-32 Postfach: Anhänge vollständig, Umlaute im Namen', da.map(([n, g]) => [/(Rechnung Müller|Prüfung)\.pdf$/.exec(n)?.[0], g]), [['Rechnung Müller.pdf', true], ['Prüfung.pdf', true]]);
+  gleich('E-32 Postfach: Absender, Betreff und Text in Latin-1', [gespeichert[0]?.mail?.name, gespeichert[0]?.mail?.betreff, gespeichert[0]?.mail?.text], ['Müller Haustechnik', 'Rechnung für Dezember', 'Schöne Grüße,\r\nanbei die Rechnung.']);
+  await ein.mailAbrufen();
+  gleich('E-32 Postfach: dieselbe Mail kommt nicht zweimal', da.length, 2);
+  pw = 'falsch';
+  gleich('F-143 Postfach: falsches Passwort', /Anmeldung abgelehnt.*Dokumenteneingang.*App-Passwort/.test(await meldung(ein.mailTesten())), true);
+  await meldung(ein.mailAbrufen());
+  gleich('F-143 … auch als gemerkter Fehler des Abrufs, ohne das Passwort', [/Anmeldung abgelehnt/.test(e.mail_letzter_fehler), e.mail_letzter_fehler.includes('falsch')], [true, false]);
+  pw = 'richtig'; e.mail_ordner = 'Belege';
+  gleich('F-143 Postfach: Ordner fehlt', [await meldung(ein.mailTesten()), await meldung(ein.mailAbrufen())].map((x) => /^Den Ordner „Belege“ gibt es im Postfach nicht/.test(x)), [true, true]);
+  e.mail_ordner = ''; e.mail_ssl = '1';
+  gleich('F-143 Postfach: Verschlüsselung passt nicht', /Verschlüsselung und Port passen/.test(await meldung(ein.mailTesten())), true);
+  e.mail_ssl = '0'; e.mail_port = '1';
+  gleich('F-143 Postfach: Server antwortet nicht', /antwortet nicht/.test(await meldung(ein.mailTesten())), true);
+  imap.close();
+
+  const s = { smtp_server: '127.0.0.1', smtp_ssl: 'kein', smtp_benutzer: 'ich', smtp_absender: 'Verwaltung Süd <info@example.org>' };
+  const raus = require('../server/versand.cjs')({ db: () => ({ einstellungen: () => s }), passwort: { lesen: () => 'geheim-123' }, dokumentOrdner: () => '', importieren: () => [] });
+  const mit = async (o, ssl = 'kein') => {
+    const server = smtpServer(o);
+    Object.assign(s, { smtp_port: String(await auf(server)), smtp_ssl: ssl });
+    const r = await meldung(raus.systemMail({ an: 'mia@example.org', betreff: 'Prüfung', text: 'Schöne Grüße' }));
+    server.close();
+    return r;
+  };
+  const AUTH = ['AUTH PLAIN'], post = [];
+  gleich('E-32 Versand mit Anmeldung', [await mit({ faehig: AUTH, empfangen: post }), post.length, /Subject: =\?UTF-8\?/i.test(post[0] ?? '')], [undefined, 1, true]);
+  const falschesPw = await mit({ faehig: AUTH, antwort: { AUTH: '535 5.7.8 Authentication failed' } });
+  gleich('F-143 Versand: falsches Passwort', [/Anmeldung abgelehnt.*E-Mail-Versand/.test(falschesPw), falschesPw.includes('geheim')], [true, false]);
+  gleich('F-143 Versand: Adresse abgelehnt', /Empfängeradresse abgelehnt.*User unknown/.test(await mit({ faehig: AUTH, antwort: { 'RCPT TO': '550 5.1.1 User unknown' } })), true);
+  {
+    // Two recipients, one refused: the archive names only the one who got it.
+    const server = smtpServer({ faehig: AUTH, antwort: { 'RCPT TO:<WEG@': '550 5.1.1 User unknown' } });
+    Object.assign(s, { smtp_port: String(await auf(server)), smtp_ssl: 'kein' });
+    let eintrag = null;
+    const r = await require('../server/versand.cjs')({ db: () => ({ einstellungen: () => s, dokumentSpeichern: (d) => { eintrag = d; } }), passwort: { lesen: () => 'x' }, dokumentOrdner: () => '', importieren: () => [{ id: 7 }] })
+      .senden({ an: 'mia@example.org, weg@example.org', betreff: 'Test', text: 'x' });
+    server.close();
+    gleich('F-144 Versand: ein Empfänger von zweien abgelehnt', [r.an, r.abgelehnt, eintrag.zusammenfassung], ['mia@example.org', ['weg@example.org'], 'Gesendet an mia@example.org. Vom Mailserver abgelehnt: weg@example.org.']);
+  }
+  gleich('F-143 Versand: Absender abgelehnt', /Absender.*abgelehnt/.test(await mit({ faehig: AUTH, antwort: { 'MAIL FROM': '553 5.7.1 Sender address rejected' } })), true);
+  gleich('F-143 Versand: Nachricht zu groß', /zu groß/.test(await mit({ faehig: AUTH, antwort: { DATA: '552 5.3.4 Message size exceeds limit' } })), true);
+  gleich('F-143 Versand: Server ohne STARTTLS', /verschlüsselte Verbindung abgelehnt/.test(await mit({ faehig: AUTH }, 'starttls')), true);
+  gleich('F-143 Versand: SSL am falschen Port', /Verschlüsselung und Port passen/.test(await mit({ faehig: AUTH }, 'ssl')), true);
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); })
   .then(belegeingang).catch((e) => { falsch++; console.log('FEHLER E-18 Belegeingang:', e); })
   .then(girocodeWieImBrowser).catch((e) => { falsch++; console.log('FEHLER GiroCode im Browser:', e.message); })
+  .then(postfach).catch((e) => { falsch++; console.log('FEHLER E-32 Postfach:', e); })
+  .then(() => ausgangskorb()).catch((e) => { falsch++; console.log('FEHLER E-32 Ausgangskorb:', e); })
+  .then(() => bankdateien()).catch((e) => { falsch++; console.log('FEHLER E-32 Bankdateien:', e); })
   .then(kopierenPruefen).catch((e) => { falsch++; console.log('FEHLER F-079 Kopieren:', e); })
   .then(async () => gleich('B-02/F-015 Zufallsfolgen (8 Saaten): Summe = Saldo, jeder Posten 0 < offen ≤ Soll', await zufallsfolgen, SAATEN.map((x) => `Folge ${x}: 0`).sort())).finally(() => {
   console.log(`\nTestlauf: ${ok} Prüfungen richtig, ${falsch} falsch.`);

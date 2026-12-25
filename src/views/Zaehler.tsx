@@ -3,6 +3,7 @@ import * as I from 'lucide-react';
 import { call, datum, fehler, heute, inTagen, parseZahl, zahl, type Row } from '../api';
 import { bestaetigen } from '../frage';
 import { dokUrl } from './Archiv';
+import { DokLink } from '../DokLink';
 import { FormDialog, type Field } from '../Form';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
@@ -125,7 +126,7 @@ function ZaehlerFoto(props: { zaehlerId: number; foto?: Foto; onFoto: (f: Foto) 
         setLaeuft(true);
         try { const f = await window.hv.zaehlerFoto(props.zaehlerId); if (f) props.onFoto(f); } catch (e) { fehler(e); } finally { setLaeuft(false); }
       }}>{laeuft ? '…' : <I.Camera size={15} />}</button>
-      {props.foto && <a href={dokUrl(props.foto.datei)} target="_blank" rel="noreferrer"><img src={dokUrl(props.foto.datei)} alt="Zählerfoto" /></a>}
+      {props.foto && <DokLink datei={props.foto.datei} titel="Zählerfoto"><img src={dokUrl(props.foto.datei)} alt="Zählerfoto vergrößern" /></DokLink>}
       {props.foto && (props.foto.kandidaten.length
         ? props.foto.kandidaten.slice(0, 3).map((k) => <button key={k} className="chip" title="Diesen Wert übernehmen" onClick={() => props.onWert(zahl(k))}>{zahl(k)}?</button>)
         : <span className="klein hinweis">nicht lesbar – bitte eintippen</span>)}

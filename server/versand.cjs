@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const nodemailer = require('nodemailer');
+const { mailFehler } = require('../electron/mailfehler.cjs');
 const MailComposer = require('nodemailer/lib/mail-composer');
 
 module.exports = function versand({ db, passwort, dokumentOrdner, importieren }) {
@@ -22,9 +23,12 @@ module.exports = function versand({ db, passwort, dokumentOrdner, importieren })
     };
   }
 
+  // The library's error in plain words.
+  const deutsch = (k) => (e) => { throw mailFehler(e, { host: k.transport.host, wo: 'E-Mail-Versand' }); };
+
   async function testen() {
     const k = konfig();
-    await nodemailer.createTransport(k.transport).verify();
+    await nodemailer.createTransport(k.transport).verify().catch(deutsch(k));
     return `Verbindung zum SMTP-Server ${k.transport.host} erfolgreich.`;
   }
 
@@ -45,7 +49,10 @@ module.exports = function versand({ db, passwort, dokumentOrdner, importieren })
       return { filename: name.toLowerCase().endsWith(endung.toLowerCase()) ? name : `${name}${endung}`, path: path.join(dokumentOrdner(), path.basename(d.datei)) };
     });
     const mail = { from: k.absender, to: an.split(/\s*[,;]\s*/), cc: m.cc || undefined, bcc: k.kopie ? k.absender : undefined, subject: m.betreff, text: m.text ?? '', attachments: anhaenge };
-    const info = await nodemailer.createTransport(k.transport).sendMail(mail);
+    const info = await nodemailer.createTransport(k.transport).sendMail(mail).catch(deutsch(k));
+    // With several recipients the server may refuse some and take the others: only these got it (F-144).
+    const abgelehnt = (info.rejected ?? []).map((x) => x.address ?? x);
+    const angekommen = [...mail.to, ...String(m.cc ?? '').split(/\s*[,;]\s*/)].filter((x) => x && !abgelehnt.includes(x)).join(', ');
     // The sent mail into the archive (without the copy to oneself).
     const eml = await new MailComposer({ ...mail, bcc: undefined, messageId: info.messageId, date: new Date() }).compile().build();
     vorAblage?.(); // from here on synchronous up to the archive entry
@@ -55,8 +62,8 @@ module.exports = function versand({ db, passwort, dokumentOrdner, importieren })
       fs.writeFileSync(datei, eml);
       const [r] = importieren([datei], { ...(m.ablage ?? {}), typ: 'E-Mail', status: 'abgelegt', quelle: 'programm' });
       db().dokumentSpeichern({ id: r.id, titel: `E-Mail: ${m.betreff}`, datum: ortszeit.heute(),
-        zusammenfassung: `Gesendet an ${an}${anhaenge.length ? ` mit ${anhaenge.length} Anhang/Anhängen` : ''}.`, person_id: m.ablage?.person_id ?? null });
-      return { gesendet: true, an, dokument_id: r.id };
+        zusammenfassung: `Gesendet an ${angekommen}${anhaenge.length ? ` mit ${anhaenge.length} Anhang/Anhängen` : ''}.${abgelehnt.length ? ` Vom Mailserver abgelehnt: ${abgelehnt.join(', ')}.` : ''}`, person_id: m.ablage?.person_id ?? null });
+      return { gesendet: true, an: angekommen, abgelehnt, dokument_id: r.id };
     } finally {
       fs.rmSync(ordner, { recursive: true, force: true });
     }
@@ -65,7 +72,7 @@ module.exports = function versand({ db, passwort, dokumentOrdner, importieren })
   // A mail of the program itself (password link): not kept in the archive, it carries a one-time key.
   async function systemMail({ an, betreff, text }) {
     const k = konfig();
-    await nodemailer.createTransport(k.transport).sendMail({ from: k.absender, to: an, subject: betreff, text });
+    await nodemailer.createTransport(k.transport).sendMail({ from: k.absender, to: an, subject: betreff, text }).catch(deutsch(k));
   }
 
   return { senden, testen, systemMail };
