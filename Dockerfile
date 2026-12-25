@@ -2,7 +2,7 @@
 # Build: docker build -t mietshaus .   Run: see compose.yaml and ANLEITUNG-NAS.md.
 
 # ---- user interface ----
-FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS oberflaeche
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS oberflaeche
 WORKDIR /app
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 COPY package.json package-lock.json ./
@@ -15,17 +15,19 @@ COPY electron ./electron
 RUN npx vite build && test -f dist/logo.svg && test -f dist/symbole/cockpit.svg && test -f dist/sw.js && test -f dist/manifest.webmanifest
 
 # ---- server ----
-FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 WORKDIR /app
 ENV NODE_ENV=production MIETSHAUS_DATEN=/daten PORT=8080 HOST=0.0.0.0 TZ=Europe/Berlin
 COPY package.json package-lock.json ./
 # Only what the server needs at run time (pdf.js, canvas for scans, Tesseract, mail, MCP); no Electron.
+# The package managers go once they have done their work: the server never calls them, and their own libraries had known holes.
 # The image model's runtime (local image search) ships builds for every system; only this one's stays (25–45 MB).
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force \
  && arch=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') \
  && find node_modules/onnxruntime-node/bin -mindepth 2 -maxdepth 2 ! -name linux -exec rm -rf {} + \
  && find node_modules/onnxruntime-node/bin/*/linux -mindepth 1 -maxdepth 1 ! -name "$arch" -exec rm -rf {} + \
- && ls node_modules/onnxruntime-node/bin/napi-v*/linux/$arch/onnxruntime_binding.node >/dev/null
+ && ls node_modules/onnxruntime-node/bin/napi-v*/linux/$arch/onnxruntime_binding.node >/dev/null \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY electron ./electron
 COPY server ./server
 COPY resources/tessdata ./resources/tessdata

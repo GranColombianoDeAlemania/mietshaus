@@ -19,6 +19,9 @@ echo "Status ok"
 test "$(curl -fsS -o /dev/null -w '%{content_type}' "$URL/logo.svg")" = "image/svg+xml"
 test "$(curl -fsS -o /dev/null -w '%{content_type}' "$URL/symbole/cockpit.svg")" = "image/svg+xml"
 echo "Logo ok"
+# No package manager in the finished image: nothing needs one, and an intruder could use it.
+docker exec mietshaus-rauch sh -c 'for p in npm npx yarn corepack; do if command -v $p; then exit 1; fi; done' || { echo "Paketverwaltung im Image"; exit 1; }
+echo "Ohne Paketverwaltung ok"
 # The image search runtime loads in the locked-down container (the model itself is only fetched when switched on).
 docker exec mietshaus-rauch node -e "require('onnxruntime-node'); console.log('Bildsuche-Laufzeit ok')"
 

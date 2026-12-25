@@ -1481,3 +1481,12 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Fotos öffnen in der Bildansicht, andere Dateien im passenden Programm.
 - **Beleg:** Prüfung im Testlauf gegen den Quelltext; im alten Stand fünf solche Links auf vier Seiten, jetzt keiner.
 - **Status:** behoben.
+
+## F-148 · Server-Image mit bekannten Lücken im Grundsystem und in npm
+- **Schwere:** mittel · **Typ:** RISIKO (Sicherheit).
+- **Ort:** Dockerfile, scripts/rauchtest.sh.
+- **Ablauf:** Der Scan beim Bau von 0.40.0 meldete 40 Punkte der Stufe „hoch“ mit verfügbarer Korrektur, 18 in Debian-Paketen und 22 in `tar` von npm. In 0.39.0 waren es dieselben.
+- **Fix:** Grundsystem `node:24-bookworm-slim` vom 19.12.2026 (weiter Debian 12, Node 24.24.0). npm, npx, corepack und yarn werden nach dem Bau entfernt; der Server ruft sie nie auf.
+- **Beleg:** Beide Stände lokal gebaut (arm64) und gescannt: 40 vorher, 0 nachher. Der Rauchtest prüft neu, dass keine Paketverwaltung im Image liegt: am alten Stand rot, am neuen grün, samt Bildsuche-Laufzeit und Texterkennung im abgeschotteten Container.
+- **Rest:** 12 Punkte ohne Korrektur von Debian 12 (11 hoch, 1 kritisch). Der kritische (CVE-2023-45853) betrifft MiniZip, das Mietshaus nicht nutzt. Das Image für amd64 baut und prüft erst GitHub.
+- **Status:** behoben, noch nicht veröffentlicht.

@@ -17,6 +17,7 @@
 - Release davor (2026-12-23): 0.38.0 mit E-24 (Verjährung, Schäden nach Auszug, Angebotsvergleich) und F-085 bis F-087.
 - Voriger Release (2026-12-25): 0.39.0, Datenbank aus 0.38.0 in einem Zug geöffnet (64 auf 70) in Ordnung. Enthält: E-25 Posteingang, E-26 Monatsablauf, E-27 Mieterwechsel, E-28 Schaden, E-29 Betriebskosten, E-30 WEG-Jahr und F-088 bis F-111, F-113 bis F-135. Damit sind alle sechs Abläufe durch.
 - Neuester Release (2026-12-25): 0.40.0, Datenbank aus 0.39.0 geöffnet (Schema 70 unverändert) in Ordnung. Enthält: E-31 (wer macht welchen Schritt, Cockpit in drei Gruppen) mit F-112, F-136, F-137; E-32 (Aufrechnung, Erstattung, Protokoll speichert selbst) mit F-138 bis F-147.
+- Nicht veröffentlicht: F-148 (Grundsystem des Server-Images erneuert, npm entfernt). Wirkt erst mit dem nächsten Release.
 
 ## Nächste Schritte
 1. Runde 2: Hintergrundjobs gegen laufende Anfragen – Doppelanlagen, Kontext
@@ -24,4 +25,4 @@
 3. Mietrechtsreform nach der Verkündung bauen (E-24)
 
 ## Zähler
-- Funde: 147 (kritisch 0, hoch 24, mittel 67, niedrig 56) · behoben: 146 (F-069 teilweise) · entfällt: 1 (F-053) · offen: 0 · Runde 1: 29 Backlog-Punkte erledigt · Runde 2: 8 Perspektiven erledigt (Stichtage, Rollen, Nebenläufigkeit, Mutationsprüfung, Wiedervorlage, Ablauf Miete, Hintergrundjobs, Ablauf WEG)
+- Funde: 148 (kritisch 0, hoch 24, mittel 68, niedrig 56) · behoben: 147 (F-069 teilweise) · entfällt: 1 (F-053) · offen: 0 · Runde 1: 29 Backlog-Punkte erledigt · Runde 2: 8 Perspektiven erledigt (Stichtage, Rollen, Nebenläufigkeit, Mutationsprüfung, Wiedervorlage, Ablauf Miete, Hintergrundjobs, Ablauf WEG)
