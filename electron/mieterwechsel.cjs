@@ -77,8 +77,8 @@ module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME 
       meldung: einzug?.bestaetigung_dokument_id ? 'Bestätigung liegt im Archiv' : niemand ? keiner : 'Keine Wohnung, also keine Bestätigung nötig',
     };
     const wer = { kuendigung: 'du', termin: 'draussen', vorabnahme: 'draussen', uebergabe: 'du', kaution: auszahlungOffen && abrechnung.ueberweisung_am ? 'wartet' : 'du', nachmieter: 'du', einzug: 'du',
-      // Written with the finished move-in protocol; if it is missing then, the user has to have it written.
-      meldung: einzug && !automatisch.meldung ? 'du' : 'mietshaus' };
+      // Written with the finished move-in protocol; without one (ticked by hand) or if it is missing then, the user writes it.
+      meldung: (einzug || hand.einzug) && !automatisch.meldung ? 'du' : 'mietshaus' };
     const danach = {
       uebergabe: 'Mietshaus übernimmt Zählerstände und Schlüssel und legt das Protokoll ab.',
       kaution: auszahlungOffen ? (abrechnung.ueberweisung_am ? 'Ist das Geld abgegangen, trage den Tag bei der Kaution ein.' : 'Mietshaus erstellt die Überweisungsdatei. Freigeben musst du sie bei der Bank.') : 'Mietshaus bucht die Verrechnung und legt die Abrechnung ab. Überweisen musst du selbst.',

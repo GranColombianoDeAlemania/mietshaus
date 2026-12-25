@@ -11,7 +11,7 @@
     "dist:mac": "bash scripts/dist-mac.sh",
     "dist:linux": "bash scripts/dist.sh linux x64",
     "test": "tsc --noEmit && ELECTRON_RUN_AS_NODE=1 electron scripts/rechentest.cjs && ELECTRON_RUN_AS_NODE=1 electron scripts/sicherungstest.cjs && ELECTRON_RUN_AS_NODE=1 electron scripts/claudetest.cjs && ELECTRON_RUN_AS_NODE=1 electron scripts/servertest.cjs && ELECTRON_RUN_AS_NODE=1 electron scripts/fintstest.cjs && ELECTRON_RUN_AS_NODE=1 electron scripts/testlauf.cjs",
-    "test:klick": "vite build && electron scripts/klicktest.cjs .klicktest",
+    "test:klick": "vite build && node scripts/klicklauf.cjs",
     "test:klick:voll": "KLICK_UMFANG=voll npm run test:klick"
   },
   "type": "commonjs",

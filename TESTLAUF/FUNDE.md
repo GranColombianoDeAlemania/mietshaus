@@ -1196,7 +1196,10 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Schwere:** niedrig · **Typ:** VERBESSERUNG.
 - **Ort:** src/styles.css, Fenster bei eingeschaltetem Glas.
 - **Ablauf:** Der dunkle Hintergrund scheint durch. Gerechnet am Kautionsfenster: Kontrast 3,72 (klassisch) und ab 3,93 (warm), nötig sind 4,5. Ohne Glas, dunkel und im Stil Mosaik keine Abweichung.
-- **Status:** offen. Der Stil der Fenster war schon vorher so; eine Änderung betrifft das Aussehen aller Fenster.
+- **Fix:** Grau, Rot, Gelb und Grün sind in diesen Fenstern dunkler (vom Eigentümer entschieden, E-31). Gerechnet über dem dunkelsten Hintergrund: Grau 5,27 (klassisch) und 5,94 (warm), Rot 5,08, Gelb 5,14, Grün 5,48.
+- **Beleg:** Test rechnet den Kontrast für klassisch und warm.
+- **Bleibt:** Farbige Textlinks in Fenstern liegen über der dunklen Seitenleiste bei rund 4,0. Nicht geändert, weil das die Leitfarbe betrifft.
+- **Status:** behoben.
 
 ## F-113 · Von Hand gebuchte Zahlung wurde über den Kontoauszug ein zweites Mal gebucht
 - **Schwere:** hoch · **Typ:** BUG.
@@ -1380,4 +1383,21 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ablauf:** Der Satz stand auch dann im Protokoll, wenn die Einladung zu spät oder gar nicht eingetragen war.
 - **Fix:** Das Protokoll sagt, ob die Frist eingehalten, nicht eingehalten oder nicht erfasst ist.
 - **Beleg:** Im Code gelesen; im Browser den Fall „eingehalten“ gelesen, die beiden anderen nicht.
+- **Status:** behoben.
+
+## F-136 · Alte Doppelbuchungen blieben unbemerkt
+- **Schwere:** mittel · **Typ:** VERBESSERUNG.
+- **Ort:** electron/doppelt.cjs, electron/pruefung.cjs.
+- **Ablauf:** F-113 verhindert neue Doppelbuchungen aus Hand und Kontoauszug. Vor 0.39.0 entstandene standen weiter in den Büchern.
+- **Fix:** Der Prüfbericht nennt verdächtige Paare. Storniert wird nur nach Klick und Rückfrage; die erste Buchung übernimmt Beleg und Auszugszeile (E-31).
+- **Beleg:** Tests, darunter gleicher Betrag im nächsten Monat und zwei Rechnungen über denselben Betrag (kein Verdacht). Im Browser ein erfundenes Paar über 240 € storniert.
+- **Status:** behoben.
+
+## F-137 · Prüfbericht nannte Punkte der anderen Welt
+- **Schwere:** mittel · **Typ:** BUG (Trennung der Welten).
+- **Ort:** electron/pruefung.cjs.
+- **Ablauf:** Der Bericht ging über alle Häuser. Ein Benutzer mit Zugang nur zu Privat las Hausnamen, Eigentümernamen und Angaben zum Konto der WEG, umgekehrt ebenso. Nachgestellt mit 0.39.0.
+- **Fix:** Jeder Punkt gehört zu der Welt, in die sein Verweis führt. Gezeigt wird nur die aktuelle; Punkte ohne Haus stehen in beiden.
+- **Nebenbei:** Im unveröffentlichten Stand brach das Cockpit deshalb ganz ab, sobald es beide Welten gab. Aufgefallen erst im Browser, weil kein Test die Hinweise mit beiden Welten lud. Jetzt gibt es einen.
+- **Beleg:** Test vor der Änderung rot, danach grün; an der Stichprobe des Rechentests fehlt kein Punkt.
 - **Status:** behoben.

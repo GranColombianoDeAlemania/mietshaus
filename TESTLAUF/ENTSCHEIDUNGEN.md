@@ -293,3 +293,20 @@ Von mir festgelegt:
 - Abrechnungen und Pläne von früher bleiben, wie sie waren. Schon gebuchte brauchen keinen Beschluss; er lässt sich nachtragen.
 
 Quellen (abgerufen 2026-12-25; die Urteile selbst habe ich nicht gelesen): Gesetz [§ 23](https://www.gesetze-im-internet.de/woeigg/__23.html), [§ 24](https://www.gesetze-im-internet.de/woeigg/__24.html), [§ 25](https://www.gesetze-im-internet.de/woeigg/__25.html), [§ 28](https://www.gesetze-im-internet.de/woeigg/__28.html), [§ 48](https://www.gesetze-im-internet.de/woeigg/__48.html); Beschluss nur über Zahlungen [Haufe](https://www.haufe.de/immobilien/verwaltung/bgh-nur-zahlungsrelevante-fehler-kippen-jahresabrechnung_258_635188.html); Abrechnungsspitze beim Erwerber [Haufe](https://www.haufe.de/immobilien/verwaltung/bgh-erwerber-haftet-fuer-abrechnungsspitze_258_82384.html); Fortgeltung [Haufe](https://www.haufe.de/immobilien/verwaltung/wirtschaftsplan-fortgeltung_258_487848.html); Zweitbeschluss [Haufe](https://www.haufe.de/immobilien/verwaltung/bgh-zweitbeschluss-ueber-vorschuss-nach-wirtschaftsplan_258_633766.html); Online-Versammlung [VDIV](https://vdiv.de/aktuelles/urteile/details/1a-die-virtuelle-versammlung-ist-da).
+
+## E-31 · Wer macht welchen Schritt: gleiche Zeichen, Cockpit in drei Gruppen (2026-12-25)
+Entschieden vom Eigentümer im Katalog:
+- **Vier Zeichen, immer mit Wort:** du im Programm, du außerhalb (Telefon, Unterschrift, Versand), Mietshaus automatisch, Warten auf andere.
+- **Darstellung:** Jeder Ablauf behält seine Form. Haken, Punkte und Kette sind überall gleich.
+- **Cockpit:** drei Gruppen: „Für dich“ nach Frist, „Wartet auf andere“ mit Tagen, „Von Mietshaus erledigt“ zugeklappt. Nichts kommt ins Aufgaben-Board.
+- **Dazu:** Folge am Knopf, „Woran erkannt“, alte Doppelbuchungen im Prüfbericht (F-136), dunklere Schrift in Fenstern (F-112).
+
+Von mir festgelegt:
+- Ein Umlaufbeschluss wartet erst dann auf die Eigentümer, wenn ein Versand oder eine Antwort eingetragen ist. Vorher bist du dran.
+- Eine Kautionsabrechnung wartet auf die Bank, sobald die Überweisungsdatei erstellt ist.
+- „Von Mietshaus erledigt“ zählt erst ab dieser Version; ältere Einträge im Protokoll unterscheiden nicht zwischen Mensch und Automatik.
+- Ist der Einzug ohne Protokoll abgehakt, trägt die Wohnungsgeberbestätigung das Zeichen „Du“, weil Mietshaus sie dann nicht schreibt.
+- Im Postfach zeigt die Kette das Zeichen nur beim nächsten Schritt, damit das Formular darunter sichtbar bleibt.
+- **Klicktest in Teilen:** `npm run test:klick` läuft jetzt in vier Teilen, höchstens drei gleichzeitig. Es sind dieselben Prüfungen; fehlt ein Bereich, gilt der Lauf als fehlgeschlagen. Keine neue Abhängigkeit.
+
+Grundlagen: [WCAG 1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html), [Microsoft-Leitlinien für Mensch und KI](https://www.microsoft.com/en-us/research/blog/guidelines-for-human-ai-interaction-design), [Nielsen-Heuristiken](https://www.nngroup.com/articles/ten-usability-heuristics/) (alle drei gelesen); [Parasuraman u. a. 2000](https://bibbase.org/network/publication/parasuraman-sheridan-wickens-amodelfortypesandlevelsofhumaninteractionwithautomation-2000) und [Parasuraman/Manzey 2010](https://pubmed.ncbi.nlm.nih.gov/21077562/) (nur Zusammenfassung).

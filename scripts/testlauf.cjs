@@ -3607,6 +3607,9 @@ async function belegeingang() {
   gleich('E-31 der Tag bleibt wie bisher am Schritt', wechsel('vorabnahme').hand, heute);
   t.mieterwechselSchritt(mv, 'vorabnahme', false);
   gleich('E-31 Haken zurück: auch der Name ist weg', t.mieterwechsel(mv).wechsel.schritte, {});
+  t.mieterwechselSchritt(mv, 'einzug', true);
+  gleich('E-31 Einzug ohne Protokoll abgehakt: die Wohnungsgeberbestätigung schreibst du', [wechsel('meldung').wer, wechsel('meldung').danach], ['du', null]);
+  t.mieterwechselSchritt(mv, 'einzug', false);
 
   // Damage: from the user to the firm, the bank and back.
   const firma = t.save('personen', { firma: 'Rohr GmbH' });
@@ -3696,6 +3699,9 @@ async function belegeingang() {
   gleich('F-137 Welt Privat mit einer WEG daneben: das Cockpit lädt seine Hinweise', fehlerVon(() => t.hinweise()), 'kein Fehler');
   const nennt = (name) => { try { return t.pruefbericht().punkte.some((x) => x.text.startsWith(name)); } catch (x) { return x.message; } };
   gleich('F-137 Prüfbericht Privat: nichts aus der WEG', [nennt('WEG Ablauf'), nennt('Ablaufhaus')], [false, true]);
+  kontextSetzen(r, { welt: 'privat', begrenzt: 'privat' });
+  gleich('F-137 … auch für einen Zugang nur zu Privat', [nennt('WEG Ablauf'), nennt('Ablaufhaus')], [false, true]);
+  kontextSetzen(r, { begrenzt: null });
   kontextSetzen(r, { welt: 'weg' });
   gleich('E-31 in der Welt WEG läuft etwas', [...laufend().fuer_dich, ...laufend().wartet].length > 0, true);
   gleich('F-137 Prüfbericht WEG: nur die WEG', [nennt('WEG Ablauf'), nennt('Ablaufhaus')], [true, false]);

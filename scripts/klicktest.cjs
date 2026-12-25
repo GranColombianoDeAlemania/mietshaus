@@ -16,6 +16,13 @@ const { db, raw, o, w, V } = require('./rechentest.cjs');
 const DATEIEN = path.join(out, 'dateien');
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(DATEIEN, { recursive: true });
+app.setPath('userData', path.join(out, 'profil')); // parts running side by side must not share localStorage
+
+// scripts/klicklauf.cjs runs the test in parts side by side: KLICK_ORT names the areas of the page round (only these are
+// clicked, then the files they made are checked); KLICK=0 leaves the page round out. Without either everything runs.
+const ORTE = ['miete', 'projekt', 'finanz', 'weg', 'weg-projekt', 'weg-finanz'];
+const TEIL = process.env.KLICK_ORT ? process.env.KLICK_ORT.split(',') : null;
+if (TEIL?.some((x) => !ORTE.includes(x))) { console.log(`FEHLER Unbekannter Bereich in KLICK_ORT: ${process.env.KLICK_ORT}`); process.exit(1); }
 
 // Sample data for SEPA and letters.
 db.save('objekte', { id: o, iban: 'DE02120300000000202051', bic: 'BYLADEM1001', sepa_glaeubiger_id: 'DE98ZZZ09999999999', bank: 'Testbank' });
@@ -90,6 +97,8 @@ app.whenReady().then(async () => {
   // Both worlds: Privat (rental houses, projects, finances) and WEG (owners' associations, their projects, business finances).
   for (const [ort, objektId, welt] of process.env.KLICK === '0' ? [] : [['miete', o, 'privat'], ['projekt', null, 'privat'], ['finanz', null, 'privat'], ['weg', w, 'weg'], ['projekt', null, 'weg'], ['finanz', null, 'weg']]) {
     const modus = ohneHaus(ort) && welt === 'weg' ? `weg-${ort}` : ort;
+    if (TEIL && !TEIL.includes(modus)) continue;
+    console.log(`Bereich: ${modus}`);
     await zu({ seite: ort === 'projekt' ? 'pcockpit' : ort === 'finanz' ? 'fcockpit' : 'uebersicht', modus: ort, welt, ...(objektId ? { objektId } : {}) });
     if (await js(`document.documentElement.dataset.welt`) !== welt) meldeFehler(`Welt nicht gewechselt: ${modus}`);
     // The click round may have chosen "Schlicht" or glass "Aus" in the settings: back to the defaults for each mode.
@@ -156,6 +165,8 @@ app.whenReady().then(async () => {
   await shot('ohne-glas');
   await js(`document.documentElement.dataset.glas = 'an'; window.dispatchEvent(new Event('hv-anzeige'))`); await wait(300);
 
+  rest: {
+  if (TEIL) break rest;
   // ---------- 1b. Phone (E-15), only in the full round: the short menu, every page in it, read-only pages locked ----------
   if (U.voll) {
     const [breit, hoch] = win.getContentSize();
@@ -361,6 +372,9 @@ app.whenReady().then(async () => {
     await shot(`schmal-${z.seite ?? Object.keys(z)[0]}`);
   }
 
+  console.log('Bereich: rest');
+  }
+
   // ---------- 5. Content of the generated files ----------
   const pdfjs = await import(pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
   const text = async (datei) => {
@@ -391,12 +405,14 @@ app.whenReady().then(async () => {
     if (!d) return meldeFehler(`PDF fehlt: ${name}`);
     for (const m of muster) if (!m.test(d[1].replace(/\s+/g, ' '))) meldeFehler(`PDF ${d[0]}: „${m.source}“ fehlt`);
   };
-  erwarte(/Mieterhöhungsverlangen/i, [/§ 558 BGB/, /Berliner Mietspiegel 2026/, /Kappungsgrenze/, /Zustimmung zur Mieterhöhung/, /§ 561 BGB/], 'Mieterhöhungsverlangen');
-  erwarte(/Indexmiete/i, [/§ 557b/, /VPI/, /121,7/, /124,5/], 'Indexanpassung');
-  erwarte(/Mietstaffel/i, [/§ 557a/, /630,00/], 'Staffel');
-  erwarte(/Mietbescheinigung/i, [/Jonas Becker und Mia Becker/, /Unterschrift/], 'Mietbescheinigung');
-  erwarte(/Wohnungsgeber/i, [/§ 19/, /Einzug/, /50\.000/], 'Wohnungsgeberbestätigung');
-  erwarte(/^Betriebskostenabrechnung/i, [/Grundsteuer/, /CO₂|CO2/], 'Betriebskostenabrechnung');
+  if (!TEIL) {
+    erwarte(/Mieterhöhungsverlangen/i, [/§ 558 BGB/, /Berliner Mietspiegel 2026/, /Kappungsgrenze/, /Zustimmung zur Mieterhöhung/, /§ 561 BGB/], 'Mieterhöhungsverlangen');
+    erwarte(/Indexmiete/i, [/§ 557b/, /VPI/, /121,7/, /124,5/], 'Indexanpassung');
+    erwarte(/Mietstaffel/i, [/§ 557a/, /630,00/], 'Staffel');
+    erwarte(/Mietbescheinigung/i, [/Jonas Becker und Mia Becker/, /Unterschrift/], 'Mietbescheinigung');
+    erwarte(/Wohnungsgeber/i, [/§ 19/, /Einzug/, /50\.000/], 'Wohnungsgeberbestätigung');
+    erwarte(/^Betriebskostenabrechnung/i, [/Grundsteuer/, /CO₂|CO2/], 'Betriebskostenabrechnung');
+  }
   // SEPA XML against the ISO 20022 schema.
   for (const f of dateien.filter((x) => x.endsWith('.xml'))) {
     const art = /<Document xmlns="urn:iso:std:iso:20022:tech:xsd:(pain\.\d{3}\.\d{3}\.\d{2})"/.exec(fs.readFileSync(path.join(DATEIEN, f), 'utf8'))?.[1];
@@ -405,7 +421,7 @@ app.whenReady().then(async () => {
     try { execFileSync('xmllint', ['--noout', '--schema', xsd, path.join(DATEIEN, f)], { stdio: 'pipe' }); console.log(`  ${f}: gültig nach ${art}`); }
     catch (e) { meldeFehler(`${f}: ungültig nach ${art}`, String(e.stderr).slice(0, 400)); }
   }
-  if (!dateien.some((f) => f.endsWith('.xml'))) meldeFehler('Keine SEPA-Datei erzeugt');
+  if (!TEIL && !dateien.some((f) => f.endsWith('.xml'))) meldeFehler('Keine SEPA-Datei erzeugt');
   for (const f of dateien.filter((x) => x.endsWith('.zip'))) {
     try { console.log(`  ${f}:`, execFileSync('python3', ['-I', '-c', 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); print(z.testzip() or "ok", len(z.namelist()))', path.join(DATEIEN, f)]).toString().trim()); }
     catch (e) { meldeFehler(`${f}: ZIP kaputt`); }

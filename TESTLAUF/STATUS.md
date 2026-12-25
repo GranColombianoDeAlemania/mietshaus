@@ -16,6 +16,7 @@
 - Voriger Release: 0.37.0 mit E-22 (Zugang mit Code und Notfallcodes, 33 neue Briefvorlagen, 39 Buchungsvorlagen, Liste „Zu prüfen“) und E-23 (Stil „Kaffee Mosaik“).
 - Release davor (2026-12-23): 0.38.0 mit E-24 (Verjährung, Schäden nach Auszug, Angebotsvergleich) und F-085 bis F-087.
 - Neuester Release (2026-12-25): 0.39.0, Datenbank aus 0.38.0 in einem Zug geöffnet (64 auf 70) in Ordnung. Enthält: E-25 Posteingang, E-26 Monatsablauf, E-27 Mieterwechsel, E-28 Schaden, E-29 Betriebskosten, E-30 WEG-Jahr und F-088 bis F-111, F-113 bis F-135. Damit sind alle sechs Abläufe durch.
+- Nicht veröffentlicht: E-31 (wer macht welchen Schritt, Cockpit in drei Gruppen) mit F-112, F-136, F-137. Das nächste Release 0.40.0 braucht den vollen Klicktest.
 
 ## Nächste Schritte
 1. Runde 2: Hintergrundjobs gegen laufende Anfragen – Doppelanlagen, Kontext
@@ -23,4 +24,4 @@
 3. Mietrechtsreform nach der Verkündung bauen (E-24)
 
 ## Zähler
-- Funde: 135 (kritisch 0, hoch 21, mittel 60, niedrig 54) · behoben: 133 (F-069 teilweise) · entfällt: 1 (F-053) · offen: 1 (F-112) · Runde 1: 29 Backlog-Punkte erledigt · Runde 2: 8 Perspektiven erledigt (Stichtage, Rollen, Nebenläufigkeit, Mutationsprüfung, Wiedervorlage, Ablauf Miete, Hintergrundjobs, Ablauf WEG)
+- Funde: 137 (kritisch 0, hoch 21, mittel 62, niedrig 54) · behoben: 136 (F-069 teilweise) · entfällt: 1 (F-053) · offen: 0 · Runde 1: 29 Backlog-Punkte erledigt · Runde 2: 8 Perspektiven erledigt (Stichtage, Rollen, Nebenläufigkeit, Mutationsprüfung, Wiedervorlage, Ablauf Miete, Hintergrundjobs, Ablauf WEG)
