@@ -320,13 +320,13 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Klicktest:** voll am Zwischenstand (vor den drei Neuerungen und der Linkfarbe) 149 Seiten, 1.156 Knöpfe, 219 Dialoge, 0 Fehler; danach in Auswahl 149 Seiten, 635 Knöpfe, 92 Dialoge, 0 Fehler. Jeder geöffnete Dialog wird jetzt auch bei 375 px gemessen.
 - **Nicht geprüft:** echtes iPhone mit Safari, echtes Postfach, echte Bankdateien, signierte Mac-App samt Update auf dem Gerät des Eigentümers.
 
-## Reparaturen selbst machen (E-33, 2026-12-25, noch nicht veröffentlicht)
+## Reparaturen selbst machen (E-33, 2026-12-25, veröffentlicht mit 0.41.0)
 - Im Mietshaus zeigt eine Reparatur nur noch gemeldet, geplant, erledigt; „Doch eine Firma“ schaltet auf den vollen Ablauf. Cockpit und Aufgabe nennen denselben nächsten Schritt.
 - 36 neue Prüfungen, vor der Änderung rot: Schritte, Termin im Kalender, Arbeitszeit ohne Buchung, Wechsel hin und zurück, Fotos, WEG und gemischtes Haus, Trennung der Welten, Umstellung einer Datenbank mit Schema 70.
 - Im echten Fenster durchgeklickt (1300 und 390 Pixel breit): Termin, Fotos umlegen, Rückfrage, Firma und zurück, erledigt.
 - Nicht geprüft: Kamera am echten iPhone.
 
-## Übergaben, Handy, alle Häuser (E-34, E-35, 2026-12-26, noch nicht veröffentlicht)
+## Übergaben, Handy, alle Häuser (E-34, E-35, 2026-12-26, veröffentlicht mit 0.41.0)
 - **Übergaben** lassen sich löschen und wieder öffnen; 18 neue Prüfungen, vor der Änderung rot. Auf dem Weg gefunden und behoben: Vom Handy wurden Protokolle als HTML ohne Fotos abgelegt.
 - **Alle Häuser zuerst:** in Miete und WEG mit je zwei erfundenen Häusern alle Seiten geöffnet, keine Fehlermeldung. Auswahl, Seitenwechsel, Neustart, Links und die Frage nach dem Haus geprüft.
 - **Handy (390 Pixel):** Seiten aus Miete, WEG und Projekten auf Breite und Knopfgröße gemessen, die wichtigsten Seiten und Dialoge im Bild angesehen. Behoben: Name des Hauses stand Buchstabe für Buchstabe untereinander; das Feld für den neuen Zählerstand lag außerhalb des Bildes; Knöpfe waren nur 24 bis 31 Pixel hoch, jetzt 40; Dialoge nutzen die ganze Breite; Hinweise zum Ziehen mit der Maus erscheinen dort nicht mehr.
@@ -334,7 +334,7 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Nicht geprüft:** echtes iPhone mit Safari (Teilen, Kamera).
 - **Tests:** Testlauf 931, Rechentest 816, Server 304, Sicherung 31, Claude 37, FinTS 23, alle grün. Klicktest in Auswahl: 149 Seiten, 271 Knöpfe, 72 Dialoge, 0 Fehler. Ein neuer Prüfschritt war im ersten Lauf selbst falsch (kein Fokus im verdeckten Fenster), berichtigt und dieser Teil wiederholt.
 
-## Handy-App neu geordnet (E-36, 2026-12-26, noch nicht veröffentlicht)
+## Handy-App neu geordnet (E-36, 2026-12-26, veröffentlicht mit 0.41.0)
 - **Gebaut:** Seite „Heute“, neue untere Leiste, Jago in der Kopfleiste, Listen als kurze Zeilen (`src/kurzzeilen.ts`, `src/views/Heute.tsx`).
 - **Handy-Runde (375 Pixel):** 114 Seiten aus allen Bereichen gemessen, keine zu breit. Neu im Klicktest: „Heute“ mit vier Knöpfen, „Mehr anzeigen“, Häuser als kurze Zeilen, Aufklappen, Jago oben, am großen Bildschirm keine Reste.
 - **Im Prüflauf gefunden und behoben:** Eine Übergabe öffnete sich am Handy erst beim zweiten Tipp. Zeilen, in denen es nur „Öffnen“ gibt, öffnen jetzt beim ersten.

@@ -3,6 +3,18 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.41.0',
+    punkte: [
+      'Handy: Die App öffnet mit „Heute“: vier große Knöpfe für Foto, Aufgabe, Zähler und Übergabe, darunter nur, was heute fällig oder überfällig ist. Alles andere steht hinter „Mehr anzeigen“.',
+      'Handy: Unten stehen jetzt Heute, Aufgaben, Foto, Häuser und Mehr. Postfach und Mitteilungen findest du auf „Heute“, Jago oben links.',
+      'Handy: Listen zeigen kurze Zeilen mit Name und einem Wert. Ein Tipp klappt alles Weitere auf, nichts muss mehr seitlich geschoben werden.',
+      'Handy: Dokumente öffnen in Mietshaus mit „Zurück“ und „Teilen“. Übergabeprotokolle werden auch dort als PDF mit Fotos abgelegt.',
+      'Alle Häuser: Jede Seite aus dem Menü zeigt zuerst alle Häuser. Gefiltert wird erst, wenn du oben ein Haus auswählst.',
+      'Übergaben: Ein Protokoll lässt sich löschen oder wieder öffnen und ändern. Beim Ändern muss neu unterschrieben werden, das alte PDF bleibt im Archiv.',
+      'Reparaturen: Im Mietshaus startet eine Reparatur als „Wir machen es selbst“ mit gemeldet, geplant und erledigt, dazu Arbeitszeit und Fotos vorher und nachher. In der WEG bleibt der Weg über eine Firma; umschalten geht mit einem Klick.',
+    ],
+  },
+  {
     version: '0.40.1',
     punkte: [
       'Sicherheit: Der Server enthält die neuesten Korrekturen für das System, auf dem er läuft. An der Bedienung ändert sich nichts.',
