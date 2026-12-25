@@ -247,7 +247,7 @@ export function Vertraege(props: { modus: Modus; objekt: Row; objekte?: Row[] })
           </tfoot>
         </table></div>
       )}
-      {sichtbar.length > 0 && <p className="hinweis klein">Klick auf eine Zeile öffnet den Vertrag, Klick auf Namen oder Einheit deren Steckbrief.</p>}
+      {sichtbar.length > 0 && <p className="hinweis klein nur-maus">Klick auf eine Zeile öffnet den Vertrag, Klick auf Namen oder Einheit deren Steckbrief.</p>}
       {edit && (
         <VertragDialog modus={props.modus} objekt={props.objekt} objekte={props.objekte} edit={edit} onClose={(g) => {
           setEdit(null);

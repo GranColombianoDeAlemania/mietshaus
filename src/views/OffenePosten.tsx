@@ -85,7 +85,7 @@ export function OffenePosten(props: { objekt?: Row; modus: Modus }) {
         </div>
       )}
       <div className="scroll-x"><table className="op-tabelle">
-        <thead><tr>{!haus && <th>Haus</th>}<th>Konto</th><th>Name</th><th>Offene Monate</th><th className="num">Ältester Verzug</th><th>Verjährt am</th><th>Letzte Mahnung</th><th>Stand</th><th className="num">Rückstand</th><th /></tr></thead>
+        <thead><tr>{!haus && <th data-kurz="neben">Haus</th>}<th>Konto</th><th>Name</th><th>Offene Monate</th><th className="num">Ältester Verzug</th><th>Verjährt am</th><th>Letzte Mahnung</th><th>Stand</th><th className="num" data-kurz="wert">Rückstand</th><th /></tr></thead>
         <tbody>
           {sichtbar.map((r) => (
             <tr key={r.konto.id} onDoubleClick={() => setDetail(r)} data-ziel={r.konto.vertrag_id ? `vertrag:${r.konto.vertrag_typ}:${r.konto.vertrag_id}` : `konto:${r.konto.id}`}>

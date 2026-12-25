@@ -107,7 +107,7 @@ export function Tabelle<T extends Row>(props: {
           {sichtbar.map(({ row, pos }) => {
             const zp = props.zeilenProps?.(row.original) ?? {};
             return (
-              <tr key={row.id} {...zp} data-pos={pos} tabIndex={pos === fokus || (fokus < 0 && pos === 0) ? 0 : -1} onFocus={() => setFokus(pos)}
+              <tr key={row.id} {...zp} data-pos={pos} data-index={pos} ref={virtuell ? v.measureElement : undefined} tabIndex={pos === fokus || (fokus < 0 && pos === 0) ? 0 : -1} onFocus={() => setFokus(pos)}
                 onDoubleClick={props.onOeffnen ? () => props.onOeffnen!(row.original) : zp.onDoubleClick}>
                 {spalten.map((s) => <td key={s.id} className={s.klasse}>{s.wert(row.original)}</td>)}
                 {props.aktionen && <td className="aktionen">{props.aktionen(row.original)}</td>}

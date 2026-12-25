@@ -72,7 +72,7 @@ export function Protokoll() {
         (auch Änderungen von Claude).
       </p>
       <table>
-        <thead><tr><th>Zeit</th><th>Quelle</th><th>Bereich</th><th>Aktion</th><th>Änderung</th></tr></thead>
+        <thead><tr><th data-kurz="neben">Zeit</th><th>Quelle</th><th>Bereich</th><th data-kurz="wert">Aktion</th><th data-kurz="name">Änderung</th></tr></thead>
         <tbody>
           {rows?.map((r) => {
             const d = unterschiede(r.alt ? JSON.parse(r.alt) : null, r.neu ? JSON.parse(r.neu) : null);

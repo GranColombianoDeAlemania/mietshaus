@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import * as I from 'lucide-react';
 import { call, datum, euro, fehler, heute, OBJEKT_ART, parseZahl, zahl, type Modus, type Row } from '../api';
+import { aktionSetzen } from '../aktion';
 import { useLoad } from '../useLoad';
 import { Chip, DetailKopf, Dialog, Leer } from '../ui';
 import { FormDialog, type Field } from '../Form';
@@ -81,7 +82,7 @@ export function Steckbrief(props: { objekt: Row; oeffne: (seite: string, id?: nu
               }, (e) => fehler(new Error(`Standort nicht verfügbar: ${e.message}`)), { enableHighAccuracy: true, timeout: 15000 })}>
               <I.MapPin size={15} />{o.breite ? 'Standort gespeichert' : 'Standort hier speichern'}</button>
           )}
-          <button className="icon" onClick={() => props.oeffne('objekte')}><I.Pencil size={15} />Stammdaten</button>
+          <button className="icon" onClick={() => { aktionSetzen(`objekt-bearbeiten:${o.id}`); props.oeffne('objekte'); }}><I.Pencil size={15} />Stammdaten</button>
         </>}
       />
       <div className="kacheln">

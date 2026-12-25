@@ -330,6 +330,13 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Übergaben** lassen sich löschen und wieder öffnen; 18 neue Prüfungen, vor der Änderung rot. Auf dem Weg gefunden und behoben: Vom Handy wurden Protokolle als HTML ohne Fotos abgelegt.
 - **Alle Häuser zuerst:** in Miete und WEG mit je zwei erfundenen Häusern alle Seiten geöffnet, keine Fehlermeldung. Auswahl, Seitenwechsel, Neustart, Links und die Frage nach dem Haus geprüft.
 - **Handy (390 Pixel):** Seiten aus Miete, WEG und Projekten auf Breite und Knopfgröße gemessen, die wichtigsten Seiten und Dialoge im Bild angesehen. Behoben: Name des Hauses stand Buchstabe für Buchstabe untereinander; das Feld für den neuen Zählerstand lag außerhalb des Bildes; Knöpfe waren nur 24 bis 31 Pixel hoch, jetzt 40; Dialoge nutzen die ganze Breite; Hinweise zum Ziehen mit der Maus erscheinen dort nicht mehr.
-- **Offen:** Breite Listen muss man am Handy weiter seitlich schieben. Das ist Teil des Umbaus, der dem Eigentümer als Katalog vorliegt.
+- **Breite Listen:** mit E-36 gelöst, siehe unten.
 - **Nicht geprüft:** echtes iPhone mit Safari (Teilen, Kamera).
 - **Tests:** Testlauf 931, Rechentest 816, Server 304, Sicherung 31, Claude 37, FinTS 23, alle grün. Klicktest in Auswahl: 149 Seiten, 271 Knöpfe, 72 Dialoge, 0 Fehler. Ein neuer Prüfschritt war im ersten Lauf selbst falsch (kein Fokus im verdeckten Fenster), berichtigt und dieser Teil wiederholt.
+
+## Handy-App neu geordnet (E-36, 2026-12-26, noch nicht veröffentlicht)
+- **Gebaut:** Seite „Heute“, neue untere Leiste, Jago in der Kopfleiste, Listen als kurze Zeilen (`src/kurzzeilen.ts`, `src/views/Heute.tsx`).
+- **Handy-Runde (375 Pixel):** 114 Seiten aus allen Bereichen gemessen, keine zu breit. Neu im Klicktest: „Heute“ mit vier Knöpfen, „Mehr anzeigen“, Häuser als kurze Zeilen, Aufklappen, Jago oben, am großen Bildschirm keine Reste.
+- **Im Prüflauf gefunden und behoben:** Eine Übergabe öffnete sich am Handy erst beim zweiten Tipp. Zeilen, in denen es nur „Öffnen“ gibt, öffnen jetzt beim ersten.
+- **Tests:** Testlauf 931, Rechentest 816, Server 304, Sicherung 31, Claude 37, FinTS 23, alle grün. Klicktest: 149 Seiten, 553 Knöpfe, 79 Dialoge, 0 Fehler. Der Teil „rest“ brach beim ersten Lauf an der Übergabe ab und lief nach der Behebung samt voller Handy-Runde ohne Fehler. Die anderen Teile (großer Bildschirm) liefen vor dieser Behebung, die nur das Handy betrifft.
+- **Nicht geprüft:** echtes iPhone mit Safari (Kamera, Teilen). Finanzseiten am Handy nur auf Breite gemessen und leer im Bild angesehen, nicht mit gefüllten Listen.

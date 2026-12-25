@@ -10,6 +10,8 @@ import { CockpitFruehwarnung, CockpitKpis, CockpitRadar, CockpitVorschau } from 
 import { Kennzahl } from '../zeiger';
 import { BelegFoto } from '../Foto';
 import { SYMBOL } from '../icons';
+import { Heute } from './Heute';
+import { useSchmal } from '../handy';
 import { Einstieg } from './Einstieg';
 import { PflichtErledigen, PFLICHT_ZUSTAND } from './Pflichten';
 import { Monatskarte } from './Monatskarte';
@@ -31,6 +33,7 @@ export function Uebersicht(props: { modus: Modus; objekte: Row[]; oeffne: (seite
   const [erledigen, setErledigen] = useState<Row | null>(null);
   const [erledigteZeigen, setErledigteZeigen] = useState(false);
   const navi = useNavi();
+  const schmal = useSchmal();
   const weg = props.modus === 'weg';
   if (!hinweise || !k || !c || !f) return null;
 
@@ -43,7 +46,7 @@ export function Uebersicht(props: { modus: Modus; objekte: Row[]; oeffne: (seite
   const offeneVorgaenge = (vorgaenge ?? []).filter((v) => v.faellig && v.faellig <= inTagen(7));
   const verlauf = <Kennzahl titel="Ein- und Auszahlungen der letzten 12 Monate" breite={weg ? 7 : 12}><Zahlungsverlauf verlauf={k.verlauf} /></Kennzahl>;
 
-  return (
+  const cockpit = (
     <section className="cockpit">
       <div className="toolbar"><h1>{weg ? 'WEG-Verwaltung' : 'Mietverwaltung'} – Cockpit</h1>
         {/* The cockpit sums up every house of this mode, whichever object is chosen at the top. */}
@@ -160,6 +163,7 @@ export function Uebersicht(props: { modus: Modus; objekte: Row[]; oeffne: (seite
       {erledigen && <PflichtErledigen pflicht={erledigen} onClose={(ok) => { setErledigen(null); if (ok) ladePflichten(); }} />}
     </section>
   );
+  return schmal ? <Heute objekte={props.objekte} bald={c.bald} vorgaenge={vorgaenge ?? []} pflichten={pflichten ?? []} dringend={rot}>{cockpit}</Heute> : cockpit;
 }
 
 function Hinweis(props: { h: Row; oeffne: (seite: string, objektId?: number) => void; reload: () => void }) {

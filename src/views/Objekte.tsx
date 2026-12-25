@@ -42,7 +42,14 @@ const FELDER: Field[] = [
 
 // A click on a house opens its profile (Steckbrief); the buttons lead to its units and to editing.
 export function Objekte(props: { modus: Modus; objekte: Row[]; reload: () => void; onOpen: (id: number) => void; onEinheiten: (id: number) => void }) {
-  const [edit, setEdit] = useState<Row | null>(null);
+  // „Stammdaten“ on the fact sheet opens the form of that house at once.
+  const [edit, setEdit] = useState<Row | null>(() => {
+    try {
+      const id = /^objekt-bearbeiten:(\d+)$/.exec(sessionStorage.getItem('aktion') ?? '')?.[1];
+      if (id) sessionStorage.removeItem('aktion');
+      return id ? props.objekte.find((o) => o.id === Number(id)) ?? null : null;
+    } catch { return null; }
+  });
   useAktion('neues-objekt', () => setEdit({ art: props.modus, wj_beginn: '01-01' }));
   // Archived houses (sold, management ended): hidden everywhere, books and documents kept; they can come back.
   const [archiv, ladeArchiv] = useLoad<Row[]>(() => call('objekte', props.modus, { archiv: true }), [props.modus, props.objekte]);
@@ -67,10 +74,10 @@ export function Objekte(props: { modus: Modus; objekte: Row[]; reload: () => voi
           (Miete und WEG im selben Haus) erscheinen in beiden Bereichen.
         </p>
       ) : (
-        <table>
+        <table data-direkt="">
           <thead>
             <tr>
-              <th>Bezeichnung</th><th>Art</th><th>Anschrift</th><th className="num">Einheiten</th><th className="num">Fläche m²</th><th />
+              <th>Bezeichnung</th><th data-kurz="wert">Art</th><th data-kurz="neben">Anschrift</th><th className="num">Einheiten</th><th className="num">Fläche m²</th><th />
             </tr>
           </thead>
           <tbody>

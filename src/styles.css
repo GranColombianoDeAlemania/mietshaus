@@ -1908,3 +1908,60 @@ details.block > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
   table.karten td[data-titel]::before { content: attr(data-titel); color: var(--muted); flex-shrink: 0; }
   table.karten td[data-titel] input:not([type='checkbox'], [type='file']) { width: 100% !important; max-width: 190px; min-height: 44px; font-size: 16px; border: 1px solid var(--line-stark); background: var(--feld); }
 }
+
+/* ---------- The phone app (E-36): „Heute“, Jago in the header, lists as short rows ---------- */
+.kopf-jago { display: none; }
+@media (max-width: 800px) {
+  .kopf-jago { display: block; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; flex-shrink: 0; box-shadow: 0 0 0 2px var(--welt-farbe); overflow: hidden; }
+  .kopf-jago img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+  .jago-schwebend { display: none; }
+  /* The menu opens with „Mehr“ in the bar below. */
+  .kopfleiste .menueknopf { display: none; }
+}
+.heute h1 { font-size: 30px; font-weight: 300; letter-spacing: -0.01em; margin: 0; }
+.heute-tag { margin: 2px 0 14px; }
+.heute-neues { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.heute-neues > button, .heute-neues > .rund.glocke.klein { display: flex; align-items: center; justify-content: center; gap: 8px; width: auto; height: auto; min-height: 46px; padding: 6px 10px; border: 1px solid var(--line-stark);
+  border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: var(--klein-1); font-weight: 500; position: relative; }
+.heute-neues .glocke .bild, .heute-neues .glocke > svg { width: 20px; height: 20px; }
+.heute-neues .zaehler, .heute-neues .glocke-zahl { position: static; min-width: 20px; height: 20px; line-height: 20px; padding: 0 6px; border-radius: 10px; background: var(--abzeichen); color: var(--auf-farbe); font-size: 11px; text-align: center; }
+.heute-knoepfe { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 22px; }
+.heute-knopf { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 92px; border: 1px solid var(--line-stark); border-radius: 14px; background: var(--panel); color: var(--ink); font-weight: 600; }
+.heute-knopf svg { color: var(--accent-text, var(--accent)); }
+.heute-liste { list-style: none; margin: 0 0 14px; padding: 0; }
+.heute-liste li { display: flex; gap: 10px; padding: 11px 2px; border-bottom: 1px solid var(--line); }
+.heute-liste li > svg { flex-shrink: 0; margin-top: 2px; color: var(--muted); }
+.heute-liste li > div { min-width: 0; overflow-wrap: anywhere; }
+.heute-mehr { width: 100%; min-height: 46px; margin-bottom: 16px; }
+.heute .cockpit > .toolbar { display: none; }
+@media (max-width: 760px) {
+  table[data-kurzzeilen] { display: block; overflow: visible; border-radius: var(--radius); }
+  table[data-kurzzeilen] > thead { display: none; }
+  table[data-kurzzeilen] > :is(tbody, tfoot) { display: block; }
+  table[data-kurzzeilen] tr { display: block; }
+  table[data-kurzzeilen] tr + tr[data-zeile], table[data-kurzzeilen] > tfoot > tr { border-top: 1px solid var(--line); }
+  table[data-kurzzeilen] tr[data-zeile] > td { border: 0; display: none; padding: 0; text-align: left; white-space: normal; min-width: 0; width: auto; box-shadow: none; }
+  table[data-kurzzeilen] tr[data-zeile='ganz'] > td { display: block; padding: 11px 12px; }
+  /* folded: name, a small second line, one value */
+  table[data-kurzzeilen] tr[data-zeile='zu'] { display: grid; grid-template-columns: auto minmax(0, 1fr) fit-content(48%) 14px; column-gap: 10px; align-items: center; min-height: 48px; padding: 8px 12px; cursor: pointer; }
+  table[data-kurzzeilen] tr[data-zeile='zu'] > td[data-kurz]:not([data-leer]) { display: block; }
+  table[data-kurzzeilen] tr[data-zeile='zu'] > td[data-kurz='wahl'] { grid-column: 1; grid-row: 1 / span 2; }
+  table[data-kurzzeilen] tr[data-zeile='zu'] > td[data-kurz='name'] { grid-column: 2; grid-row: 1; font-weight: 600; overflow-wrap: anywhere; }
+  table[data-kurzzeilen] tr[data-zeile='zu'] > td[data-kurz='neben'] { grid-column: 2; grid-row: 2; font-size: var(--klein-2); color: var(--muted); }
+  table[data-kurzzeilen] tr[data-zeile='zu'] > td[data-kurz='wert'] { grid-column: 3; grid-row: 1 / span 2; text-align: right; overflow-wrap: anywhere; }
+  table[data-kurzzeilen] tr[data-zeile='zu'] > td:not([data-kurz='wahl']) * { pointer-events: none; }
+  table[data-kurzzeilen] tr[data-zeile='zu'] > td .ln { color: inherit; text-decoration: none; padding-block: 0; }
+  table[data-kurzzeilen] tr[data-zeile='zu']::after { content: '›'; grid-column: 4; grid-row: 1 / span 2; color: var(--muted); font-size: 20px; line-height: 1; }
+  table[data-kurzzeilen] tr[data-zeile='zu']:active { background: var(--hover); }
+  /* unfolded: every value under its heading, the buttons at the end */
+  table[data-kurzzeilen] tr:is([data-zeile='auf'], [data-zeile='fest'], [data-zeile='summe']) { display: flex; flex-direction: column; gap: 6px; padding: 12px; }
+  table[data-kurzzeilen] tr[data-zeile='auf'] { background: var(--hover); }
+  table[data-kurzzeilen] tr:is([data-zeile='auf'], [data-zeile='fest'], [data-zeile='summe']) > td:not([data-leer]) { display: flex; align-items: center; justify-content: space-between; gap: 14px; background: none; text-align: right; overflow-wrap: anywhere; }
+  table[data-kurzzeilen] tr:is([data-zeile='auf'], [data-zeile='fest'], [data-zeile='summe']) > td[data-titel]::before { content: attr(data-titel); color: var(--muted); font-size: var(--klein-1); font-weight: 400; flex: 0 0 38%; text-align: left; }
+  table[data-kurzzeilen] tr:is([data-zeile='auf'], [data-zeile='fest']) > td[data-kurz='name'] { order: -1; font-weight: 600; min-height: 32px; text-align: left; }
+  table[data-kurzzeilen] tr:is([data-zeile='auf'], [data-zeile='fest'], [data-zeile='summe']) > td[data-kurz='name']::before { content: none; }
+  table[data-kurzzeilen] tr[data-zeile='auf'] > td[data-kurz='name']::after { content: '›'; transform: rotate(90deg); color: var(--muted); font-size: 20px; line-height: 1; }
+  table[data-kurzzeilen] tr:is([data-zeile='auf'], [data-zeile='fest']) > td.aktionen { order: 9; flex-wrap: wrap; justify-content: flex-start; gap: 8px; margin-top: 4px; width: auto; }
+  table[data-kurzzeilen] td.aktionen button { opacity: 1; margin: 0; padding: 6px 14px; min-height: 40px; }
+  table[data-kurzzeilen] tr[data-zeile='fest'] input:not([type='checkbox'], [type='radio']), table[data-kurzzeilen] tr[data-zeile='fest'] select { max-width: 100%; min-height: 40px; }
+}

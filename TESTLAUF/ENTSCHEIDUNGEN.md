@@ -355,3 +355,17 @@ Von mir festgelegt:
 - Links aus einem Haus, einer Wohnung oder einem Mieter führen weiter direkt zu diesem Haus.
 - „Neue Buchung“ und „Neuer Vorgang“ fragen bei mehreren Häusern, für welches Haus.
 - „Offene Posten“ behält seine gemeinsame Liste; das Häkchen „Alle Häuser“ dort ist durch die Auswahl oben ersetzt.
+
+## E-36 · Handy-App neu geordnet (2026-12-26)
+Anlass: „vll muessen wir die handy app grundlegend neu gestalten damit diese nich tueber laden ist“. Entschieden vom Eigentümer im Katalog:
+- **Listen:** kurze Zeilen mit Name und einem Wert; mehr nach einem Tipp. Nicht gewählt: Karten, Tabellen lassen.
+- **Startseite „Heute“:** vier große Knöpfe (Foto oder Beleg, neue Aufgabe, Zähler ablesen, Übergabe), darunter nur Fälliges und Überfälliges. Der Rest des Cockpits steht hinter „Mehr anzeigen“.
+- **Untere Leiste:** Heute, Aufgaben, Foto, Häuser, Mehr. Postfach und Mitteilungen stehen oben auf „Heute“.
+- **Jago:** oben links in der Kopfleiste anstelle des Logos.
+
+Von mir festgelegt:
+- Ein Tipp auf eine Zeile klappt sie an Ort und Stelle auf, mit allen Werten und Knöpfen. Gibt es dort nur etwas zu öffnen (Haus, Vertrag, Übergabe), öffnet der erste Tipp es direkt.
+- Tabellen bis drei Spalten und Zeilen mit Eingabefeldern bleiben ausgeklappt.
+- Beim Öffnen der App erscheint „Heute“; beim Neuladen bleibt die Seite.
+- „Zähler ablesen“ und „Übergabe“ fragen bei mehreren Häusern, für welches Haus.
+- Am großen Bildschirm ändert sich nichts.

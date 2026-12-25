@@ -21,7 +21,8 @@ import { STILE } from './stile';
 import { weltSetzen, WELT_NAME, type Welt } from './welt';
 import { seiteErlaubt, sichtbareBereiche } from './rollen';
 import { EINSTELLUNGS_ZIELE, einstellungGruppeOeffnen } from './einstellungsziele';
-import { HANDY_KERN, NUR_LESEN_HANDY, NurLesen } from './handy';
+import { HANDY_BREITE, HANDY_KERN, NUR_LESEN_HANDY, NurLesen, useSchmal } from './handy';
+import { useKurzzeilen } from './kurzzeilen';
 import { DETAILSEITEN, NaviContext, zielAusKey, type Ort, type PfadTeil, type Ziel } from './navi';
 import * as I from 'lucide-react';
 import { schreiben } from './speicher';
@@ -262,6 +263,15 @@ const labelVon = (s: Seite, m: Modus) => (typeof s.label === 'function' ? s.labe
 const gemerktesProjekt = (k: string, m: Modus) => (m === 'projekt' ? Number(lesen(`objekt_${k}`)) || null : null);
 const ohneSteckbrief = (seite: string | null) => (seite === 'steckbrief' ? 'objekte' : seite);
 
+// The phone opens with „Heute“ (E-36); only a page loaded again while the app stays open keeps its place.
+function handyFrisch() {
+  try {
+    const neu = !sessionStorage.getItem('offen');
+    sessionStorage.setItem('offen', '1');
+    return neu && matchMedia(HANDY_BREITE).matches;
+  } catch { return false; }
+}
+
 function startOrt(): Ort {
   // Before the worlds (0.28) the last mode said it: WEG or the rest.
   const w: Welt = lesen('welt') === 'weg' || (!lesen('welt') && lesen('modus') === 'weg') ? 'weg' : 'privat';
@@ -270,12 +280,13 @@ function startOrt(): Ort {
   const seite = lesen(`seite_${k}`) ?? (ohneHaus(modus) ? null : lesen('seite')) ?? startSeite(modus);
   // "Termine" became the calendar (0.13).
   // The fact sheet is one house's; pages of houses start with all of them (E-35).
+  if (handyFrisch()) return { welt: w, modus: hausModus(w), seite: 'uebersicht', objektId: null };
   return { welt: w, modus, seite: seite === 'termine' ? 'kalender' : seite === 'steckbrief' ? 'objekte' : seite, objektId: gemerktesProjekt(k, modus) };
 }
 const gleich = (a: Ort, b: Ort) => a.welt === b.welt && a.modus === b.modus && a.seite === b.seite && a.objektId === b.objektId && (a.param ?? '') === (b.param ?? '');
 
 // Something new that belongs to one house.
-const JE_HAUS = new Set(['neue-buchung', 'neuer-vorgang']);
+const JE_HAUS = new Set(['neue-buchung', 'neuer-vorgang', 'zaehler-ablesen', 'neue-uebergabe']);
 
 // A page made for one house, for all of them: one below the other, each under its name (E-35).
 function AlleHaeuser(props: { titel: string; haeuser: Row[]; seite: (haus: Row) => ReactNode }) {
@@ -313,6 +324,8 @@ export default function App(props: { benutzer?: Row | null }) {
   const [ziehen, setZiehen] = useState(false);
   const [dokOffen, setDokOffen] = useState<{ id: number; datei?: string } | null>(null);
   const [postfach] = useLoad<number>(() => call('postfachAnzahl'), [welt]);
+  useKurzzeilen();
+  const schmal = useSchmal();
   const [vorschlagZahl] = useLoad<number>(() => call('vorschlaege', 'offen').then((l: Row[]) => l.length), [welt]);
   const dropZiel = useRef<Element | null>(null);
   const internZiehen = useRef(false);
@@ -532,6 +545,15 @@ export default function App(props: { benutzer?: Row | null }) {
       melden(r[0].doppelt ? 'Dieses Foto ist schon vorhanden.' : r[0].objekt ? `Foto bei ${r[0].objekt} abgelegt.` : 'Foto ins Postfach gelegt – kein Objekt mit gespeichertem Standort in der Nähe.', 6000);
     } catch (e) { melden(String((e as Error)?.message ?? e)); }
   }
+
+  // The button on „Heute“; always the function of the last render.
+  const fotoRef = useRef(fotoMachen);
+  fotoRef.current = fotoMachen;
+  useEffect(() => {
+    const h = () => { void fotoRef.current(); };
+    window.addEventListener('hv-foto', h);
+    return () => window.removeEventListener('hv-foto', h);
+  }, []);
 
   // ---------- drag & drop: onto a person, unit, contract or posting = filed there; anywhere else = inbox ----------
   const zielUnter = (e: React.DragEvent) => (e.target as Element).closest?.('[data-ziel]') ?? null;
@@ -765,7 +787,7 @@ export default function App(props: { benutzer?: Row | null }) {
                   const Icon = ICON[s.id] ?? I.Dot;
                   return (
                     <button key={s.id} className={`eintrag${markiert === s.id ? ' active' : ''}`} onClick={() => zu({ seite: s.id })} onContextMenu={(e) => eintragMenue(e, s.id)}>
-                      {SEITEN_SYMBOL[s.id] ? <Bild name={SEITEN_SYMBOL[s.id]} groesse={22} ersatz={Icon} /> : <Icon size={16} strokeWidth={1.9} />}<span className="text">{labelVon(s, modus)}</span>
+                      {SEITEN_SYMBOL[s.id] ? <Bild name={SEITEN_SYMBOL[s.id]} groesse={22} ersatz={Icon} /> : <Icon size={16} strokeWidth={1.9} />}<span className="text">{schmal && s.id === 'uebersicht' ? 'Heute' : labelVon(s, modus)}</span>
                       {s.id === 'postfach' && !!postfach && <span className="zaehler">{postfach}</span>}
                       {s.id === 'vorschlaege' && !!vorschlagZahl && <span className="zaehler">{vorschlagZahl}</span>}
                     </button>
@@ -783,7 +805,7 @@ export default function App(props: { benutzer?: Row | null }) {
                     return (
                       <div key={s.id} className={HANDY_KERN.has(s.id) || markiert === s.id ? 'kern' : 'nicht-kern'}>
                         <button className={`eintrag${markiert === s.id ? ' active' : ''}`} data-seite={s.id} onClick={() => zu({ seite: s.id })} onContextMenu={(e) => eintragMenue(e, s.id)}>
-                          {SEITEN_SYMBOL[s.id] ? <Bild name={SEITEN_SYMBOL[s.id]} groesse={22} ersatz={Icon} /> : <Icon size={16} strokeWidth={1.9} />}<span className="text">{labelVon(s, modus)}</span>
+                          {SEITEN_SYMBOL[s.id] ? <Bild name={SEITEN_SYMBOL[s.id]} groesse={22} ersatz={Icon} /> : <Icon size={16} strokeWidth={1.9} />}<span className="text">{schmal && s.id === 'uebersicht' ? 'Heute' : labelVon(s, modus)}</span>
                           {s.id === 'postfach' && !!postfach && <span className="zaehler">{postfach}</span>}
                       {s.id === 'vorschlaege' && !!vorschlagZahl && <span className="zaehler">{vorschlagZahl}</span>}
                           {s.id === 'einheiten' && !!baumEinheiten?.length && (
@@ -814,7 +836,7 @@ export default function App(props: { benutzer?: Row | null }) {
         </aside>
         <header className="kopfleiste">
           {/* Narrow screens (phone): the sidebar becomes a menu behind this button. */}
-          <img className="kopf-logo" src="/logo.svg" alt="Mietshaus" width={30} height={30} />
+          <button className="kopf-jago" aria-label="Jago – Fragen, Aufgaben, Fehler und Ideen" aria-haspopup="dialog" onClick={() => jagoOeffnen()}><img src="/jago.jpg" alt="" width={36} height={36} /></button>
           <button className="rund menueknopf" title="Menü" aria-expanded={menueOffen} onClick={() => setMenueOffen(!menueOffen)}><I.Menu size={18} /></button>
           <div className="navknoepfe">
             <button className="rund" title="Zurück (⌘[)" disabled={!navi.kannZurueck} onClick={zurueck}><I.ChevronLeft size={18} /></button>
@@ -836,11 +858,12 @@ export default function App(props: { benutzer?: Row | null }) {
         <main><Fehlergrenze key={`${welt}:${modus}:${seite}:${ort.param ?? ''}:${objektId ?? ''}`}><Suspense fallback={<div className="laedt" aria-busy="true" />}>{hauswahl}{inhalt()}</Suspense></Fehlergrenze></main>
         {/* Phone: the things done on the way, at the thumb. */}
         <nav className="handyleiste" aria-label="Schnellzugriff">
-          <button aria-current={seite === 'postfach' ? 'page' : undefined} onClick={() => zu({ seite: 'postfach' })}>
-            <Bild name="postfach" groesse={28} ersatz={I.Inbox} /><span>Postfach</span>{!!postfach && <b className="handy-zahl">{postfach}</b>}</button>
+          <button aria-current={seite === 'uebersicht' ? 'page' : undefined} onClick={() => zu({ seite: 'uebersicht', modus: hausModus(welt) })}>
+            <Bild name="cockpit" groesse={28} ersatz={I.Sun} /><span>Heute</span>{!!postfach && <b className="handy-zahl" aria-label={`${postfach} im Postfach`}>{postfach}</b>}</button>
           <button aria-current={seite === 'aufgaben' ? 'page' : undefined} onClick={() => zu({ seite: 'aufgaben' })}><Bild name="aufgaben" groesse={28} ersatz={I.SquareKanban} /><span>Aufgaben</span></button>
           <button className="handy-foto" aria-label="Foto aufnehmen" onClick={fotoMachen}><Bild name="kamera" groesse={34} ersatz={I.Camera} /></button>
-          <Glocke klein />
+          <button aria-current={seite === 'objekte' || seite === 'steckbrief' ? 'page' : undefined} onClick={() => zu({ seite: 'objekte', modus: hausModus(welt) })}>
+            <Bild name="objekte" groesse={28} ersatz={I.Building2} /><span>Häuser</span></button>
           <button onClick={() => setMenueOffen(true)} aria-expanded={menueOffen}><Bild name="mehr" groesse={28} ersatz={I.Menu} /><span>Mehr</span></button>
         </nav>
         <footer>{meldung ? <b>{meldung}</b> : objekt && mitHauswahl ? (modus === 'projekt' ? `Projekt: ${objekt.titel}${objekt.objekt ? ` · ${objekt.objekt}` : ''}` : `${objekt.bezeichnung} · ${OBJEKT_ART[objekt.art]}`) : ''}</footer>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as I from 'lucide-react';
 import { call, datum, euro, fehler, heute, parseZahl, zahl, type Row } from '../api';
 import { handy } from '../Foto';
+import { useAktion } from '../aktion';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
 import { Dialog } from '../ui';
@@ -273,6 +274,7 @@ export function Uebergaben(props: { objekt: Row }) {
   });
   const [zurueck, setZurueck] = useState<number | null>(null); // a protocol opened from the list of steps leads back there
   const [neu, setNeu] = useState<Row | null>(null);
+  useAktion('neue-uebergabe', () => setNeu({ art: 'einzug', datum: heute() }));
   return (
     <section>
       <div className="toolbar"><h1>Übergaben & Mieterwechsel</h1><span className="spacer" />
@@ -296,7 +298,7 @@ export function Uebergaben(props: { objekt: Row }) {
       )}
       <h3>Übergabeprotokolle</h3>
       <table>
-        <thead><tr><th>Datum</th><th>Art</th><th>Einheit</th><th>Mieter</th><th>Status</th><th /></tr></thead>
+        <thead><tr><th data-kurz="neben">Datum</th><th>Art</th><th>Einheit</th><th data-kurz="name">Mieter</th><th>Status</th><th /></tr></thead>
         <tbody>
           {liste?.map((u) => (
             <tr key={u.id} className="klickbar" onClick={() => setOffen(u.id)}>

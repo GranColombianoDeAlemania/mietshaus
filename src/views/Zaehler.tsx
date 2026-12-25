@@ -5,6 +5,7 @@ import { bestaetigen } from '../frage';
 import { dokUrl } from './Archiv';
 import { DokLink } from '../DokLink';
 import { FormDialog, type Field } from '../Form';
+import { useAktion } from '../aktion';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
 import { Dialog } from '../ui';
@@ -21,6 +22,7 @@ export function Zaehler(props: { objekt: Row }) {
   const [edit, setEdit] = useState<Row | null>(null);
   const [verlauf, setVerlauf] = useState<Row | null>(null);
   const [ablesen, setAblesen] = useState(false);
+  useAktion('zaehler-ablesen', () => setAblesen(true));
 
   const felder: Field[] = [
     { key: 'art', label: 'Art', type: 'select', required: true, options: ZAEHLER_ARTEN },
@@ -52,7 +54,7 @@ export function Zaehler(props: { objekt: Row }) {
         Ausbaudatum und Endstand, neuen Zähler mit Einbaudatum und Anfangsstand erfassen.
       </p>
       <table>
-        <thead><tr><th>Art</th><th>Einheit</th><th>Nummer</th><th>Ort</th><th className="num">Letzter Stand</th><th>am</th><th>Eichung bis</th><th /></tr></thead>
+        <thead><tr><th data-kurz="name">Art</th><th data-kurz="neben">Einheit</th><th>Nummer</th><th>Ort</th><th className="num">Letzter Stand</th><th>am</th><th>Eichung bis</th><th /></tr></thead>
         <tbody>
           {rows?.map((z) => (
             <tr key={z.id} className={z.ausbau ? 'inaktiv' : ''} onDoubleClick={() => setEdit(z)}>

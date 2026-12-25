@@ -470,7 +470,25 @@ app.whenReady().then(async () => {
     const feld = await js(`(() => { const r = document.querySelector('.overlay input.zelle')?.getBoundingClientRect(); return r ? Math.round(innerWidth - r.right) : null; })()`);
     if (feld == null || feld < 0) meldeFehler(`Handy: Feld für den neuen Zählerstand außerhalb des Bildes (${feld})`);
     await shot('handy-ablesung'); await dialogZu();
-    win.setContentSize(breit, hoch); await wait(300);
+    // The phone app (E-36): „Heute“, the bar, Jago in the header, lists as short rows that unfold.
+    const leiste = async (t) => { await js(`[...document.querySelectorAll('.handyleiste button')].find((b) => b.textContent.includes(${JSON.stringify(t)}))?.click()`); await wait(800); };
+    await leiste('Heute');
+    if (!(await js(`document.querySelectorAll('.heute .heute-knopf').length === 4 && !document.querySelector('.heute .cockpit')`))) meldeFehler('Handy: Seite „Heute“ fehlt oder ist überladen');
+    await shot('handy-heute');
+    await js(`document.querySelector('.heute-mehr')?.click()`); await wait(300);
+    if (!(await js(`!!document.querySelector('.heute .cockpit')`))) meldeFehler('Handy: „Mehr anzeigen“ zeigt das Cockpit nicht');
+    await leiste('Häuser');
+    if ((await js(`document.querySelectorAll('main tr[data-zeile="zu"]').length`)) !== 2) meldeFehler('Handy: Häuser nicht als kurze Zeilen');
+    await js(`document.querySelector('main tr[data-zeile] td').click()`); await wait(800);
+    if (!(await js(`!!document.querySelector('main .detailkopf')`))) meldeFehler('Handy: Tipp auf ein Haus öffnet es nicht');
+    await zu({ seite: 'personen' });
+    await js(`document.querySelector('main tr[data-zeile="zu"] td[data-kurz="name"]').click()`); await wait(300);
+    if (!(await js(`!!document.querySelector('main tr[data-zeile="auf"] td.aktionen button')?.offsetParent`))) meldeFehler('Handy: Zeile klappt nicht auf');
+    const breiteTabellen = await js(`[...document.querySelectorAll('main table')].filter((t) => t.scrollWidth > t.clientWidth + 2).length`);
+    if (breiteTabellen) meldeFehler('Handy: Liste muss seitlich geschoben werden');
+    if (await js(`!!document.querySelector('.jago-schwebend')?.offsetParent || !document.querySelector('.kopf-jago')?.offsetParent`)) meldeFehler('Handy: Jago nicht in der Kopfleiste');
+    win.setContentSize(breit, hoch); await wait(500);
+    if (await js(`!!document.querySelector('[data-zeile], [data-kurzzeilen]')`)) meldeFehler('Kurze Zeilen bleiben am großen Bildschirm');
   }
   // SEPA XML against the ISO 20022 schema.
   for (const f of dateien.filter((x) => x.endsWith('.xml'))) {
