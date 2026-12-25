@@ -3691,7 +3691,12 @@ async function belegeingang() {
   gleich('E-31 WEG-Jahr: Buchen sagt, was danach geschieht', /bucht/.test(t.wegBlick(weg, wegJ).schritte.find((x) => x.key === 'buchung').danach), true);
   kontextSetzen(r, { welt: 'privat' });
   gleich('E-31 Welt Privat: nichts aus der WEG', [...laufend().fuer_dich, ...laufend().wartet].some((x) => x.objekt_id === weg), false);
+  gleich('F-137 Welt Privat mit einer WEG daneben: das Cockpit lädt seine Hinweise', fehlerVon(() => t.hinweise()), 'kein Fehler');
+  const nennt = (name) => { try { return t.pruefbericht().punkte.some((x) => x.text.startsWith(name)); } catch (x) { return x.message; } };
+  gleich('F-137 Prüfbericht Privat: nichts aus der WEG', [nennt('WEG Ablauf'), nennt('Ablaufhaus')], [false, true]);
   kontextSetzen(r, { welt: 'weg' });
+  gleich('E-31 in der Welt WEG läuft etwas', [...laufend().fuer_dich, ...laufend().wartet].length > 0, true);
+  gleich('F-137 Prüfbericht WEG: nur die WEG', [nennt('WEG Ablauf'), nennt('Ablaufhaus')], [true, false]);
   gleich('E-31 Welt WEG: nur die WEG', [[...laufend().fuer_dich, ...laufend().wartet].every((x) => x.objekt_id === weg || !x.objekt_id), laufend().erledigt], [true, []]);
   kontextSetzen(r, { welt: null });
 

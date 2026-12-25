@@ -9,7 +9,18 @@ const euro = (ct) => new Intl.NumberFormat('de-DE', { style: 'currency', currenc
 const { datumDe } = require('./zeit.cjs');
 const monatDe = (m) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
 
-module.exports = function pruefung({ all, get, PERSON_NAME, bh, aw, dp, einstellungen }) {
+module.exports = function pruefung({ all, get, PERSON_NAME, bh, aw, dp, wl, einstellungen }) {
+  // The world of a point, from where it leads: a report names only what can be opened in the world being worked in (F-137).
+  function weltVon({ ziel, links = [] }) {
+    for (const z of [ziel, ...links.map((l) => l.ziel)]) {
+      if (!z) continue;
+      const vertrag = z.vertrag && get(`SELECT einheit_id FROM ${z.typ === 'weg' ? 'eigentum' : 'mietverhaeltnisse'} WHERE id = ?`, z.vertrag);
+      const w = wl.von('objekt', z.objektId ?? z.objekt) ?? wl.von('einheit', z.einheit ?? vertrag?.einheit_id) ?? wl.von('konto', z.konto) ?? wl.von('dokument', z.dokument);
+      if (w) return w;
+    }
+    return null;
+  }
+
   function pruefbericht({ alle = false } = {}) {
     const punkte = [];
     let geprueft = 0;
@@ -149,7 +160,9 @@ module.exports = function pruefung({ all, get, PERSON_NAME, bh, aw, dp, einstell
     // ---------- bookkeeping ----------
     const autoAb = e.auto_soll_ab;
     // Booked twice before 0.39 (F-136): shown for a decision, cancelled only on a click.
-    for (const o of objekte) pruefe(() => {
+    const welt = wl.aktuelle();
+    const hier = (w) => !welt || !w || w === 'beide' || w === welt;
+    for (const o of objekte) if (hier(wl.von('objekt', o.id))) pruefe(() => {
       for (const p of dp.doppelteBuchungen(o.id)) add('Buchhaltung', `doppelbuchung:${p.behalten.id}:${p.stornieren.id}`, 'warnung',
         `${o.bezeichnung}: ${euro(Math.abs(p.behalten.betrag_ct))} stehen vermutlich doppelt in den Büchern – „${p.behalten.text ?? ''}“ vom ${datumDe(p.behalten.datum)} und „${p.stornieren.text ?? ''}“ vom ${datumDe(p.stornieren.datum)}.`,
         { links: [{ text: 'Journal öffnen', ziel: { seite: 'buchen', objektId: o.id } }, ...(p.dokument_id ? [{ text: 'Rechnung', ziel: { dokument: p.dokument_id } }] : [])],
@@ -320,7 +333,7 @@ module.exports = function pruefung({ all, get, PERSON_NAME, bh, aw, dp, einstell
     const status = Object.fromEntries(all(`SELECT * FROM hinweis_status WHERE schluessel LIKE 'pruef:%'`).map((s) => [s.schluessel.slice(6), s]));
     const ordnung = { fehler: 0, warnung: 1, info: 2 };
     const liste = punkte.map((x) => ({ ...x, ausgeblendet: !!status[x.schluessel] }))
-      .filter((x) => alle || !x.ausgeblendet)
+      .filter((x) => (alle || !x.ausgeblendet) && hier(weltVon(x)))
       .sort((a, b) => ordnung[a.stufe] - ordnung[b.stufe]);
     return { geprueft, punkte: liste };
   }

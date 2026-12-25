@@ -908,7 +908,7 @@ function api(db) {
   const au = automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, ka, einstellungen: basis.einstellungen });
   const dp = require('./doppelt.cjs')({ db, all, get, tx, wl, bh });
   const lf = require('./laufend.cjs')({ all, get, mw, sch, nv, wj });
-  const pr = pruefung({ all, get, PERSON_NAME, bh, aw, dp, einstellungen: basis.einstellungen });
+  const pr = pruefung({ all, get, PERSON_NAME, bh, aw, dp, wl, einstellungen: basis.einstellungen });
   // Undoes one entry of the change log: a new record is removed, a change reversed, a deleted record comes back. Only
   // while the record still looks as that entry left it – a later change has to be undone first. A booking is cancelled
   // by a reversing entry (Storno), never deleted.

@@ -1443,8 +1443,8 @@ html:root .overlay:has(.orig-gross), html:root .dialog:has(.orig-gross) { -webki
 :root[data-glas='an'] .dialog {
   background: var(--glas-pop); border-color: var(--glas-rand); -webkit-backdrop-filter: var(--glas-blur); backdrop-filter: var(--glas-blur);
   box-shadow: var(--glas-glanz), var(--schatten-gross); }
-/* Behind a dialog lies the darkened page: grey writing needs a darker grey there (F-112, WCAG 4.5:1). */
-:root[data-glas='an']:not([data-thema='dunkel'], [data-stil='mosaik']) .dialog { --muted: #4b4f4f; }
+/* Behind a dialog lies the darkened page: grey and state-coloured writing has to be darker there (F-112, WCAG 4.5:1). */
+:root[data-glas='an']:not([data-thema='dunkel'], [data-stil='mosaik']) .dialog { --muted: #4b4f4f; --rot: #9c1f18; --gelb: #704700; --gruen: #1c5634; }
 :root[data-glas='an'][data-stil='warm']:not([data-thema='dunkel']) .dialog { --muted: #4d4c48; }
 :root[data-glas='an'] .overlay { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 /* nearly solid surfaces: readable figures, no blur */
