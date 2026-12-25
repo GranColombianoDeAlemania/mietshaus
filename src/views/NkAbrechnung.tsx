@@ -187,8 +187,12 @@ export function NkAbrechnung(props: { objekt: Row }) {
   }
   async function freigeben() {
     if (pruefung?.sperrt) { fehler(new Error('Erst die rot markierten Fehler beheben, dann freigeben.')); return; }
-    if (!await bestaetigen(korrektur ? 'Die alte Abrechnung wird storniert, die neuen Ergebnisse werden auf die Mieterkonten gebucht. Für jeden Mieter wird der neue Brief in der Akte abgelegt.'
-      : 'Nachzahlungen werden als Forderung, Guthaben als Gutschrift auf die Mieterkonten gebucht. Für jeden Mieter wird der Brief in der Akte abgelegt. Verschickt wird nichts.', { titel: korrektur ? 'Korrektur freigeben?' : 'Abrechnung freigeben?', ja: 'Freigeben & buchen' })) return;
+    const e = (a?.ergebnisse ?? []).filter((x: Row) => x.segment.vertrag).map((x: Row) => x.ergebnis_ct + (x.ust_ct ?? 0));
+    const summe = (xs: number[]) => euro(Math.abs(xs.reduce((s, x) => s + x, 0)));
+    const nach = e.filter((x: number) => x > 0), gut = e.filter((x: number) => x < 0);
+    const folge = `bucht ${[nach.length && `${nach.length} ${nach.length === 1 ? 'Nachzahlung' : 'Nachzahlungen'} (${summe(nach)}) als Forderung`, gut.length && `${gut.length} Guthaben (${summe(gut)}) als Gutschrift`].filter(Boolean).join(' und ') || 'nichts'} auf die Mieterkonten und legt ${e.length === 1 ? 'einen Brief' : `${e.length} Briefe`} in der Akte ab.`;
+    if (!await bestaetigen(korrektur ? `Mietshaus storniert die alte Abrechnung, ${folge}\nVerschickt wird nichts. Zurücknehmen geht nur mit einer weiteren Korrektur.`
+      : `Mietshaus ${folge}\nVerschickt wird nichts. Zurücknehmen geht danach nur mit einer Korrektur: Sie storniert diese Buchungen und bucht neu.`, { titel: korrektur ? 'Korrektur freigeben?' : 'Abrechnung freigeben?', ja: 'Freigeben & buchen' })) return;
     setLaeuft(true);
     try {
       const id = await speichern();

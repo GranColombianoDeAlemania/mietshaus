@@ -2,6 +2,8 @@
 // the insurance side; invoices are documents of the task, payments their bookings – so every step follows from the data
 // and none is ticked by hand twice. Nothing is booked, paid or sent here.
 const ortszeit = require('./zeit.cjs');
+const { tun } = require('./tun.cjs');
+const { datumDe } = require('./zeit.cjs');
 const { betragPruefen, tagPruefen } = require('./eingaben.cjs');
 const { ZAHLWEG, AUSZUG_AM, UEBERWEISUNG_AM } = require('./zahlweg.cjs');
 
@@ -73,19 +75,48 @@ module.exports = function schaden({ db, all, get, tx, wl, PERSON_NAME }) {
     return { summe_ct, grenze_ct, jahr, person_id: p?.id ?? null, abgelaufen: p?.freistellung_bis ?? null };
   }
 
-  function akte(vorgangId) {
-    const v = vorgang(vorgangId);
-    if (!ARTEN.includes(v.kategorie)) return null;
-    const objekt = get('SELECT id, bezeichnung, art, wertgrenze_ct, iban FROM objekte WHERE id = ?', v.objekt_id) ?? null;
-    const angebote = postenVon(vorgangId, 'angebot'), auftraege = postenVon(vorgangId, 'auftrag'), rechnungen = rechnungenVon(vorgangId);
+  const briefeVon = (vorgangId) => all(`SELECT id, titel, datei, substr(erfasst, 1, 10) AS am FROM dokumente WHERE vorgang_id = ? AND typ = 'Brief' AND status <> 'papierkorb' ORDER BY id`, vorgangId);
+
+  // The run of a repair, and who has the next step: the user, the firm or the bank (E-31).
+  function schritteVon(v, { angebote, auftraege, rechnungen, briefe }) {
+    const heute = ortszeit.heute();
     const echte = rechnungen.filter((r) => r.typ === 'Rechnung');
     const zu = v.status === 'erledigt';
     const alleBezahlt = echte.length > 0 && rechnungen.every(bezahlt);
     const nurHand = alleBezahlt && rechnungen.some((r) => r.zahlweg === 'hand');
     const fertigAm = auftraege.length && auftraege.every((a) => a.erledigt_am) ? auftraege.map((a) => a.erledigt_am).sort().at(-1) : null;
     // stand: fertig, hand (booked, not seen on a statement), offen, entfaellt (skipped: straight to the order, or an invoice without one).
-    const schritt = (schluessel, name, stand, am = null) => ({ schluessel, name, stand, am });
-    const schritte = [
+    // The open one of several firms; two at once are „Firmen“.
+    const firmaVon = (xs) => { const f = [...new Set(xs.map((x) => x.firma_name).filter(Boolean))]; return f.length === 1 ? f[0] : f.length ? 'Firmen' : 'Firma'; };
+    const du = (danach = null, x = {}) => ({ wer: 'du', danach, ...x });
+    const wartet = (auf, seit, x = {}) => ({ wer: 'wartet', auf, seit: seit || null, ...x });
+    const angefragt = briefe.filter((b) => /^Angebot anfordern/.test(b.titel ?? '')).at(-1);
+    const laufend = auftraege.filter((a) => !a.erledigt_am);
+    const termin = laufend.map((a) => a.termin_datum).filter(Boolean).sort();
+    const offeneRechnungen = rechnungen.filter((r) => !bezahlt(r));
+    const inDatei = offeneRechnungen.length && offeneRechnungen.every((r) => r.ueberweisung_am) ? offeneRechnungen.map((r) => r.ueberweisung_am).sort().at(-1) : null;
+    const wer = {
+      gemeldet: { wer: 'du' },
+      angebot: angefragt ? wartet('Firma', angefragt.am, { danach: 'Kommt das Angebot, trage es hier ein.' }) : du('Den Brief an die Firma schreibt Mietshaus vor. Verschicken musst du ihn selbst.'),
+      auftrag: du('Mietshaus hält den Auftrag fest und trägt einen Termin in den Kalender ein.'),
+      erledigt: termin.length && termin.at(-1) < heute ? du('Trage ein, dass die Arbeit fertig ist.', { pruefen: true, grund: `Der Termin am ${datumDe(termin.at(-1))} ist vorbei` })
+        : laufend.length ? wartet(firmaVon(laufend), laufend.map((a) => a.datum).filter(Boolean).sort()[0], { faellig: termin.at(-1) ?? null, danach: termin.length ? `Die Firma kommt am ${datumDe(termin.at(-1))}.` : null }) : du(),
+      rechnung: auftraege.length ? wartet(firmaVon(auftraege), fertigAm, { danach: 'Kommt die Rechnung ins Postfach, schlägt Mietshaus diese Aufgabe vor.' }) : du(),
+      bezahlt: inDatei ? wartet('Bank', inDatei, { danach: 'Der Kontoauszug bestätigt die Zahlung.' })
+        : du('Mietshaus erstellt die Überweisungsdatei. Freigeben musst du sie bei der Bank.', { faellig: offeneRechnungen.map((r) => r.faellig).filter(Boolean).sort()[0] ?? null }),
+    };
+    // The task itself waits for somebody: that is what the user said last, so it counts for the next step.
+    const naechsterWer = (s) => (v.status === 'wartet' ? wartet(v.wartet_auf || 'jemanden', v.wartet_seit, { faellig: wer[s].faellig ?? null }) : wer[s]);
+    let ersterOffen = true;
+    const schritt = (schluessel, name, stand, am = null) => {
+      const dran = stand === 'offen' && ersterOffen;
+      if (dran) ersterOffen = false;
+      // Later steps show who will act, without saying that somebody is late already.
+      const x = dran ? naechsterWer(schluessel) : ['erledigt', 'rechnung'].includes(schluessel) ? { wer: 'wartet', auf: firmaVon(auftraege) } : { wer: 'du' };
+      return { schluessel, name, stand, am, ...x, tun: tun('schaden', { schluessel, ...x }),
+        ...(stand === 'hand' ? { pruefen: true, grund: 'Von Hand gebucht, noch auf keinem Kontoauszug' } : stand === 'fertig' && schluessel === 'bezahlt' ? { grund: rechnungen.every((r) => r.zahlweg === 'konto') ? 'Auf dem Kontoauszug' : 'Gebucht' } : {}) };
+    };
+    return [
       schritt('gemeldet', 'gemeldet', 'fertig', String(v.erstellt ?? '').slice(0, 10) || null),
       schritt('angebot', 'Angebot', angebote.length ? 'fertig' : auftraege.length || echte.length ? 'entfaellt' : 'offen', angebote.at(-1)?.datum),
       schritt('auftrag', 'Auftrag', auftraege.length ? 'fertig' : echte.length ? 'entfaellt' : 'offen', auftraege.at(-1)?.datum),
@@ -93,6 +124,19 @@ module.exports = function schaden({ db, all, get, tx, wl, PERSON_NAME }) {
       schritt('rechnung', 'Rechnung', echte.length ? 'fertig' : 'offen', echte.at(-1)?.datum),
       schritt('bezahlt', 'bezahlt', nurHand ? 'hand' : alleBezahlt ? 'fertig' : 'offen', alleBezahlt ? rechnungen.map((r) => r.auszug_am ?? r.gebucht_am).sort().at(-1) : null),
     ];
+  }
+  const naechsterVon = (schritte) => schritte.find((s) => s.stand === 'offen')?.schluessel ?? null;
+  const teileVon = (vorgangId) => ({ angebote: postenVon(vorgangId, 'angebot'), auftraege: postenVon(vorgangId, 'auftrag'), rechnungen: rechnungenVon(vorgangId), briefe: briefeVon(vorgangId) });
+
+  function akte(vorgangId) {
+    const v = vorgang(vorgangId);
+    if (!ARTEN.includes(v.kategorie)) return null;
+    const objekt = get('SELECT id, bezeichnung, art, wertgrenze_ct, iban FROM objekte WHERE id = ?', v.objekt_id) ?? null;
+    const teile = teileVon(vorgangId);
+    const { angebote, auftraege, rechnungen, briefe } = teile;
+    const echte = rechnungen.filter((r) => r.typ === 'Rechnung');
+    const zu = v.status === 'erledigt';
+    const schritte = schritteVon(v, teile);
     const hinweise = [];
     const diff = abweichung(auftraege, rechnungen);
     if (diff?.differenz_ct > 0 && !zu) hinweise.push({ art: 'abweichung', text: abweichungText(diff) });
@@ -118,10 +162,10 @@ module.exports = function schaden({ db, all, get, tx, wl, PERSON_NAME }) {
     v.einheit_id, v.person_id, v.objekt_id, heute);
     return {
       vorgang_id: v.id, objekt, einheit: get('SELECT bezeichnung FROM einheiten WHERE id = ?', v.einheit_id)?.bezeichnung ?? null, beschreibung: v.beschreibung || v.titel, gemeldet: String(v.erstellt ?? '').slice(0, 10),
-      schritte, naechster: schritte.find((s) => s.stand === 'offen')?.schluessel ?? null, angebote, auftraege, rechnungen, abweichung: diff, hinweise, fall,
+      schritte, naechster: naechsterVon(schritte), angebote, auftraege, rechnungen, abweichung: diff, hinweise, fall,
       policen: v.objekt_id ? all('SELECT id, art, gesellschaft, police, selbstbehalt_ct FROM versicherungen WHERE objekt_id = ? ORDER BY art', v.objekt_id) : [],
       mieter: bewohner('miete') ?? bewohner('weg') ?? null,
-      briefe: all(`SELECT id, titel, datei, substr(erfasst, 1, 10) AS am FROM dokumente WHERE vorgang_id = ? AND typ = 'Brief' AND status <> 'papierkorb' ORDER BY id`, vorgangId),
+      briefe,
       // Papers of the house that may belong here: quotes and invoices without a task, those of this contractor first.
       belege: v.objekt_id ? all(`SELECT id, titel, typ, absender, person_id, betrag_ct, datum FROM dokumente WHERE objekt_id = ? AND vorgang_id IS NULL AND typ IN ('Rechnung', 'Gutschrift', 'Angebot') AND status <> 'papierkorb'
         AND coalesce(datum, substr(erfasst, 1, 10)) >= date(?, '-60 days') ORDER BY coalesce(datum, erfasst) DESC LIMIT 60`, v.objekt_id, String(v.erstellt ?? heute).slice(0, 10))
@@ -132,7 +176,12 @@ module.exports = function schaden({ db, all, get, tx, wl, PERSON_NAME }) {
     };
   }
 
+  // The next step of every open repair of a house, for the list of running work (E-31).
+  const offeneSchaeden = (objektId) => all(`SELECT * FROM vorgaenge WHERE objekt_id = ? AND kategorie IN (${ARTEN.map(() => '?').join(', ')}) AND status <> 'erledigt' ORDER BY id`, objektId, ...ARTEN)
+    .map((v) => { const schritte = schritteVon(v, teileVon(v.id)); return { vorgang: v, schritte, naechster: schritte.find((s) => s.schluessel === naechsterVon(schritte)) ?? null }; });
+
   return {
+    offeneSchaeden,
     schadensakte: (vorgangId) => akte(vorgangId),
 
     // More invoiced than ordered: the question before booking and before the transfer file; null when all is well.

@@ -429,6 +429,8 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
 
   // Year-end checklist for the year being closed. Points are ticked automatically when the data shows them done;
   // the others can be ticked by hand (table checkliste, list "jahreswechsel-<year>").
+  // Read off, delivered, resolved or cancelled away from the program (E-31).
+  const AUSSERHALB = ['zaehler', 'nk', 'wipl', 'versicherungen'];
   function jahreswechsel(jahr) {
     const e = einst();
     const n = (sql, ...p) => get(sql, ...p).n;
@@ -460,7 +462,7 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
       { punkt: 'steuer', text: `Steuerunterlagen ${jahr} für den Steuerberater erstellt`, auto: false, ziel: { seite: 'auswertung' } },
       { punkt: 'festschreibung', text: `Jahr ${jahr} festgeschrieben (nach allen Abrechnungen)`, auto: (e.festgeschrieben_bis ?? '') >= ende, ziel: { seite: 'einstellungen' } },
       { punkt: 'sicherung', text: 'Datensicherung angelegt', auto: (e.letzte_sicherung ?? '') >= `${jahr}-12-01`, ziel: { seite: 'einstellungen' } },
-    ].map((x) => ({ ...x, erledigt: x.auto || haken.has(x.punkt), manuell: !x.auto && haken.has(x.punkt) }));
+    ].map((x) => ({ ...x, wer: AUSSERHALB.includes(x.punkt) ? 'draussen' : 'du', erledigt: x.auto || haken.has(x.punkt), manuell: !x.auto && haken.has(x.punkt) }));
     return { jahr, punkte, fertig: punkte.filter((x) => x.erledigt).length, gesamt: punkte.length };
   }
 

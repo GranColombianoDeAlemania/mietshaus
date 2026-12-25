@@ -14,6 +14,7 @@ import { Kautionsabrechnung } from './Kautionsabrechnung';
 import { musterbrief } from './Kommunikation';
 import { bestaetigen } from '../frage';
 import { istVorlaeufig } from '../ausgang';
+import { Grund, Punkt, Wer } from '../Ablauf';
 
 const ZUSTAENDE: [string, string][] = [['gut', 'in Ordnung'], ['gebraucht', 'normale Abnutzung'], ['maengel', 'Mängel']];
 const zustandName = (k?: string | null) => ZUSTAENDE.find(([x]) => x === k)?.[1] ?? 'nicht geprüft';
@@ -96,14 +97,16 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
   }
 
   async function abschliessen() {
-    if (!u!.unterschrift_mieter && !await bestaetigen('Es fehlt die Unterschrift des Mieters. Trotzdem abschließen?')) return;
+    const bestaetigung = u!.art === 'einzug' && u!.vertrag_id && (u!.einheit.art ?? 'Wohnung') === 'Wohnung';
+    if (!await bestaetigen(`${u!.unterschrift_mieter ? '' : 'Es fehlt die Unterschrift des Mieters.\n'}Mietshaus übernimmt die Zählerstände${u!.vertrag_id ? ' und Schlüssel' : ''} und legt das Protokoll${bestaetigung ? ' und die Wohnungsgeberbestätigung' : ''} im Archiv ab. Verschickt wird nichts.\nZurücknehmen geht nicht: Das Protokoll lässt sich danach nicht mehr ändern.`,
+      { titel: 'Übergabe abschließen?', ja: u!.unterschrift_mieter ? 'Abschließen' : 'Ohne Unterschrift abschließen' })) return;
     try {
       await call('uebergabeSpeichern', u);
       await call('uebergabePruefen', u!.id);
       const d = await alsPdfAblegen([html()], `${u!.art === 'einzug' ? 'Einzugs' : 'Auszugs'}protokoll ${u!.einheit.bezeichnung} ${u!.datum}`,
         { objekt_id: u!.einheit.objekt_id, einheit_id: u!.einheit_id, person_id: u!.vertrag?.person_id, typ: 'Protokoll', datum: u!.datum });
       await call('uebergabeAbschliessen', u!.id, d.id);
-      if (u!.art === 'einzug' && u!.vertrag_id && (u!.einheit.art ?? 'Wohnung') === 'Wohnung') await bestaetigungAblegen(u!.id);
+      if (bestaetigung) await bestaetigungAblegen(u!.id);
       await window.hv.dokumentOeffnen(d.datei);
       props.onClose();
     } catch (e) { fehler(e); }
@@ -219,7 +222,7 @@ export function Uebergaben(props: { objekt: Row }) {
           <tbody>{wechsel.map((w) => (
             <tr key={w.vertrag_id}><td>{w.einheit_id ? <L zu={{ einheit: w.einheit_id }}>{w.einheit}</L> : w.einheit}</td><td><L zu={{ vertrag: w.vertrag_id, typ: 'miete' }}>{w.name}</L></td><td>{datum(w.ende)}</td>
               <td>{w.erledigt} von {w.gesamt} Schritten</td>
-              <td>{w.naechster && <>{SCHRITT_TITEL[w.naechster.schluessel]}{w.naechster.faellig && <span className={`klein ${w.naechster.faellig < heute() ? 'fehlertext' : 'hinweis'}`}> · {datum(w.naechster.faellig)}</span>}</>}</td>
+              <td>{w.naechster && <>{w.naechster.titel} <Wer s={w.naechster} />{w.naechster.faellig && <span className={`klein ${w.naechster.faellig < heute() ? 'fehlertext' : 'hinweis'}`}> · {datum(w.naechster.faellig)}</span>}</>}</td>
               <td className="aktionen"><button onClick={() => setAssistent(w.vertrag_id)}>Öffnen</button></td></tr>
           ))}</tbody></table>
       )}
@@ -258,12 +261,6 @@ export function Uebergaben(props: { objekt: Row }) {
     </section>
   );
 }
-
-const SCHRITT_TITEL: Record<string, string> = {
-  kuendigung: 'Kündigung erfassen und bestätigen', termin: 'Übergabetermin vereinbaren', vorabnahme: 'Vorabbesichtigung (Schönheitsreparaturen, Mängel)',
-  uebergabe: 'Auszugsübergabe mit Protokoll und Zählerständen', kaution: 'Kaution abrechnen', nachmieter: 'Nachmieter finden, Mietvertrag',
-  einzug: 'Einzugsübergabe Nachmieter', meldung: 'Wohnungsgeberbestätigung für den Nachmieter',
-};
 
 // The one list of a tenant change (E-27): the server says which steps are done and when each is due.
 function Mieterwechsel(props: { vertragId: number; objekt: Row; onClose: () => void; oeffneUebergabe: (id: number) => void }) {
@@ -312,14 +309,15 @@ function Mieterwechsel(props: { vertragId: number; objekt: Row; onClose: () => v
         <p>Vertragsende: <b>{v.ende ? datum(v.ende) : 'noch nicht eingetragen'}</b> · {offen ? `${m.schritte.length - offen} von ${m.schritte.length} Schritten erledigt` : 'Alles erledigt'}</p>
         <ol className="schritte">
           {m.schritte.map((s: Row, i: number) => (
-            <li key={s.schluessel} className={s.fertig ? 'fertig' : ''}>
-              <span className="nr">{s.fertig ? <I.Check size={15} /> : i + 1}</span>
-              <div className="inhalt"><b>{SCHRITT_TITEL[s.schluessel]}</b>
-                {s.fertig ? s.hand && <span className="klein hinweis"> · erledigt {datum(s.hand)}</span>
+            <li key={s.schluessel} className={s.fertig ? 'fertig' : m.naechster === s.schluessel ? 'jetzt' : ''} aria-current={m.naechster === s.schluessel ? 'step' : undefined}>
+              <Punkt stand={s.fertig ? 'fertig' : 'offen'} nr={i + 1} jetzt={m.naechster === s.schluessel} />
+              <div className="inhalt"><b>{m.naechster === s.schluessel && 'Als Nächstes: '}{s.titel}</b>{!s.fertig && <> <Wer s={s} /></>}
+                {s.fertig ? s.grund && <div><Grund s={s} /></div>
                   : s.faellig && <span className={`klein ${s.faellig < heute() ? 'fehlertext' : 'hinweis'}`}> · {s.faellig < heute() ? 'überfällig seit' : 'bis'} {datum(s.faellig)}</span>}
+                {m.naechster === s.schluessel && s.danach && <div className="klein hinweis">{s.danach}</div>}
                 <div>{aktion[s.schluessel]}</div></div>
               {s.automatisch ? <span className="klein hinweis">erkannt</span>
-                : <label className="check"><input type="checkbox" aria-label={`${SCHRITT_TITEL[s.schluessel]} erledigt`} checked={s.fertig} onChange={(e) => { const an = e.target.checked; tun(() => call('mieterwechselSchritt', v.id, s.schluessel, an)); }} /> erledigt</label>}
+                : <label className="check"><input type="checkbox" aria-label={`${s.titel} erledigt`} checked={s.fertig} onChange={(e) => { const an = e.target.checked; tun(() => call('mieterwechselSchritt', v.id, s.schluessel, an)); }} /> erledigt</label>}
             </li>
           ))}
         </ol>

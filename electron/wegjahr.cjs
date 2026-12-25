@@ -3,6 +3,7 @@
 // and a click of the user, and nothing is sent here.
 const crypto = require('node:crypto');
 const ortszeit = require('./zeit.cjs');
+const { tun } = require('./tun.cjs');
 const { tagPruefen } = require('./eingaben.cjs');
 
 const euro = (ct) => `${(ct / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
@@ -165,6 +166,14 @@ module.exports = function wegjahr({ db, all, get, tx, wl, bh, ab, vw, PERSON_NAM
     const eigentuemer = vw.stimmen(u.objekt_id, u.abstimmungsart, umlaufTag(u)).map((e) => ({ ...e, wahl: st.get(e.person_id)?.wahl ?? null, eingang_am: st.get(e.person_id)?.eingang_am ?? null }));
     const summe = (w) => eigentuemer.filter((e) => e.wahl === w).reduce((s, e) => s + e.stimmen, 0);
     return { eigentuemer, ja: summe('ja'), nein: summe('nein'), enthaltung: summe('enthaltung'), offen: eigentuemer.filter((e) => !e.wahl).length };
+  }
+  // Who has the next step of a running circular resolution (E-31).
+  function umlaufDran(u, offen) {
+    const briefe = all(`SELECT dokument_id, versandt_am FROM wegversand WHERE art = 'umlauf' AND umlauf_id = ?`, u.id);
+    const vorbei = u.frist && u.frist < ortszeit.heute();
+    if (!offen || vorbei) return { wer: 'du', faellig: u.frist, text: 'Ergebnis festhalten', grund: offen ? `Die Frist bis ${tag(u.frist)} ist vorbei` : 'Alle Antworten sind da', danach: 'Mietshaus trägt den Beschluss in die Beschluss-Sammlung ein.' };
+    if (briefe.some((b) => b.dokument_id) && !briefe.some((b) => b.versandt_am)) return { wer: 'draussen', faellig: u.frist, text: 'Briefe verschicken und eintragen' };
+    return { wer: 'wartet', auf: 'Eigentümer', seit: u.gestartet_am, faellig: u.frist, text: `${offen} ${offen === 1 ? 'Antwort fehlt' : 'Antworten fehlen'}` };
   }
   const zulassung = (objektId, id) => (id ? get(`SELECT id, nr, datum, titel FROM beschluesse WHERE id = ? AND objekt_id = ? AND ${GEFASST}`, id, objektId) ?? null : null);
 
@@ -436,7 +445,7 @@ module.exports = function wegjahr({ db, all, get, tx, wl, bh, ab, vw, PERSON_NAM
       wl.zugriff('objekt', objektId);
       return all('SELECT * FROM umlaufbeschluesse WHERE objekt_id = ? ORDER BY abgeschlossen_am IS NOT NULL, id DESC', objektId).map((u) => {
         const { eigentuemer, ...s } = umlaufStand(u);
-        return { ...u, ...s, anzahl: eigentuemer.length };
+        return { ...u, ...s, anzahl: eigentuemer.length, dran: u.abgeschlossen_am ? null : umlaufDran(u, s.offen) };
       });
     },
     umlaufLaden: (umlaufId) => {
@@ -570,6 +579,23 @@ module.exports = function wegjahr({ db, all, get, tx, wl, bh, ab, vw, PERSON_NAM
       const war = v && (abgestimmt || (v.datum <= heute && get('SELECT 1 FROM versammlung_anwesend WHERE versammlung_id = ?', v.id)));
       const prot = v && v.datum <= heute ? sendung('protokoll', v.id) : null;
       const protStand = prot ? (vollstaendig(prot, 'protokoll', v.id) ? 'fertig' : versandZeilen(prot, 'protokoll', v.id).size ? 'teil' : 'offen') : 'offen';
+      // Papers filed for everybody, but not sent: that is done outside the program.
+      const nurNochSenden = (art) => {
+        const s = sendung(art, v.id), z = versandZeilen(s, art, v.id);
+        return s.empfaenger.length > 0 && s.empfaenger.every((e) => z.get(e.person_id)?.dokument_id || z.get(e.person_id)?.versandt_am);
+      };
+      const umlauf = beide.map((x) => umlaufVon(x.id)).find((u) => u && !u.abgeschlossen_am);
+      const umlaufWer = umlauf && umlaufDran(umlauf, umlaufStand(umlauf).offen);
+      const wer = {
+        abrechnung: { wer: 'du' },
+        einladung: v && !v.einladung_am && nurNochSenden('einladung') ? { wer: 'draussen', danach: 'Verschicke die Einladungen und trage den Tag ein.' }
+          : { wer: 'du', danach: 'Mietshaus schreibt je Eigentümer eine Einladung mit Anlagen und legt sie ab. Verschicken musst du sie selbst.' },
+        versammlung: { wer: 'draussen', faellig: v?.datum ?? null },
+        beschluss: umlaufWer ? { ...umlaufWer, text: undefined } : { wer: 'du', danach: 'Mietshaus trägt ihn in die Beschluss-Sammlung ein.' },
+        buchung: { wer: 'du', danach: 'Mietshaus bucht das Ergebnis auf die Hausgeldkonten und stellt beim Plan das Hausgeld um. Eingezogen wird nichts.' },
+        protokoll: prot && nurNochSenden('protokoll') ? { wer: 'draussen', danach: 'Verschicke das Protokoll und trage den Tag ein.' }
+          : { wer: 'du', danach: 'Mietshaus schreibt das Protokoll je Eigentümer und legt es ab. Verschicken musst du es selbst.' },
+      };
       const schritte = [
         { key: 'abrechnung', titel: 'Abrechnung', stand: a ? 'fertig' : 'offen', text: a ? (p ? `mit Plan ${jahrVon(p)}` : 'ohne Wirtschaftsplan') : 'noch nicht gespeichert', ziel: ziel('wegabr') },
         { key: 'einladung', titel: 'Einladung', stand: ohneTreffen ? 'entfällt' : v?.einladung_am ? 'fertig' : 'offen', text: ohneTreffen ? 'ohne Versammlung beschlossen' : v?.einladung_am ? `verschickt ${tag(v.einladung_am)}` : v ? `für ${tag(v.datum)}` : 'kein Termin', ziel: ziel('versammlungen') },
@@ -577,8 +603,8 @@ module.exports = function wegjahr({ db, all, get, tx, wl, bh, ab, vw, PERSON_NAM
         { key: 'beschluss', titel: 'Beschluss', stand: teil(gef.length), text: gef.length ? liste(gef.map((x) => x.a)) : 'offen', ziel: ziel(gef.length ? 'beschluesse' : 'versammlungen') },
         { key: 'buchung', titel: 'Buchung', stand: teil(geb.length), text: geb.length ? liste(geb) : 'nach dem Beschluss', ziel: ziel(geb.some((x) => x.typ === 'weg') && p ? 'wipl' : 'wegabr') },
         { key: 'protokoll', titel: 'Protokoll', stand: ohneTreffen ? 'entfällt' : protStand, text: ohneTreffen ? 'ohne Versammlung beschlossen' : protStand === 'fertig' ? 'verschickt' : 'nach der Versammlung', ziel: ziel('versammlungen') },
-      ];
-      return { jahr, versammlung_id: v?.id ?? null, naechster: schritte.find((x) => x.stand !== 'fertig' && x.stand !== 'entfällt')?.key ?? null, schritte };
+      ].map(({ text, ...s }) => ({ ...s, ...wer[s.key], text, tun: tun('weg', s) }));
+      return { jahr, begonnen: !!(a || v), versammlung_id: v?.id ?? null, naechster: schritte.find((x) => x.stand !== 'fertig' && x.stand !== 'entfällt')?.key ?? null, schritte };
     },
   };
 };

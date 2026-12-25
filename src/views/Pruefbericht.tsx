@@ -1,7 +1,8 @@
 // Data check report: completeness and plausibility of master data, postings and statements.
 import { useState } from 'react';
 import * as I from 'lucide-react';
-import { call, type Modus, type Row } from '../api';
+import { call, datum, euro, fehler, type Modus, type Row } from '../api';
+import { bestaetigen, hinweis } from '../frage';
 import { useLoad } from '../useLoad';
 import { mitLinks, useNavi } from '../navi';
 import { Chip, Leer, Tabs } from '../ui';
@@ -14,6 +15,13 @@ export function Pruefbericht(props: { modus: Modus }) {
   const [alle, setAlle] = useState(false);
   const [tab, setTab] = useState<'pruefung' | 'jahr'>('pruefung');
   const [r, reload] = useLoad<Row>(() => call('pruefbericht', { alle }), [alle]);
+  // Booked twice (E-31): only the pair that was clicked, and only after the consequence was read.
+  const stornieren = async (p: Row) => {
+    if (!await bestaetigen(`${p.text.replace(/\[|\]/g, '')}\nMietshaus storniert die zweite Buchung über ${euro(p.betrag_ct)} mit einer Gegenbuchung zum ${datum(p.storno_datum)}. Die erste bleibt und bekommt den Beleg und die Zeile aus dem Kontoauszug.\nZurücknehmen geht nicht: Ein Storno lässt sich nur durch eine neue Buchung ausgleichen.`,
+      { titel: 'Doppelte Buchung stornieren?', ja: 'Stornieren' })) return;
+    try { const x = await call('doppelteStornieren', p.doppelt.behalten, p.doppelt.stornieren); await hinweis(`Storniert zum ${datum(x.storno_datum)}.`, 'Erledigt'); } catch (e) { fehler(e); }
+    reload();
+  };
   const gruppen = r ? [...new Set<string>(r.punkte.map((p: Row) => p.bereich))] : [];
   return (
     <section>
@@ -46,6 +54,7 @@ export function Pruefbericht(props: { modus: Modus }) {
                 </div>
                 <div className="aktionen">
                   <Chip art={STUFE[p.stufe]?.[1]}>{STUFE[p.stufe]?.[0]}</Chip>
+                  {p.doppelt && !p.ausgeblendet && <button onClick={() => stornieren(p)}>Doppelte stornieren…</button>}
                   {p.ziel && <button onClick={() => navi.zu(p.ziel)}>Öffnen</button>}
                   {!p.ausgeblendet
                     ? <button title="Diesen Punkt nicht mehr melden" onClick={async () => { await call('hinweisSetzen', `pruef:${p.schluessel}`, 'ignoriert'); reload(); }}>Ausblenden</button>

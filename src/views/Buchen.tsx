@@ -75,7 +75,7 @@ export function Buchen(props: { objekt: Row }) {
                 )}
                 {!b.storniert && b.art !== 'storno' && (
                   <button title="Gegenbuchung mit heutigem Datum – die ursprüngliche Buchung bleibt sichtbar" onClick={async () => {
-                    if (!await bestaetigen('Buchung stornieren (Gegenbuchung mit heutigem Datum)?')) return;
+                    if (!await bestaetigen(`Mietshaus legt eine Gegenbuchung über ${betrag(b.betrag_ct)} € mit heutigem Datum an. Beide Buchungen bleiben sichtbar.\nZurücknehmen geht nicht: Ein Storno lässt sich nur durch eine neue Buchung ausgleichen.`, { titel: 'Buchung stornieren?', ja: 'Stornieren' })) return;
                     try { await call('buchungStornieren', b.id); } catch (e) { fehler(e); }
                     reload();
                     ladeKonten();

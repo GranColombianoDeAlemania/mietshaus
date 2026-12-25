@@ -903,6 +903,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
 
     // Reverses a posting (and its whole split group) with counter-postings dated today; the original stays.
     buchungStornieren: stornieren,
+    gesperrtBis,
 
     // Assigns a posting (with its whole split group) to a unit, or removes the assignment (einheitId null).
     buchungEinheitSetzen: (id, einheitId) => tx(() => {

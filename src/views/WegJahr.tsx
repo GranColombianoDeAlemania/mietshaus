@@ -1,6 +1,6 @@
 // The year of an owners' association (E-30): where it stands, the way of a statement or plan to its resolution and
 // booking, the dispatch list per owner, and circular resolutions. The app files and notes; it sends nothing itself.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as I from 'lucide-react';
 import { call, datum, euro, fehler, heute, zahl, type Row } from '../api';
 import { useLoad } from '../useLoad';
@@ -9,6 +9,8 @@ import { FormDialog, type Field } from '../Form';
 import { L, mitLinks, useNavi } from '../navi';
 import { bestaetigen, hinweis } from '../frage';
 import { ABSTIMMUNG, paketeAblegen, paketeDrucken, type SendungArt } from '../wegDocs';
+import { AlsNaechstes, Punkt, STAND_WORT, Wer } from '../Ablauf';
+import { aktionSetzen } from '../aktion';
 
 const WEGE: [string, string][] = [['post', 'per Post'], ['email', 'per E-Mail'], ['hand', 'persönlich übergeben']];
 const tun = async (tat: () => Promise<unknown>) => { try { await tat(); } catch (e) { fehler(e); } };
@@ -44,7 +46,7 @@ export function WegBlick(props: { objekt: Row; jahr: number; stand?: unknown; on
   if (!b) return null;
   const oeffnen = (s: Row) => (s.ziel.seite === 'versammlungen' && b.versammlung_id
     ? versammlungOeffnen(navi, props.objekt.id, b.versammlung_id, { einladung: 'einladung', protokoll: 'protokoll', beschluss: 'abstimmung' }[s.key as string] ?? 'daten') : navi.zu(s.ziel));
-  const wort: Record<string, string> = { fertig: 'erledigt', teil: 'teilweise', offen: 'offen', entfällt: 'entfällt' };
+  const dran = b.schritte.find((s: Row) => s.key === b.naechster);
   return (
     <nav className="wegblick" aria-label={`WEG-Jahr ${props.jahr}`}>
       <div className="wegblick-kopf"><b>WEG-Jahr {props.jahr}</b>
@@ -52,10 +54,11 @@ export function WegBlick(props: { objekt: Row; jahr: number; stand?: unknown; on
       <ol>{b.schritte.map((s: Row) => (
         <li key={s.key} className={`${s.stand === 'entfällt' ? 'weg-entfaellt' : `weg-${s.stand}`}${b.naechster === s.key ? ' weg-dran' : ''}`}>
           <button onClick={() => oeffnen(s)}>
-            {s.stand === 'fertig' ? <I.CircleCheck size={16} aria-hidden="true" /> : s.stand === 'teil' ? <I.CircleDashed size={16} aria-hidden="true" /> : s.stand === 'entfällt' ? <I.CircleMinus size={16} aria-hidden="true" /> : <I.Circle size={16} aria-hidden="true" />}
-            <span><b>{s.titel}</b><span className="sr-only"> {wort[s.stand]}: </span><span className="klein">{b.naechster === s.key ? `Als Nächstes · ${s.text}` : s.text}</span></span>
+            <Punkt stand={s.stand} jetzt={s === dran} />
+            <span><b>{s.titel}</b><span className="sr-only"> {STAND_WORT[s.stand]}: </span><span className="klein">{s.text}</span>{(s.stand === 'offen' || s.stand === 'teil') && <Wer s={s} kurz />}</span>
           </button>
         </li>))}</ol>
+      {dran && <AlsNaechstes s={dran} />}
     </nav>
   );
 }
@@ -128,7 +131,7 @@ export function BeschlussWeg(props: { id: number; objekt: Row; stand: number; on
     const zeilen = await call<Row[]>('wegBuchungsvorschau', s.id).catch((e) => { fehler(e); return null; });
     if (!zeilen) return;
     const liste = zeilen.map((z) => `${z.einheit}, ${z.name ?? 'kein Eigentümer'}: ${weg ? (z.betrag_ct > 0 ? `Nachzahlung ${euro(z.betrag_ct)}` : z.betrag_ct < 0 ? `Guthaben ${euro(-z.betrag_ct)}` : 'nichts zu buchen') : `${euro(z.betrag_ct)} monatlich`}`).join('\n');
-    if (!await bestaetigen(`${weg ? `Gebucht wird zum Tag des Beschlusses (${datum(s.beschluss.datum)})${s.korrektur ? ', und zwar nur der Unterschied zur alten Fassung' : ''}:` : `Das neue Hausgeld gilt ab ${datum(s.ab)}:`}\n${liste}`, { titel: weg ? 'Abrechnungsspitzen buchen?' : 'Hausgeld übernehmen?', ja: weg ? 'Buchen' : 'Übernehmen' })) return;
+    if (!await bestaetigen(`${weg ? `Gebucht wird zum Tag des Beschlusses (${datum(s.beschluss.datum)})${s.korrektur ? ', und zwar nur der Unterschied zur alten Fassung' : ''}:` : `Das neue Hausgeld gilt ab ${datum(s.ab)}:`}\n${liste}\nEingezogen oder verschickt wird nichts. Zurücknehmen geht danach nur mit einer Korrektur.`, { titel: weg ? 'Abrechnungsspitzen buchen?' : 'Hausgeld übernehmen?', ja: weg ? 'Buchen' : 'Übernehmen' })) return;
     await machen(() => call('wegFreigeben', s.id));
   };
 
@@ -262,7 +265,7 @@ function UmlaufDialog(props: { id: number; objekt: Row; onClose: () => void }) {
   const alle = u.mehrheit === 'alle', fertig = !!u.abgeschlossen_am;
   const abschliessen = async () => {
     const sicher = alle ? u.ja !== u.eigentuemer.length : u.offen > 0;
-    if (!await bestaetigen(`${sicher ? (alle ? 'Es haben nicht alle zugestimmt. Der Beschluss kommt dann nicht zustande.' : `Von ${u.offen} Eigentümern fehlt die Antwort.`) : 'Das Ergebnis kommt in die Beschluss-Sammlung.'} Danach lässt sich keine Antwort mehr ändern.`, { titel: 'Ergebnis festhalten?', ja: 'Festhalten' })) return;
+    if (!await bestaetigen(`${sicher ? (alle ? 'Es haben nicht alle zugestimmt. Der Beschluss kommt dann nicht zustande.' : `Von ${u.offen} Eigentümern fehlt die Antwort.`) + ' ' : ''}Mietshaus zählt die Antworten aus und trägt das Ergebnis in die Beschluss-Sammlung ein. Verschickt wird nichts.\nZurücknehmen geht nicht: Danach lässt sich keine Antwort mehr ändern.`, { titel: 'Ergebnis festhalten?', ja: 'Festhalten' })) return;
     await tun(async () => { const r = await call('umlaufAbschliessen', u.id); await hinweis(`Umlaufbeschluss ${r.ergebnis}.`); });
     laden();
   };
@@ -290,18 +293,28 @@ function UmlaufDialog(props: { id: number; objekt: Row; onClose: () => void }) {
   );
 }
 
+// Opens a circular resolution from another page.
+export const umlaufOeffnen = (navi: ReturnType<typeof useNavi>, objektId: number, id: number) => {
+  aktionSetzen(`umlauf:${id}`);
+  navi.zu({ seite: 'beschluesse', objektId, modus: 'weg' });
+};
+
 export function Umlaeufe(props: { objekt: Row; onGeaendert: () => void }) {
   const [liste, laden] = useLoad<Row[]>(() => call('umlaufListe', props.objekt.id), [props.objekt.id]);
   const [beschluesse] = useLoad<Row[]>(() => call('liste', 'beschluesse', { objekt_id: props.objekt.id }, 'nr DESC'), [props.objekt.id, liste]);
   const [neu, setNeu] = useState(false);
   const [offen, setOffen] = useState<number | null>(null);
+  useEffect(() => {
+    const id = Number(/^umlauf:(\d+)$/.exec(sessionStorage.getItem('aktion') ?? '')?.[1]);
+    if (id) { sessionStorage.removeItem('aktion'); setOffen(id); }
+  }, []);
   return (
     <div className="panel">
       <div className="panelkopf"><h3>Umlaufbeschlüsse</h3><button onClick={() => setNeu(true)}>Umlaufbeschluss starten</button></div>
       {!liste?.length ? <p className="klein hinweis">Beschluss ohne Versammlung: Antrag schreiben, Briefe an alle ablegen, Antworten eintragen. Das Ergebnis kommt von selbst in die Sammlung.</p>
         : <table><thead><tr><th>Titel</th><th>Beginn</th><th>Rückgabe bis</th><th>Stand</th><th /></tr></thead><tbody>{liste.map((u) => (
           <tr key={u.id}><td>{u.titel}</td><td>{datum(u.gestartet_am)}</td><td>{datum(u.frist)}</td>
-            <td>{u.abgeschlossen_am ? <span className={`chip ${u.ergebnis === 'angenommen' ? 'gruen' : 'rot'}`}>{u.ergebnis}</span> : <span className="chip gelb">{u.anzahl - u.offen} von {u.anzahl} geantwortet</span>}</td>
+            <td>{u.abgeschlossen_am ? <span className={`chip ${u.ergebnis === 'angenommen' ? 'gruen' : 'rot'}`}>{u.ergebnis}</span> : <span className="chip gelb">{u.anzahl - u.offen} von {u.anzahl} geantwortet</span>}{!u.abgeschlossen_am && u.dran && <> <Wer s={u.dran} /></>}</td>
             <td><button onClick={() => setOffen(u.id)}>Öffnen</button></td></tr>))}</tbody></table>}
       {neu && <FormDialog title="Umlaufbeschluss starten" row={{ mehrheit: 'alle', abstimmungsart: 'kopf', gestartet_am: heute() }} fields={umlaufFelder(gefasste(beschluesse))}
         onSave={async (r) => { setOffen(await call<number>('umlaufSpeichern', props.objekt.id, r)); }} onClose={() => { setNeu(false); laden(); }} />}

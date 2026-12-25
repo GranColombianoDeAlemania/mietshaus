@@ -17,6 +17,7 @@ import { dokUrl, istBild, Original } from '../Original';
 import type { Fundstelle } from '../fundstelle';
 import { Schritte } from './Schritte';
 import { belegDaten, belegWerte, BetraegeUndPositionen, Rechnungssteller, type BelegWerte } from './Beleg';
+import { Kette, postKette } from '../Ablauf';
 
 const RECHNUNGSARTEN = ['Rechnung', 'Gutschrift', 'Mahnung', 'Angebot'];
 
@@ -193,6 +194,7 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
           <pre>{d.mail.text}</pre>
         </details>
       )}
+      {(props.postfach || f.typ === 'Rechnung' || f.typ === 'Gutschrift') && <Kette name="Weg des Schreibens" {...postKette(d, f.typ)} ohneText={!!props.postfach && d.analyse === 'fertig'} />}
       {props.postfach && <Schritte dok={d} werte={f} sichern={() => speichern(undefined, false)} onGeaendert={ladeD} />}
       {artOffen && <p className="hinweisbox klein">Die Art dieses Schreibens ist nicht eindeutig. Bitte oben auswählen – oder in Claude Desktop, falls verbunden: „Lies das Dokument „{d.titel}“ im Mietshaus-Postfach und schlage Art und nächsten Schritt vor“. Erst dann geht der Text an Claude.</p>}
       <div className="maske zwei">

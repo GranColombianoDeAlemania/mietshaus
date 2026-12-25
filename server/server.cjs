@@ -72,7 +72,7 @@ async function starten(o) {
   const dokumentOrdner = () => path.join(daten, 'dokumente');
   const vorschauOrdner = () => path.join(dokumentOrdner(), 'vorschau');
   // Background work (analysis, inbox, reminders, the calendar subscription) sees both worlds.
-  const SYSTEM = { quelle: 'app', geraet: o.geraet?.id ?? null, benutzer: null, ueberschreiben: null, rueckfrage: null, welt: null, begrenzt: null };
+  const SYSTEM = { quelle: 'automatik', geraet: o.geraet?.id ?? null, benutzer: null, ueberschreiben: null, rueckfrage: null, welt: null, begrenzt: null };
 
   let raw = null, roh = null;
   // Tests hand over a prepared database (o.verbindung = { raw, api }); restoring a backup then is not possible.

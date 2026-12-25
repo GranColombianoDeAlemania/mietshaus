@@ -63,7 +63,7 @@ export function Protokoll() {
         <h1>Änderungsprotokoll</h1>
         <select aria-label="Bereich" value={tabelle} onChange={(e) => setTabelle(e.target.value)}><option value="">alle Bereiche</option>
           {Object.entries(TABELLEN).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        <select aria-label="Quelle" value={quelle} onChange={(e) => setQuelle(e.target.value)}><option value="">alle Quellen</option><option value="app">Programm</option><option value="claude">Claude</option></select>
+        <select aria-label="Quelle" value={quelle} onChange={(e) => setQuelle(e.target.value)}><option value="">alle Quellen</option><option value="app">Programm</option><option value="automatik">Mietshaus automatisch</option><option value="claude">Claude</option></select>
         <input className="suche" aria-label="Protokoll durchsuchen" placeholder="Inhalt suchen…" value={suche} onChange={(e) => setSuche(e.target.value)} />
       </div>
       <p className="hinweis klein">
@@ -81,7 +81,7 @@ export function Protokoll() {
             return (
               <tr key={r.id} className="klickbar" onClick={() => setOffen(offen === r.id ? null : r.id)}>
                 <td className="klein" style={{ whiteSpace: 'nowrap' }}>{r.zeit}</td>
-                <td><span className={`tag ${r.quelle === 'claude' ? 'art-weg' : ''}`}>{r.quelle === 'claude' ? 'Claude' : 'Programm'}</span>
+                <td><span className={`tag ${r.quelle === 'claude' ? 'art-weg' : ''}`}>{r.quelle === 'claude' ? 'Claude' : r.quelle === 'automatik' ? 'Mietshaus automatisch' : 'Programm'}</span>
                   {r.geraet_name && <div className="klein hinweis">{r.geraet_name}</div>}</td>
                 <td>{TABELLEN[r.tabelle] ?? r.tabelle} {protokollZiel(r) ? <L zu={protokollZiel(r)}>#{r.datensatz}</L> : <span className="klein hinweis">#{r.datensatz}</span>}</td>
                 <td>{r.aktion}</td>

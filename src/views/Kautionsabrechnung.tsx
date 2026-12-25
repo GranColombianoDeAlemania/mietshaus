@@ -9,6 +9,7 @@ import { Dialog } from '../ui';
 import { absaetze, absenderAus, alsPdfAblegen, brief, empfaengerVon, esc, tabelle } from '../dokument';
 import { ibanGueltig, painUeberweisung } from '../bankformate';
 import { bestaetigen, hinweis } from '../frage';
+import { Folge } from '../Ablauf';
 import { RueckgabeFrist } from './MieteExtras';
 
 const text2 = (ct: number) => (ct / 100).toFixed(2).replace('.', ',');
@@ -176,7 +177,8 @@ export function Kautionsabrechnung(props: { vertragId: number; objekt: Row; onCl
           {auszahlung < 0 && <p className="fehler">Es wird {euro(-auszahlung)} mehr abgezogen, als da ist. Kürze einen Betrag; der Rest bleibt auf dem Mieterkonto offen.</p>}
           {ohneGeld && <p className="klein hinweis">Bei {k.art === 'buergschaft' ? 'einer Bürgschaft' : 'einem verpfändeten Konto'} liegt kein Geld bei dir. Offene Beträge fordere zuerst bei der Bank an und stelle danach die Anlage um.</p>}
           {x.guthaben_ct > 0 && <p className="klein hinweis">Auf dem Mieterkonto steht außerdem ein Guthaben von {euro(x.guthaben_ct)}. Es ist hier nicht enthalten.</p>}
-          <p className="klein hinweis">Mit der Freigabe werden die gewählten Beträge auf dem Mieterkonto als bezahlt gebucht und das Schreiben bei {v.name} abgelegt. Überwiesen wird nichts von selbst.</p>
+          <Folge danach={`Mietshaus bucht die gewählten Beträge auf dem Mieterkonto als bezahlt und legt das Schreiben bei ${v.name} ab. Überwiesen und verschickt wird nichts.`}
+            zurueck={ohneGeld ? 'geht, bis du die Rückgabe einträgst.' : 'geht, bis du die Überweisung einträgst.'} />
         </>
       )}
       {k && !x.laeuft && !offene && !wartet && !bereit && <p className="hinweisbox">Die Kaution ist vollständig abgerechnet.</p>}

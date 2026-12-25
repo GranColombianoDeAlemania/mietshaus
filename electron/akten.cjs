@@ -63,7 +63,7 @@ module.exports = function akten({ db, all, get, PERSON_NAME, bh }) {
           .filter((k) => JSON.stringify(alt[k] ?? null) !== JSON.stringify(neu[k] ?? null));
         if (p.aktion === 'geändert' && !felder.length) return null;
         const was = TABELLE[p.tabelle] ?? p.tabelle;
-        return { datum: p.zeit, art: 'aenderung', wer: p.quelle === 'claude' ? `Claude${p.wer ? ` für ${p.wer}` : ''}` : p.wer ?? (p.quelle === 'app' ? null : p.quelle),
+        return { datum: p.zeit, art: 'aenderung', wer: p.quelle === 'claude' ? `Claude${p.wer ? ` für ${p.wer}` : ''}` : p.wer ?? (p.quelle === 'app' ? null : p.quelle === 'automatik' ? 'Mietshaus' : p.quelle),
           text: p.aktion === 'angelegt' ? `${was} angelegt` : p.aktion === 'gelöscht' ? `${was} gelöscht`
             : `${was} geändert: ${felder.slice(0, 6).map((k) => FELD[k] ?? k).join(', ')}${felder.length > 6 ? ' …' : ''}` };
       }).filter(Boolean);

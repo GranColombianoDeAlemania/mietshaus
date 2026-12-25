@@ -4,6 +4,7 @@ const STANDARDRAEUME = ['Flur / Diele', 'Wohnzimmer', 'Schlafzimmer', 'Kinderzim
 const kalender = require('./kalender.cjs');
 const ortszeit = require('./zeit.cjs');
 const { datumDe } = require('./zeit.cjs');
+const { UEBERWEISUNG_AM } = require('./zahlweg.cjs');
 const minusTage = (iso, n) => new Date(Date.parse(iso) - n * 864e5).toISOString().slice(0, 10);
 
 // Statutory notice for a tenant (§ 573c BGB): notice received by the 3rd working day of a month ends the
@@ -15,7 +16,12 @@ function mieterKuendigungsende(eingang, land = null) {
 const plusTage = (iso, n) => minusTage(iso, -n);
 
 // The one list of a tenant change (E-27). What the app can see for itself ticks itself; the rest is ticked by hand.
-const SCHRITTE = ['kuendigung', 'termin', 'vorabnahme', 'uebergabe', 'kaution', 'nachmieter', 'einzug', 'meldung'];
+const TITEL = {
+  kuendigung: 'Kündigung erfassen und bestätigen', termin: 'Übergabetermin vereinbaren', vorabnahme: 'Vorabbesichtigung (Schönheitsreparaturen, Mängel)',
+  uebergabe: 'Auszugsübergabe mit Protokoll und Zählerständen', kaution: 'Kaution abrechnen', nachmieter: 'Nachmieter finden, Mietvertrag',
+  einzug: 'Einzugsübergabe Nachmieter', meldung: 'Wohnungsgeberbestätigung für den Nachmieter',
+};
+const SCHRITTE = Object.keys(TITEL);
 
 module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME }) {
   // The finished move-in protocol of the same tenancy.
@@ -25,10 +31,12 @@ module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME 
   // ---------- the steps of a change ----------
   const nachfolger = (v) => get(`SELECT m.id, m.person_id, ${PERSON_NAME} AS name, m.beginn FROM mietverhaeltnisse m JOIN personen p ON p.id = m.person_id
     WHERE m.einheit_id = ? AND m.beginn > ? ORDER BY m.beginn LIMIT 1`, v.einheit_id, v.beginn) ?? null;
+  const letzteKautionsabrechnung = (v) => get(`SELECT a.datum, a.auszahlung_ct, a.ausgezahlt_am, ${UEBERWEISUNG_AM('a.id', 'kaution')} AS ueberweisung_am FROM kautionsabrechnungen a JOIN kautionen k ON k.id = a.kaution_id
+    WHERE k.vertrag_id = ? ORDER BY a.id DESC LIMIT 1`, v.id);
   // Settled: a released settlement whose payout is through, a deposit gone by single movements, or none agreed.
   function kautionFertig(v) {
     const k = get('SELECT id FROM kautionen WHERE vertrag_id = ?', v.id);
-    const letzte = k && get('SELECT auszahlung_ct, ausgezahlt_am FROM kautionsabrechnungen WHERE kaution_id = ? ORDER BY id DESC LIMIT 1', k.id);
+    const letzte = letzteKautionsabrechnung(v);
     if (letzte) return !letzte.auszahlung_ct || !!letzte.ausgezahlt_am;
     const b = k ? get(`SELECT count(*) AS n, coalesce(sum(CASE WHEN art IN ('einzahlung', 'zinsen') THEN betrag_ct ELSE -betrag_ct END), 0) AS s FROM kautionsbewegungen WHERE kaution_id = ?`, k.id) : { n: 0, s: 0 };
     return b.n ? b.s <= 0 : !v.kaution_ct;
@@ -41,9 +49,10 @@ module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME 
     const wohnung = (get('SELECT art FROM einheiten WHERE id = ?', v.einheit_id)?.art ?? 'Wohnung') === 'Wohnung';
     // Nobody moves in (own use, sale): „Nachmieter“ ticked by hand without a new contract.
     const niemand = !nach && !!hand.nachmieter;
+    const termin = get(`SELECT datum FROM termine WHERE person_id = ? AND titel LIKE 'Wohnungsübergabe%' AND datum >= ? ORDER BY datum DESC LIMIT 1`, v.person_id, w?.kuendigung_eingang ?? v.beginn);
     const automatisch = {
       kuendigung: !!w?.kuendigung_zum,
-      termin: !!auszug || !!get(`SELECT 1 FROM termine WHERE person_id = ? AND titel LIKE 'Wohnungsübergabe%' AND datum >= ?`, v.person_id, w?.kuendigung_eingang ?? v.beginn),
+      termin: !!auszug || !!termin,
       vorabnahme: !!auszug, uebergabe: !!auszug, kaution: kautionFertig(v), nachmieter: !!nach,
       einzug: !!einzug || niemand, meldung: !!einzug?.bestaetigung_dokument_id || niemand || !wohnung,
     };
@@ -52,8 +61,40 @@ module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME 
     const faellig = { kuendigung: w?.kuendigung_eingang ?? null, termin: vor(30), vorabnahme: vor(30), uebergabe: v.ende || null, kaution: v.ende ? plusTage(v.ende, 30) : null,
       // § 19 Abs. 1 with § 17 Abs. 1 BMG: within two weeks after moving in.
       nachmieter: v.ende || null, einzug: nach?.beginn ?? null, meldung: nach ? plusTage(nach.beginn, 14) : null };
-    return SCHRITTE.map((k) => ({ schluessel: k, faellig: faellig[k], fertig: automatisch[k] || !!hand[k], automatisch: automatisch[k], hand: hand[k] ?? null }));
+    // Who acts, what a tick rests on, and what Mietshaus does afterwards (E-31).
+    const abrechnung = letzteKautionsabrechnung(v);
+    const auszahlungOffen = !!abrechnung?.auszahlung_ct && !abrechnung.ausgezahlt_am;
+    const auszugsprotokoll = auszug && `Auszugsprotokoll vom ${datumDe(auszug.datum)} abgeschlossen`;
+    const keiner = 'Kein Nachmieter';
+    const erkannt = {
+      kuendigung: w?.kuendigung_zum && `Kündigung zum ${datumDe(w.kuendigung_zum)} erfasst`,
+      termin: termin ? `Termin am ${datumDe(termin.datum)} im Kalender` : auszugsprotokoll,
+      vorabnahme: auszugsprotokoll, uebergabe: auszugsprotokoll,
+      kaution: abrechnung ? (abrechnung.ausgezahlt_am ? `Überwiesen am ${datumDe(abrechnung.ausgezahlt_am)}` : `Abgerechnet am ${datumDe(abrechnung.datum)}, nichts auszuzahlen`)
+        : v.kaution_ct ? 'Die Kaution ist vollständig ausgezahlt oder verrechnet' : 'Keine Kaution vereinbart',
+      nachmieter: nach && `Vertrag mit ${nach.name} ab ${datumDe(nach.beginn)}`,
+      einzug: einzug ? `Einzugsprotokoll vom ${datumDe(einzug.datum)} abgeschlossen` : keiner,
+      meldung: einzug?.bestaetigung_dokument_id ? 'Bestätigung liegt im Archiv' : niemand ? keiner : 'Keine Wohnung, also keine Bestätigung nötig',
+    };
+    const wer = { kuendigung: 'du', termin: 'draussen', vorabnahme: 'draussen', uebergabe: 'du', kaution: auszahlungOffen && abrechnung.ueberweisung_am ? 'wartet' : 'du', nachmieter: 'du', einzug: 'du',
+      // Written with the finished move-in protocol; if it is missing then, the user has to have it written.
+      meldung: einzug && !automatisch.meldung ? 'du' : 'mietshaus' };
+    const danach = {
+      uebergabe: 'Mietshaus übernimmt Zählerstände und Schlüssel und legt das Protokoll ab.',
+      kaution: auszahlungOffen ? (abrechnung.ueberweisung_am ? 'Ist das Geld abgegangen, trage den Tag bei der Kaution ein.' : 'Mietshaus erstellt die Überweisungsdatei. Freigeben musst du sie bei der Bank.') : 'Mietshaus bucht die Verrechnung und legt die Abrechnung ab. Überweisen musst du selbst.',
+      nachmieter: 'Mit der Zusage legt Mietshaus den Mietvertrag an.',
+      einzug: 'Mietshaus übernimmt Zählerstände und Schlüssel, legt das Protokoll ab und schreibt die Wohnungsgeberbestätigung.',
+      meldung: wer.meldung === 'mietshaus' ? 'Schreibt Mietshaus nach dem Einzugsprotokoll. Übergeben musst du sie selbst.' : null,
+    };
+    const vonHand = (k) => `abgehakt${/^\d{4}-\d{2}-\d{2}$/.test(hand[k]) ? ` am ${datumDe(hand[k])}` : ''}${hand[`${k}_von`] ? ` von ${hand[`${k}_von`]}` : ''}`;
+    return SCHRITTE.map((k) => {
+      const fertig = automatisch[k] || !!hand[k];
+      return { schluessel: k, titel: TITEL[k], faellig: faellig[k], fertig, automatisch: automatisch[k], hand: hand[k] ?? null, wer: wer[k], ...(wer[k] === 'wartet' ? { auf: 'Bank', seit: abrechnung.ueberweisung_am } : {}),
+        grund: automatisch[k] ? erkannt[k] : fertig ? vonHand(k) : null, danach: danach[k] ?? null };
+    });
   }
+  // The open step due first; one without a day comes last.
+  const dran = (schritte) => schritte.filter((x) => !x.fertig).sort((a, b) => (a.faellig ?? '9999').localeCompare(b.faellig ?? '9999'))[0] ?? null;
   const naechste = (schritte) => schritte.filter((x) => !x.fertig && x.faellig).map((x) => x.faellig).sort()[0] ?? null;
 
   // The linked task follows the list: due with the next open step, done with the last one. Only a changed next date is
@@ -260,9 +301,9 @@ module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME 
       const w = get('SELECT * FROM mieterwechsel WHERE vertrag_id = ?', vertragId);
       const konto = get(`SELECT id FROM konten WHERE vertrag_typ = 'miete' AND vertrag_id = ?`, vertragId);
       if (!v) throw new Error('Vertrag nicht gefunden.');
-      const nach = nachfolger(v);
+      const nach = nachfolger(v), schritte = schritteVon(v, w);
       return {
-        vertrag: v, wechsel: w ? { ...w, schritte: JSON.parse(w.schritte) } : null, konto_id: konto?.id ?? null, nachmieter: nach, schritte: schritteVon(v, w),
+        vertrag: v, wechsel: w ? { ...w, schritte: JSON.parse(w.schritte) } : null, konto_id: konto?.id ?? null, nachmieter: nach, schritte, naechster: dran(schritte)?.schluessel ?? null,
         uebergaben: all(`SELECT id, art, datum, abgeschlossen, dokument_id, bestaetigung_dokument_id FROM uebergaben WHERE (vertrag_id = ? AND art = 'auszug') OR (vertrag_id = ? AND art = 'einzug') ORDER BY id DESC`, vertragId, nach?.id ?? -1),
         kaution: get(`SELECT k.id, coalesce((SELECT sum(CASE WHEN art IN ('einzahlung','zinsen') THEN betrag_ct ELSE -betrag_ct END) FROM kautionsbewegungen b WHERE b.kaution_id = k.id), 0) AS bestand
           FROM kautionen k WHERE k.vertrag_id = ?`, vertragId),
@@ -275,7 +316,12 @@ module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME 
       if (!SCHRITTE.includes(schritt)) throw new Error('Diesen Schritt gibt es nicht.');
       db.prepare('INSERT INTO mieterwechsel (vertrag_id) VALUES (?) ON CONFLICT (vertrag_id) DO NOTHING').run(vertragId);
       const x = JSON.parse(get('SELECT schritte FROM mieterwechsel WHERE vertrag_id = ?', vertragId).schritte);
-      if (an) x[schritt] = ortszeit.heute(); else delete x[schritt];
+      delete x[schritt]; delete x[`${schritt}_von`];
+      if (an) {
+        x[schritt] = ortszeit.heute();
+        const von = get(`SELECT name FROM benutzer WHERE id = (SELECT wert FROM temp.kontext WHERE schluessel = 'benutzer')`)?.name;
+        if (von) x[`${schritt}_von`] = von;
+      }
       db.prepare('UPDATE mieterwechsel SET schritte = ? WHERE vertrag_id = ?').run(JSON.stringify(x), vertragId);
       wechselAbgleich(einheitVon(vertragId));
     }),
@@ -346,8 +392,7 @@ module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME 
       LEFT JOIN vorgaenge g ON g.id = w.vorgang_id
       WHERE e.objekt_id = ? AND coalesce(g.status, '') <> 'erledigt' ORDER BY m.ende`, objektId).map((w) => {
       const s = schritteVon(get('SELECT * FROM mietverhaeltnisse WHERE id = ?', w.vertrag_id), w);
-      const offen = s.filter((x) => !x.fertig);
-      return { ...w, schritte: JSON.parse(w.schritte), erledigt: s.length - offen.length, gesamt: s.length, naechster: offen.sort((a, b) => (a.faellig ?? '9999').localeCompare(b.faellig ?? '9999'))[0] ?? null };
+      return { ...w, schritte: JSON.parse(w.schritte), erledigt: s.filter((x) => x.fertig).length, gesamt: s.length, naechster: dran(s) };
     }).filter((w) => w.erledigt < w.gesamt),
   };
 };

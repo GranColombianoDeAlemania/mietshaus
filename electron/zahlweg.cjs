@@ -12,8 +12,8 @@ const AUSZUG_AM = (id) => `coalesce((SELECT zk.datum FROM bankbelege zk WHERE zk
   (SELECT zb.datum FROM buchungen zb WHERE zb.id = ${id} AND (zb.art = 'bank' OR zb.import_ref IS NOT NULL)))`;
 // A booking that still counts.
 const GILT = (id) => `EXISTS (SELECT 1 FROM buchungen zb WHERE zb.id = ${id} AND NOT EXISTS (SELECT 1 FROM buchungen zs WHERE zs.storno_von = zb.id))`;
-// The day a document was last put into a transfer file.
-const UEBERWEISUNG_AM = (id) => `(SELECT max(substr(zf.erstellt, 1, 10)) FROM sepa_dateien zf, json_each(zf.posten) zj
-  WHERE zf.art = 'ueberweisung' AND json_extract(zj.value, '$.schluessel') = 'dokument:' || ${id})`;
+// The day a document (or the payout of a deposit settlement) was last put into a transfer file.
+const UEBERWEISUNG_AM = (id, art = 'dokument') => `(SELECT max(substr(zf.erstellt, 1, 10)) FROM sepa_dateien zf, json_each(zf.posten) zj
+  WHERE zf.art = 'ueberweisung' AND json_extract(zj.value, '$.schluessel') = '${art}:' || ${id})`;
 
 module.exports = { ZAHLWEG, AUSZUG_AM, UEBERWEISUNG_AM, GILT };

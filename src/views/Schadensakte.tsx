@@ -5,6 +5,7 @@ import * as I from 'lucide-react';
 import { betrag, call, datum, euro, fehler, heute, parseCent, personName, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { Dialog } from '../ui';
+import { Kette, type KettenSchritt } from '../Ablauf';
 import { L, useNavi } from '../navi';
 import { bestaetigen } from '../frage';
 import { istGebucht, rechnungenUeberweisen, zahlText } from '../ueberweisen';
@@ -123,16 +124,8 @@ export function Schadensakte(props: { aufgabe: Row; onGeaendert: () => void; onE
   if (!a.objekt) return <section className="blatt-abschnitt schadensakte" aria-label="Ablauf der Reparatur"><p className="klein hinweis">Wähle unter „Bearbeiten“ das Haus. Dann stehen hier Angebot, Auftrag, Rechnung und Zahlung.</p></section>;
   return (
     <section className="blatt-abschnitt schadensakte" aria-label="Ablauf der Reparatur">
-      <ol className="schaden-band">
-        {a.schritte.map((s: Row) => (
-          <li key={s.schluessel} className={`${s.stand}${a.naechster === s.schluessel ? ' jetzt' : ''}`} aria-current={a.naechster === s.schluessel ? 'step' : undefined}>
-            <span className="punkt" aria-hidden="true">{s.stand === 'fertig' ? <I.Check size={12} strokeWidth={3} /> : s.stand === 'hand' ? <I.Hand size={11} /> : s.stand === 'entfaellt' ? <I.Minus size={11} /> : null}</span>
-            <span>{s.name}</span>
-            <span className="klein hinweis">{s.stand === 'hand' ? 'von Hand' : s.stand === 'entfaellt' ? 'ohne' : s.stand === 'offen' ? '' : datum(s.am).replace(/\d\d(\d\d)$/, '$1')}</span>
-            {s.stand === 'offen' && <span className="sr-only">offen</span>}
-          </li>
-        ))}
-      </ol>
+      <Kette name="Ablauf der Reparatur" naechster={a.naechster} schritte={a.schritte.map((s: Row) => ({ ...s, key: s.schluessel, titel: s.name, stand: s.stand === 'entfaellt' ? 'entfällt' : s.stand,
+        text: s.stand === 'hand' ? 'von Hand' : s.stand === 'entfaellt' ? 'ohne' : s.stand === 'offen' ? null : datum(s.am).replace(/\d\d(\d\d)$/, '$1') })) as KettenSchritt[]} />
       {a.hinweise.map((h: Row, i: number) => <p key={i} className="hinweisbox klein">{h.text}{h.art === 'bauabzug' && h.person_id && <> <L zu={{ person: h.person_id }}>Bescheinigung bei der Firma eintragen →</L></>}</p>)}
 
       {!!(a.angebote.length || a.angebotsbelege.length) && <><h4>Angebote</h4>

@@ -4,6 +4,7 @@ import * as I from 'lucide-react';
 import { call, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { useNavi } from '../navi';
+import { Wer } from '../Ablauf';
 
 // The year to close: in December the current one, from January to the end of March the previous one.
 export const jahreswechselJahr = () => {
@@ -31,10 +32,11 @@ export function Jahreswechsel(props: { jahr?: number; kompakt?: boolean }) {
       <ul className="checkliste">
         {r.punkte.map((x: Row) => (
           <li key={x.punkt} className={x.erledigt ? 'fertig' : ''}>
-            {x.auto ? <span className="haken" title="Automatisch erkannt"><I.Check size={13} strokeWidth={3} /></span>
+            {x.auto ? <span className="haken"><I.Check size={13} strokeWidth={3} /></span>
               : <button className="haken" style={{ cursor: 'pointer', padding: 0 }} title={x.erledigt ? 'Haken entfernen' : 'Als erledigt abhaken'}
                 onClick={async () => { await call('jahreswechselHaken', jahr, x.punkt, !x.erledigt); reload(); }}><I.Check size={13} strokeWidth={3} /></button>}
             <span className="text">{x.text}{x.hinweis && <span className="klein hinweis"> · {x.hinweis}</span>}</span>
+            {x.erledigt ? <span className="klein hinweis">{x.auto ? 'von Mietshaus erkannt' : 'von dir abgehakt'}</span> : <Wer s={x} />}
             {!x.erledigt && <button className="klein" onClick={() => navi.zu(x.ziel)}>Öffnen</button>}
           </li>
         ))}

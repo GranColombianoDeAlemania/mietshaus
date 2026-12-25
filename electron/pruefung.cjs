@@ -9,7 +9,7 @@ const euro = (ct) => new Intl.NumberFormat('de-DE', { style: 'currency', currenc
 const { datumDe } = require('./zeit.cjs');
 const monatDe = (m) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
 
-module.exports = function pruefung({ all, get, PERSON_NAME, bh, aw, einstellungen }) {
+module.exports = function pruefung({ all, get, PERSON_NAME, bh, aw, dp, einstellungen }) {
   function pruefbericht({ alle = false } = {}) {
     const punkte = [];
     let geprueft = 0;
@@ -148,6 +148,14 @@ module.exports = function pruefung({ all, get, PERSON_NAME, bh, aw, einstellunge
 
     // ---------- bookkeeping ----------
     const autoAb = e.auto_soll_ab;
+    // Booked twice before 0.39 (F-136): shown for a decision, cancelled only on a click.
+    for (const o of objekte) pruefe(() => {
+      for (const p of dp.doppelteBuchungen(o.id)) add('Buchhaltung', `doppelbuchung:${p.behalten.id}:${p.stornieren.id}`, 'warnung',
+        `${o.bezeichnung}: ${euro(Math.abs(p.behalten.betrag_ct))} stehen vermutlich doppelt in den Büchern – „${p.behalten.text ?? ''}“ vom ${datumDe(p.behalten.datum)} und „${p.stornieren.text ?? ''}“ vom ${datumDe(p.stornieren.datum)}.`,
+        { links: [{ text: 'Journal öffnen', ziel: { seite: 'buchen', objektId: o.id } }, ...(p.dokument_id ? [{ text: 'Rechnung', ziel: { dokument: p.dokument_id } }] : [])],
+          doppelt: { behalten: p.behalten.id, stornieren: p.stornieren.id }, storno_datum: p.stornieren.datum <= bh.gesperrtBis() ? t : p.stornieren.datum, betrag_ct: Math.abs(p.behalten.betrag_ct),
+          hilfe: `${{ projekt: 'Dieselbe Rechnung ist am Beleg und am Projekt gebucht.', rechnung: 'Betrag und Rechnung passen zusammen: einmal von Hand gebucht, einmal vom Kontoauszug.', konto: 'Gleicher Betrag, gleiches Konto, wenige Tage Abstand: einmal von Hand gebucht, einmal vom Kontoauszug.' }[p.art]} Prüfe auf dem Kontoauszug, ob wirklich zweimal gezahlt wurde. Wenn ja, blende den Punkt aus.` });
+    });
     for (const o of objekte) {
       pruefe(() => {
         // Months without charges for running contracts (from the start of automatic charging, or the contract start).

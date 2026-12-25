@@ -3578,6 +3578,173 @@ async function belegeingang() {
   gleich('E-30 Fremdschlüssel in Ordnung', r.prepare('PRAGMA foreign_key_check').all().length, 0);
 }
 
+// ---------- E-31: who has the next step, what runs where, and payments booked twice before 0.39 ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const heute = require('../electron/zeit.cjs').heute(), tag = (n) => require('../electron/zeit.cjs').inTagen(n);
+  const { ob, bank, kat } = mietshaus(t, { bezeichnung: 'Ablaufhaus' });
+  const inst = kat('instandhaltung');
+  const e = [1, 2, 3].map((nr) => t.save('einheiten', { objekt_id: ob, nr, bezeichnung: `W${nr}`, art: 'Wohnung', wohnflaeche: 60 }));
+  const p = (nachname, x = {}) => t.save('personen', { anrede: 'Frau', vorname: 'Eva', nachname, ...x });
+  const mv = t.save('mietverhaeltnisse', { einheit_id: e[0], person_id: p('Auszug'), beginn: '2024-01-01', kaltmiete_ct: 50000, kaution_ct: 150000 });
+  const nutzer = Number(r.prepare("INSERT INTO benutzer (login, name, passwort_hash) VALUES ('anna', 'Anna', 'x')").run().lastInsertRowid);
+  const laufend = () => t.laufendeAblaeufe();
+  const kurz = (l) => l.map((x) => [x.art, x.schritt, x.wer]);
+  gleich('E-31 nichts läuft: drei leere Gruppen', [laufend().fuer_dich, laufend().wartet, laufend().erledigt], [[], [], []]);
+
+  // Tenant change: who acts at every step, how a tick came about, what follows.
+  t.kuendigungErfassen({ vertrag_id: mv, durch: 'mieter', art: 'ordentlich', zugang: tag(-10), zum: tag(80) });
+  const wechsel = (k) => t.mieterwechsel(mv).schritte.find((x) => x.schluessel === k);
+  gleich('E-31 Mieterwechsel: wer macht welchen Schritt', t.mieterwechsel(mv).schritte.map((x) => x.wer), ['du', 'draussen', 'draussen', 'du', 'du', 'du', 'du', 'mietshaus']);
+  gleich('E-31 Mieterwechsel: der fälligste offene Schritt ist als nächster dran, wie im Cockpit', [t.mieterwechsel(mv).naechster, t.laufendeWechsel(ob)[0].naechster.schluessel], ['termin', 'termin']);
+  gleich('E-31 Kündigung: woran erkannt', /Kündigung zum \d\d\.\d\d\.\d{4} erfasst/.test(wechsel('kuendigung').grund), true);
+  gleich('E-31 offener Schritt hat keinen Grund, aber eine Folge', [wechsel('uebergabe').grund, /Zählerstände/.test(wechsel('uebergabe').danach)], [null, true]);
+  kontextSetzen(r, { benutzer: nutzer });
+  t.mieterwechselSchritt(mv, 'vorabnahme', true);
+  kontextSetzen(r, { benutzer: null });
+  gleich('E-31 von Hand abgehakt: Tag und Name', wechsel('vorabnahme').grund, `abgehakt am ${heute.split('-').reverse().join('.')} von Anna`);
+  gleich('E-31 der Tag bleibt wie bisher am Schritt', wechsel('vorabnahme').hand, heute);
+  t.mieterwechselSchritt(mv, 'vorabnahme', false);
+  gleich('E-31 Haken zurück: auch der Name ist weg', t.mieterwechsel(mv).wechsel.schritte, {});
+
+  // Damage: from the user to the firm, the bank and back.
+  const firma = t.save('personen', { firma: 'Rohr GmbH' });
+  const v = t.save('vorgaenge', { titel: 'Rohr undicht', kategorie: 'Schaden / Reparatur', objekt_id: ob, einheit_id: e[1], status: 'offen', prioritaet: 2 });
+  const dran = () => { const a = t.schadensakte(v); const s = a.schritte.find((x) => x.schluessel === a.naechster); return s && [s.schluessel, s.wer, s.auf ?? null, s.seit ?? null, !!s.pruefen]; };
+  gleich('E-31 Schaden neu: du bist dran', dran(), ['angebot', 'du', null, null, false]);
+  let n = 0;
+  const beleg = (x) => {
+    const id = t.dokumentNeu({ titel: x.rechnungsnr ?? 'Beleg', datei: `e31-${++n}.pdf`, name: `e31-${n}.pdf`, groesse: 1, sha256: `e31-${n}`, typ: x.typ ?? 'Rechnung', objekt_id: ob }).id;
+    t.dokumentSpeichern({ id, absender: 'Rohr GmbH', datum: heute, status: 'abgelegt', ...x });
+    return id;
+  };
+  const brief = beleg({ typ: 'Brief', titel: 'Angebot anfordern' });
+  t.dokumentSpeichern({ id: brief, vorgang_id: v });
+  gleich('E-31 Angebot angefordert: wartet auf die Firma, seit dem Brief', dran(), ['angebot', 'wartet', 'Firma', heute, false]);
+  const au = t.schadenPosten(v, { art: 'auftrag', person_id: firma, firma: 'Rohr GmbH', betrag_ct: 50000, datum: tag(-20) });
+  gleich('E-31 Auftrag erteilt: wartet auf die Firma seit dem Auftrag', dran(), ['erledigt', 'wartet', 'Rohr GmbH', tag(-20), false]);
+  t.schadenPosten(v, { id: au, person_id: firma, firma: 'Rohr GmbH', betrag_ct: 50000, datum: tag(-20), termin_datum: tag(-2) });
+  gleich('E-31 Termin vorbei: du bist dran, bitte prüfen', dran(), ['erledigt', 'du', null, null, true]);
+  t.schadenErledigt(au, tag(-1));
+  gleich('E-31 Arbeit fertig: wartet auf die Rechnung der Firma', dran(), ['rechnung', 'wartet', 'Rohr GmbH', tag(-1), false]);
+  const re = beleg({ rechnungsnr: 'R-31', betrag_ct: 50000, faellig: tag(9) });
+  t.schadenBeleg(v, re);
+  gleich('E-31 Rechnung da: du bist dran, mit Frist', [dran(), laufend().fuer_dich.find((x) => x.art === 'schaden').faellig], [['bezahlt', 'du', null, null, false], tag(9)]);
+  t.sepaVermerken(ob, 'ueberweisung', heute, [{ schluessel: `dokument:${re}`, betrag_ct: 50000 }]);
+  gleich('E-31 der Ablauf und das Cockpit sagen dasselbe', [t.schadensakte(v).schritte.at(-1).tun, laufend().wartet.find((x) => x.art === 'schaden').text], ['Überweisung', 'Überweisung']);
+  gleich('E-31 der Beleg weiß von der Überweisungsdatei', t.dokument(re).ueberweisung_am, heute);
+  gleich('E-31 Überweisungsdatei erstellt: wartet auf die Bank', dran(), ['bezahlt', 'wartet', 'Bank', heute, false]);
+  t.vorgangStatus(null, v, 'wartet', 'Hausmeister');
+  gleich('E-31 Aufgabe steht auf „wartet“: das geht vor', dran(), ['bezahlt', 'wartet', 'Hausmeister', heute, false]);
+  t.vorgangStatus(null, v, 'offen');
+
+  // The cockpit: three groups, nearest deadline first, waiting ones by how long.
+  gleich('E-31 Cockpit: für dich und wartet', [kurz(laufend().fuer_dich), kurz(laufend().wartet)], [[['wechsel', 'termin', 'draussen']], [['schaden', 'bezahlt', 'wartet']]]);
+  const zweiter = t.save('vorgaenge', { titel: 'Dachrinne', kategorie: 'Schaden / Reparatur', objekt_id: ob, status: 'offen', prioritaet: 2 });
+  t.schadenPosten(zweiter, { art: 'auftrag', firma: 'Dach OHG', betrag_ct: 10000, datum: tag(-30) });
+  gleich('E-31 am längsten Wartendes zuerst, mit Tagen', laufend().wartet.map((x) => [x.name, x.auf, x.tage]), [['Dachrinne', 'Dach OHG', 30], ['Rohr undicht', 'Bank', 0]]);
+  gleich('E-31 jeder Eintrag führt zu seinem Schritt', [laufend().fuer_dich[0].ziel, laufend().wartet[1].ziel], [{ ablauf: 'wechsel', id: mv, objektId: ob }, { vorgang: v, objektId: ob }]);
+  t.dokumentNeu({ titel: 'Neue Post', datei: 'e31-post.pdf', name: 'e31-post.pdf', groesse: 1, sha256: 'e31-post', objekt_id: ob });
+  gleich('E-31 ungelesene Post: eine Zeile', laufend().fuer_dich.filter((x) => x.art === 'post').map((x) => [x.anzahl, x.ziel]), [[1, { seite: 'postfach' }]]);
+  r.prepare("UPDATE objekte SET archiviert = '2026-01-01' WHERE id = ?").run(ob); // the function refuses while a contract runs
+  gleich('E-31 archiviertes Haus: seine Abläufe sind weg', [...laufend().fuer_dich, ...laufend().wartet].filter((x) => x.objekt_id), []);
+  r.prepare('UPDATE objekte SET archiviert = NULL WHERE id = ?').run(ob);
+
+  // Operating costs: draft, release, letters, arrival, objection.
+  const J = Number(heute.slice(0, 4)) - 1;
+  const mv3 = t.save('mietverhaeltnisse', { einheit_id: e[2], person_id: p('Bleibt'), beginn: '2024-01-01', kaltmiete_ct: 50000, bk_vz_ct: 1000 });
+  t.buchen({ objekt_id: ob, datum: `${J}-05-01`, text: 'Grundsteuer', positionen: [{ soll_id: kat('bk01'), haben_id: bank, betrag_ct: 60000 }] });
+  const nk = t.nkSpeichern(ob, { von: `${J}-01-01`, bis: `${J}-12-31`, daten: t.nkAbrechnung(ob, `${J}-01-01`, `${J}-12-31`, { heizung: 'ohne' }) });
+  const nkS = () => { const x = t.nkVersand(nk); const s = x.schritte.find((y) => y.schluessel === x.naechster); return [x.schritte.map((y) => y.stand), s && [s.schluessel, s.wer]]; };
+  gleich('E-31 Betriebskosten, Entwurf: die Freigabe ist dran', nkS(), [['fertig', 'offen', 'offen', 'offen', 'offen'], ['freigabe', 'du']]);
+  gleich('E-31 … und steht im Cockpit mit der Abrechnungsfrist', laufend().fuer_dich.filter((x) => x.art === 'nk').map((x) => [x.schritt, x.faellig, x.ziel]), [['freigabe', `${J + 1}-12-31`, { ablauf: 'nk', id: nk, objektId: ob }]]);
+  t.nkFreigeben(nk, heute);
+  gleich('E-31 freigegeben: Briefe ablegen', nkS()[1], ['briefe', 'du']);
+  t.nkBriefAblegen(nk, mv, beleg({ typ: 'Brief', titel: 'BK 1' }));
+  gleich('E-31 ein Brief von zweien', nkS(), [['fertig', 'fertig', 'teil', 'offen', 'offen'], ['briefe', 'du']]);
+  t.nkBriefAblegen(nk, mv3, beleg({ typ: 'Brief', titel: 'BK 2' }));
+  gleich('E-31 Briefe abgelegt: zustellen, außerhalb des Programms', nkS()[1], ['zugang', 'draussen']);
+  t.nkZugang(nk, [mv, mv3], { am: heute, weg: 'Bote' });
+  gleich('E-31 zugegangen: nur noch die Einwendungsfrist, nichts im Cockpit', [nkS()[1], t.nkVersand(nk).schritte.at(-1).auf, laufend().wartet.concat(laufend().fuer_dich).filter((x) => x.art === 'nk').length], [['einwaende', 'wartet'], 'Mieter', 0]);
+  t.nkEinwandAnlegen(nk, mv3, { am: heute, text: 'Grundsteuer zu hoch' });
+  gleich('E-31 Einwand: du bist wieder dran', [nkS()[1], laufend().fuer_dich.filter((x) => x.art === 'nk').length], [['einwaende', 'du'], 1]);
+
+  // What the background run did, apart from what people did.
+  kontextSetzen(r, { quelle: 'automatik' });
+  t.sollstellung(ob, tag(31).slice(0, 7), tag(31).slice(0, 7)); // this month was charged when the contracts were entered
+  kontextSetzen(r, { quelle: 'app' });
+  gleich('E-31 von Mietshaus erledigt: zwei Mieten und eine Vorauszahlung, sonst nichts', laufend().erledigt.map((x) => [x.art, x.anzahl]), [['soll', 3]]);
+
+  // Owners' association: running circular resolution, and the worlds stay apart.
+  const weg = t.neuesObjekt({ bezeichnung: 'WEG Ablauf', art: 'weg' });
+  const we = t.save('einheiten', { objekt_id: weg, nr: 1, bezeichnung: 'E1', art: 'Wohnung', mea: 1000 });
+  const eig = p('Eigen');
+  t.save('eigentum', { einheit_id: we, person_id: eig, beginn: '2024-01-01', hausgeld_ct: 1000 });
+  const um = t.umlaufSpeichern(weg, { titel: 'Fahrradständer', antrag: 'Fahrradständer werden aufgestellt.', gestartet_am: tag(-5), frist: tag(10) });
+  gleich('E-31 Umlauf: wartet auf die Eigentümer', laufend().wartet.filter((x) => x.art === 'umlauf').map((x) => [x.auf, x.tage, x.faellig]), [['Eigentümer', 5, tag(10)]]);
+  t.umlaufStimme(um, eig, { wahl: 'ja', am: heute });
+  gleich('E-31 alle haben geantwortet: Ergebnis festhalten', laufend().fuer_dich.filter((x) => x.art === 'umlauf').map((x) => x.wer), ['du']);
+  t.save('versammlungen', { objekt_id: weg, datum: tag(30), art: 'ordentlich' });
+  const wegJ = Number(tag(30).slice(0, 4)) - 1;
+  gleich('E-31 WEG-Jahr: wer macht welchen Schritt', t.wegBlick(weg, wegJ).schritte.map((x) => x.wer), ['du', 'du', 'draussen', 'du', 'du', 'du']);
+  gleich('E-31 WEG-Jahr: Buchen sagt, was danach geschieht', /bucht/.test(t.wegBlick(weg, wegJ).schritte.find((x) => x.key === 'buchung').danach), true);
+  kontextSetzen(r, { welt: 'privat' });
+  gleich('E-31 Welt Privat: nichts aus der WEG', [...laufend().fuer_dich, ...laufend().wartet].some((x) => x.objekt_id === weg), false);
+  kontextSetzen(r, { welt: 'weg' });
+  gleich('E-31 Welt WEG: nur die WEG', [[...laufend().fuer_dich, ...laufend().wartet].every((x) => x.objekt_id === weg || !x.objekt_id), laufend().erledigt], [true, []]);
+  kontextSetzen(r, { welt: null });
+
+  // Payments booked twice before 0.39 (F-113, F-114): found, cancelled only on a click, no false alarm.
+  const kosten = () => r.prepare('SELECT coalesce(sum(CASE WHEN soll_id = ?1 THEN betrag_ct ELSE -betrag_ct END), 0) AS s FROM buchungen WHERE soll_id = ?1 OR haben_id = ?1').get(inst).s;
+  const doppelt = () => t.pruefbericht().punkte.filter((x) => x.doppelt);
+  const roh = (datum, text, ct, ref) => Number(r.prepare(`INSERT INTO buchungen (objekt_id, datum, text, betrag_ct, soll_id, haben_id, art, import_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(ob, datum, text, ct, inst, bank, ref ? 'bank' : 'manuell', ref ?? null).lastInsertRowid);
+  const r1 = beleg({ rechnungsnr: 'R-77', betrag_ct: 20000, datum: tag(-60) });
+  const h1 = t.belegBuchen(r1, { kosten_konto_id: inst, geld_konto_id: bank, datum: tag(-60) });
+  gleich('E-31 nur von Hand gebucht: kein Verdacht', doppelt().length, 0);
+  const b1 = roh(tag(-30), 'Rohr GmbH – Rechnung R-77', 20000, 'camt:e31a');
+  gleich('F-136 dieselbe Rechnung von Hand und vom Auszug: Verdacht', [doppelt().map((x) => x.doppelt), kosten()], [[{ behalten: h1, stornieren: b1 }], 40000]);
+  gleich('F-136 der Prüfbericht ändert nichts', kosten(), 40000);
+  gleich('F-136 nur ein gemeldetes Paar lässt sich so stornieren', [/nicht \(mehr\)/.test(fehlerVon(() => t.doppelteStornieren(b1, h1))), /nicht \(mehr\)/.test(fehlerVon(() => t.doppelteStornieren(h1, h1)))], [true, true]);
+  t.doppelteStornieren(h1, b1);
+  gleich('F-136 storniert: einmal Kosten, die Rechnung steht auf dem Auszug, kein Verdacht mehr', [kosten(), t.dokument(r1).buchung_id, t.rechnungen({ objekt_id: ob }).find((x) => x.id === r1).zahlweg, doppelt().length], [20000, h1, 'konto', 0]);
+  gleich('F-136 Gegenbuchung am Tag der doppelten Buchung', r.prepare('SELECT datum FROM buchungen WHERE storno_von = ?').get(b1).datum, tag(-30));
+  gleich('F-136 der Umsatz gilt weiter als gebucht', t.bankVorschlaege(ob, [{ ref: 'camt:e31a', datum: tag(-30), name: 'Rohr GmbH', zweck: 'R-77', betrag_ct: -20000 }])[0].doppelt, true);
+  // Two real payments of the same amount: other month and no number in the text, or each with an invoice of its own.
+  roh(tag(-200), 'Hausreinigung', 9000); roh(tag(-170), 'Hausreinigung', 9000, 'camt:e31b');
+  gleich('F-136 gleicher Betrag im nächsten Monat: kein Verdacht', doppelt().length, 0);
+  const r2 = beleg({ rechnungsnr: 'R-81', betrag_ct: 7000 }), r3 = beleg({ rechnungsnr: 'R-82', betrag_ct: 7000 });
+  t.belegBuchen(r2, { kosten_konto_id: inst, geld_konto_id: bank, datum: tag(-8) });
+  r.prepare('UPDATE dokumente SET buchung_id = ? WHERE id = ?').run(roh(tag(-7), 'Rohr GmbH – R-82', 7000, 'camt:e31c'), r3);
+  gleich('F-136 zwei Rechnungen über denselben Betrag: kein Verdacht', doppelt().length, 0);
+  // A project's invoice booked at the paper and at the project.
+  const pj = t.save('projekte', { titel: 'Bad', objekt_id: ob, kosten_konto_id: inst, status: 'laufend' });
+  const r4 = beleg({ rechnungsnr: 'P-9', betrag_ct: 33000, projekt_id: pj });
+  const h4 = t.belegBuchen(r4, { kosten_konto_id: inst, geld_konto_id: bank, datum: tag(-90) });
+  const y4 = roh(tag(-50), 'Bad: Fliesen', 33000);
+  const pp = t.save('projektposten', { projekt_id: pj, art: 'rechnung', titel: 'Fliesen', betrag_ct: 33000, dokument_id: r4 });
+  r.prepare(`UPDATE projektposten SET buchung_id = ?, status = 'bezahlt' WHERE id = ?`).run(y4, pp);
+  gleich('F-136 Projektrechnung an Beleg und Projekt gebucht: Verdacht', doppelt().map((x) => x.doppelt), [{ behalten: h4, stornieren: y4 }]);
+  t.setzeEinstellungen({ festgeschrieben_bis: tag(-40) });
+  t.doppelteStornieren(h4, y4);
+  gleich('F-136 festgeschriebener Zeitraum: Gegenbuchung heute, der Posten zeigt auf die bleibende Buchung', [r.prepare('SELECT datum FROM buchungen WHERE storno_von = ?').get(y4).datum, r.prepare('SELECT buchung_id FROM projektposten WHERE id = ?').get(pp).buchung_id, doppelt().length], [heute, h4, 0]);
+  {
+    // F-112: grey writing in a glass dialog over the darkest part of the darkened page.
+    const css = require('fs').readFileSync(require('path').join(__dirname, '../src/styles.css'), 'utf8');
+    const hell = (c) => { const [x, y, z] = c.map((n) => n / 255).map((n) => (n <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
+    const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const mische = (oben, a, unten) => oben.map((n, i) => n * a + unten[i] * (1 - a));
+    const seite = mische([20, 26, 27], 0.45, hex('#1c2324'));
+    const kontrast = (selektor, pop, a) => {
+      const farbe = css.match(new RegExp(`${selektor}[^{]*\\.dialog \\{ --muted: (#\\w{6})`))[1];
+      return (hell(mische(pop, a, seite)) + 0.05) / (hell(hex(farbe)) + 0.05);
+    };
+    gleich('F-112 graue Schrift im Fenster: mindestens 4,5 zu 1, klassisch und warm', [kontrast(":root\\[data-glas='an'\\]:not", [250, 250, 249], 0.8) >= 4.5,
+      kontrast(":root\\[data-glas='an'\\]\\[data-stil='warm'\\]", [255, 255, 255], 0.82) >= 4.5], [true, true]);
+  }
+  gleich('E-31 Fremdschlüssel in Ordnung', r.prepare('PRAGMA foreign_key_check').all().length, 0);
+}
+
 // The GiroCode with the build of the QR library that the screens get (the one for `import`, not for `require`): version 2
 // lacks a function there that the other build has, which would have stopped the app while loading.
 async function girocodeWieImBrowser() {

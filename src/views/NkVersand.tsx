@@ -5,6 +5,7 @@ import * as I from 'lucide-react';
 import { call, datum, euro, fehler, heute, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { Dialog } from '../ui';
+import { Kette, type KettenSchritt } from '../Ablauf';
 import { L, useNavi } from '../navi';
 import { hinweis } from '../frage';
 
@@ -65,6 +66,7 @@ export function Versand(props: { id: number; stand: number; onBriefe: (nur: numb
             : fehlt ? <span className="chip gelb">Zugang fehlt bei {fehlt}</span> : <span className="chip gruen">alle zugegangen</span>}
           <span className="chip">Frist {datum(v.frist)}</span>
         </span></div>
+      {gilt && <Kette name="Ablauf der Abrechnung" naechster={v.naechster} schritte={v.schritte.map((s: Row) => ({ ...s, key: s.schluessel })) as KettenSchritt[]} />}
       {!!v.ersetzt_durch && <p>Es gilt die Korrektur. <button className="link" onClick={() => props.onOeffnen(v.ersetzt_durch)}>Korrektur öffnen</button></p>}
       {!!v.storniert && !v.ersetzt_durch && <p>Die Buchungen dieser Abrechnung sind storniert. Die Mieterkonten enthalten das Ergebnis nicht. <button onClick={() => tun(() => call('nkFreigeben', v.id))}>Erneut buchen</button></p>}
       <table>

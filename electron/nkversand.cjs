@@ -2,6 +2,7 @@
 // arrived, correction in one step, objections on their task, and the receipts of a statement as one folder.
 // Nothing is booked before the release, and nothing is sent here.
 const ortszeit = require('./zeit.cjs');
+const { tun } = require('./tun.cjs');
 const { tagPruefen } = require('./eingaben.cjs');
 const { nkFrist, nkEinwandBis } = require('./buchhaltung.cjs');
 
@@ -57,6 +58,29 @@ module.exports = function nkversand({ db, all, get, tx, wl, bh, ab, PERSON_NAME 
     const v = get('SELECT * FROM vorgaenge WHERE id = ?', id);
     if (!v) throw new Error('Diese Aufgabe gibt es nicht mehr.');
     return v;
+  }
+
+  // From the draft to the end of the time for objections, and who has the next step (E-31). a: what nkVersand returns.
+  function schritteVon(a, einwaende) {
+    const frei = !!a.gebucht && !a.storniert, n = a.briefe.length, heute = ortszeit.heute();
+    const da = a.briefe.filter((b) => b.dokument_id || b.zugang_am).length, zu = a.briefe.filter((b) => b.zugang_am).length;
+    const teil = (x) => (!frei || !n ? 'offen' : x === n ? 'fertig' : x ? 'teil' : 'offen');
+    const offen = einwaende.filter((e) => e.status !== 'erledigt').length;
+    const bis = a.briefe.map((b) => b.einwand_bis).filter(Boolean).sort().at(-1) ?? null;
+    const schritt = (schluessel, titel, stand, wer, x = {}) => ({ schluessel, titel, stand, wer, tun: tun('nk', { schluessel }), text: null, faellig: null, danach: null, ...x });
+    // Statements from before the receipts were kept: nothing is known about their letters, so nothing is asked for.
+    if (frei && !a.erfasst) return [schritt('entwurf', 'Entwurf', 'fertig', 'du'), schritt('freigabe', 'Freigabe', 'fertig', 'du'),
+      schritt('briefe', 'Briefe', 'entfällt', 'du', { text: 'nicht erfasst' }), schritt('zugang', 'Zugang', 'entfällt', 'draussen', { text: 'nicht erfasst' }),
+      schritt('einwaende', 'Einwände', offen ? 'teil' : 'entfällt', 'du', { text: offen ? `${offen} offen` : null })];
+    const zugegangen = zu === n && n > 0;
+    return [
+      schritt('entwurf', 'Entwurf', 'fertig', 'du'),
+      schritt('freigabe', 'Freigabe', frei ? 'fertig' : 'offen', 'du', { faellig: a.frist, danach: `Mietshaus bucht das Ergebnis auf ${n === 1 ? 'das Konto des Mieters' : `die Konten der ${n} Mieter`}. Verschickt wird nichts.` }),
+      schritt('briefe', 'Briefe', !n && frei ? 'entfällt' : teil(da), 'du', { faellig: a.frist, text: frei && n ? `${da} von ${n} abgelegt` : null, danach: 'Mietshaus schreibt die Briefe und legt sie ab.' }),
+      schritt('zugang', 'Zugang', !n && frei ? 'entfällt' : teil(zu), 'draussen', { faellig: a.frist, text: frei && n ? `${zu} von ${n} zugegangen` : null, danach: 'Stelle die Briefe zu und trage den Tag ein. Er zählt für die Frist.' }),
+      schritt('einwaende', 'Einwände', !n && frei ? 'entfällt' : offen ? 'teil' : zugegangen && bis && bis < heute ? 'fertig' : 'offen', offen ? 'du' : 'wartet',
+        { auf: offen ? null : 'Mieter', text: offen ? `${offen} offen` : bis ? `möglich bis ${tag(bis)}` : null }),
+    ];
   }
 
   return {
@@ -121,7 +145,7 @@ module.exports = function nkversand({ db, all, get, tx, wl, bh, ab, PERSON_NAME 
       const altDaten = alt ? JSON.parse(alt.daten) : null;
       const zeilen = new Map(all(`SELECT b.*, d.datei, d.status AS dok_status FROM abrechnungsbriefe b LEFT JOIN dokumente d ON d.id = b.dokument_id WHERE b.abrechnung_id = ?`, a.id).map((b) => [b.vertrag_id, b]));
       const einwaende = all('SELECT id, titel, status, einwand_am, person_id, einheit_id FROM vorgaenge WHERE abrechnung_id = ? ORDER BY id', a.id).map((v) => ({ ...v, vertrag_id: vertragVon(v, a.daten) }));
-      return {
+      const r = {
         ...abrechnungKurz(a), objekt_id: a.objekt_id, gebucht: a.gebucht, storniert: ab.abrechnungStorniert(a) ? 1 : 0, ersetzt_id: a.ersetzt_id, ersetzt_durch: ersetztDurch(a.id), frist: nkFrist(a.bis),
         // Statements from before the receipts were kept have no rows: nothing is reminded, but the day can be added.
         erfasst: zeilen.size > 0,
@@ -136,6 +160,8 @@ module.exports = function nkversand({ db, all, get, tx, wl, bh, ab, PERSON_NAME 
             einwaende: einwaende.filter((x) => x.vertrag_id === id).map((x) => ({ id: x.id, titel: x.titel, status: x.status, am: x.einwand_am, rechtzeitig: einwandStand(x.einwand_am, b?.zugang_am) })) };
         }),
       };
+      const schritte = schritteVon(r, einwaende);
+      return { ...r, schritte, naechster: r.ersetzt_durch ? null : schritte.find((s) => !['fertig', 'entfällt'].includes(s.stand))?.schluessel ?? null };
     },
 
     // The filed letter of a tenant; a letter made again takes the place of the first one, which stays in the archive.

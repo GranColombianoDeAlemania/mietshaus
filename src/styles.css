@@ -631,9 +631,8 @@ ul.maengel li { display: flex; align-items: center; gap: 6px; color: var(--rot);
 .unterschrift-feld { border: 1px solid var(--line-stark); border-radius: 10px; background: #ffffff; touch-action: none; display: block; width: 100%; height: 150px; cursor: crosshair; }
 .schritte { list-style: none; margin: 0; padding: 0; counter-reset: s; }
 .schritte li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.schritte li .nr { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--line-stark); color: var(--muted); display: flex; align-items: center; justify-content: center; font-weight: 600; flex-shrink: 0; }
-.schritte li.fertig .nr { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--auf-farbe); }
-.schritte li .inhalt { flex: 1; }
+.schritte li .inhalt { flex: 1; min-width: 0; }
+ol.schritte li.jetzt { background: var(--accent-soft); border-radius: var(--radius); padding-left: 10px; padding-right: 10px; }
 .schritte li > .check { flex: none; white-space: nowrap; }
 
 /* Narrow windows: the sidebar gets slimmer and the header drops the object icon. */
@@ -951,15 +950,44 @@ ul.maengel li { display: flex; align-items: center; gap: 6px; color: var(--rot);
 .hinweisbox.fehler { background: var(--rot-bg); }
 /* A repair on its task (E-28): the strip of steps, then quotes, order, invoices as rows. */
 .warntext { color: var(--gelb); }
-.schaden-band { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-.schaden-band li { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; position: relative; font-size: var(--klein-2); color: var(--muted); }
-.schaden-band li + li::before { content: ''; position: absolute; top: 11px; right: calc(50% + 14px); left: calc(-50% + 14px); border-top: 1.5px solid var(--line-stark); }
-.schaden-band .punkt { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line-stark); display: flex; align-items: center; justify-content: center; }
-.schaden-band .fertig, .schaden-band .hand, .schaden-band .jetzt { color: var(--ink); }
-.schaden-band .fertig .punkt { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--auf-farbe); }
-.schaden-band .hand .punkt { background: var(--gelb-bg); border-color: transparent; color: var(--gelb); }
-.schaden-band .jetzt { font-weight: 600; }
-.schaden-band .jetzt .punkt { border-color: var(--accent); border-width: 2px; }
+/* One set of signs for every flow (E-31): the dot of a step, who has it, and the chain. */
+.schrittpunkt { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line-stark); display: inline-flex; align-items: center; justify-content: center; flex: none; vertical-align: middle; color: var(--muted); font-size: var(--klein-3); font-weight: 600; background: var(--panel); }
+.sp-fertig { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--auf-farbe); }
+.sp-hand, .sp-teil { background: var(--gelb-bg); border-color: transparent; color: var(--gelb); }
+.sp-jetzt { border: 2px solid var(--accent); }
+.wer { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 20px; border: 1px solid var(--line-stark); color: var(--ink); font-size: var(--klein-3); font-weight: 500; line-height: 1.5; max-width: 100%; vertical-align: middle; }
+.wer svg { flex: none; }
+.wer-wartet { border-style: dashed; }
+.wer-mietshaus { background: var(--hover); border-color: transparent; }
+.ablauf { container-type: inline-size; margin: 0 0 12px; }
+.kette { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.kette li { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; position: relative; font-size: var(--klein-2); color: var(--muted); }
+.kette li + li::before { content: ''; position: absolute; top: 11px; right: calc(50% + 14px); left: calc(-50% + 14px); border-top: 1.5px solid var(--line-stark); }
+.kette-text { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.kette .stand-fertig, .kette .stand-hand, .kette .stand-teil, .kette .jetzt { color: var(--ink); }
+.kette .jetzt .kette-titel { font-weight: 600; }
+@container (max-width: 560px) {
+  .kette { grid-auto-flow: row; gap: 8px; }
+  .kette li { flex-direction: row; text-align: left; gap: 10px; }
+  .kette li + li::before { top: -9px; left: 10px; right: auto; height: 10px; border-top: 0; border-left: 1.5px solid var(--line-stark); }
+  .kette-text { flex-direction: row; flex-wrap: wrap; gap: 2px 8px; }
+}
+.als-naechstes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 10px 0 0; }
+.als-naechstes .danach { flex-basis: 100%; color: var(--muted); }
+.ablaufgruppen { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 4px 24px; align-items: start; }
+@media (max-width: 900px) { .ablaufgruppen { grid-template-columns: minmax(0, 1fr); } }
+.ablaufgruppen h4 { margin: 6px 0 4px; }
+.ablaufliste { list-style: none; margin: 0; padding: 0; }
+.ablaufliste li + li { border-top: 1px solid var(--line); }
+.ablaufliste button { width: 100%; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 6px; border: 0; background: none; text-align: left; white-space: normal; font-weight: 400; color: var(--ink); }
+.ablaufliste button:hover { background: var(--hover); }
+.ablaufliste .was { flex: 1 1 190px; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.ablaufliste .was b { font-weight: 600; }
+.ablaufliste .wann { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ablauf-erledigt { margin-top: 10px; }
+.ablauf-erledigt summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.folge { color: var(--muted); }
+.folge b { color: var(--ink); }
 .schaden-liste { list-style: none; margin: 0 0 10px; padding: 0; }
 .schaden-liste li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .schaden-liste li > :first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
@@ -1415,6 +1443,9 @@ html:root .overlay:has(.orig-gross), html:root .dialog:has(.orig-gross) { -webki
 :root[data-glas='an'] .dialog {
   background: var(--glas-pop); border-color: var(--glas-rand); -webkit-backdrop-filter: var(--glas-blur); backdrop-filter: var(--glas-blur);
   box-shadow: var(--glas-glanz), var(--schatten-gross); }
+/* Behind a dialog lies the darkened page: grey writing needs a darker grey there (F-112, WCAG 4.5:1). */
+:root[data-glas='an']:not([data-thema='dunkel'], [data-stil='mosaik']) .dialog { --muted: #4b4f4f; }
+:root[data-glas='an'][data-stil='warm']:not([data-thema='dunkel']) .dialog { --muted: #4d4c48; }
 :root[data-glas='an'] .overlay { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 /* nearly solid surfaces: readable figures, no blur */
 :root[data-glas='an'] .panel, :root[data-glas='an'] table, :root[data-glas='an'] .korb-liste, :root[data-glas='an'] .vorgang-eingebettet,
@@ -1808,9 +1839,7 @@ tr.gewaehlt > td:first-child { font-weight: 600; box-shadow: inset 3px 0 var(--a
 .wegblick li button { width: 100%; height: 100%; display: flex; gap: 8px; align-items: flex-start; text-align: left; padding: 8px 10px; white-space: normal; font-weight: 400; }
 .wegblick li button > span { min-width: 0; overflow-wrap: anywhere; }
 .wegblick li .klein { display: block; color: var(--muted); }
-.wegblick li svg { flex: none; margin-top: 2px; color: var(--muted); }
-.wegblick .weg-fertig svg { color: var(--gruen); }
-.wegblick .weg-teil svg { color: var(--gelb); }
+.wegblick li .wer { margin-top: 3px; }
 .wegblick .weg-dran button { border-color: var(--accent); }
 @media (max-width: 900px) { .wegblick ol { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .wegblick ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

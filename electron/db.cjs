@@ -393,7 +393,7 @@ function api(db) {
   // Functions whose first number is a record of this table, whatever the parameter is called (F-127).
   const BEGRENZT_TABELLE = Object.fromEntries(Object.entries({
     konten: 'kontoLoeschen', ratenplaene: 'ratenplanSetzen ratenplanStand', zaehlerstaende: '',
-    buchungen: 'buchungStornieren buchungenPruefen buchungLoeschen zahlungZuordnen zahlungZuordnung rechnungGebucht kautionZuBuchung',
+    buchungen: 'doppelteStornieren buchungStornieren buchungenPruefen buchungLoeschen zahlungZuordnen zahlungZuordnung rechnungGebucht kautionZuBuchung',
     zaehler: 'verbrauch zaehlerstaende', kautionen: 'kautionsbewegungen kautionZinsVorschlag', schluessel: 'schluesselausgabenListe',
     dokumente: 'bildStichworteSetzen dokumenteZusammenfuegbar dokumenteZusammengefuegt kontaktAusSteller kontaktSicherstellen dokumentDuplikat dokumentAehnlich analyseSpeichern analyseFehler analyseZuruecksetzen analyseBeginnen dokumentZuordnen belegAufteilung belegBuchen rechnungWieBisher bekannteBuchen',
     pflichten: 'pflichtErledigen pflichtVerlauf', vorgaenge: 'ablaufSchritte', begehungen: 'begehung begehungMangel',
@@ -906,7 +906,9 @@ function api(db) {
   const vj = verjaehrung({ all, get, wl, PERSON_NAME });
   const kz = kennzahlen({ db, all, get, PERSON_NAME, bh, aw, ab, vw, dl, da, vj });
   const au = automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, ka, einstellungen: basis.einstellungen });
-  const pr = pruefung({ all, get, PERSON_NAME, bh, aw, einstellungen: basis.einstellungen });
+  const dp = require('./doppelt.cjs')({ db, all, get, tx, wl, bh });
+  const lf = require('./laufend.cjs')({ all, get, mw, sch, nv, wj });
+  const pr = pruefung({ all, get, PERSON_NAME, bh, aw, dp, einstellungen: basis.einstellungen });
   // Undoes one entry of the change log: a new record is removed, a change reversed, a deleted record comes back. Only
   // while the record still looks as that entry left it – a later change has to be undone first. A booking is cancelled
   // by a reversing entry (Storno), never deleted.
@@ -1009,7 +1011,7 @@ function api(db) {
   };
 
   const alles = {
-    ...bh, ...za, ...mo, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...sch, ...nv, ...wj, ...vj, ...pr, ...kz, ...basis, ...vorschlaege,
+    ...bh, ...za, ...mo, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...sch, ...nv, ...wj, ...vj, ...dp, ...lf, ...pr, ...kz, ...basis, ...vorschlaege,
     protokollRueckgaengig: rueckgaengig,
     // The notice letter and the hand-over protocol (with the meters and keys of its lists) only from the unit's world (F-060).
     kuendigungDokument: (vertragId, dokumentId) => {

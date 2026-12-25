@@ -13,6 +13,7 @@ import { SYMBOL } from '../icons';
 import { Einstieg } from './Einstieg';
 import { PflichtErledigen, PFLICHT_ZUSTAND } from './Pflichten';
 import { Monatskarte } from './Monatskarte';
+import { Ablaufliste } from './Ablaufliste';
 
 const STUFE: Record<string, [string, string]> = { rot: ['●', 'Jetzt handeln'], orange: ['●', 'Bald / prüfen'], gelb: ['●', 'Chance / Hinweis'] };
 
@@ -83,6 +84,7 @@ export function Uebersicht(props: { modus: Modus; objekte: Row[]; oeffne: (seite
       <div className="nur-gross"><CockpitKpis c={c} weg={weg} /></div>
 
       <Monatskarte modus={props.modus} />
+      <Ablaufliste modus={props.modus} />
 
       <div className="cockpit-raster">
         <div className="panel">

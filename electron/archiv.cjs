@@ -574,7 +574,7 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
 
     dokument: (id) => wl.zugriff('dokument', id) ?? mitDuplikat(mitJson(get(`SELECT d.*, o.bezeichnung AS objekt, e.bezeichnung AS einheit, ${PERSON_NAME} AS person,
         (SELECT b.soll_id FROM buchungen b WHERE b.id = d.buchung_id) AS buchung_konto_id, (SELECT b.datum FROM buchungen b WHERE b.id = d.buchung_id) AS buchung_datum,
-        EXISTS (SELECT 1 FROM buchungen b WHERE b.storno_von = d.buchung_id) AS buchung_storniert, ${ZAHLWEG('d.buchung_id')} AS zahlweg, ${AUSZUG_AM('d.buchung_id')} AS auszug_am
+        EXISTS (SELECT 1 FROM buchungen b WHERE b.storno_von = d.buchung_id) AS buchung_storniert, ${ZAHLWEG('d.buchung_id')} AS zahlweg, ${AUSZUG_AM('d.buchung_id')} AS auszug_am, ${UEBERWEISUNG_AM('d.id')} AS ueberweisung_am
       FROM dokumente d LEFT JOIN objekte o ON o.id = d.objekt_id LEFT JOIN einheiten e ON e.id = d.einheit_id
       LEFT JOIN personen p ON p.id = d.person_id WHERE d.id = ?`, id))),
 
