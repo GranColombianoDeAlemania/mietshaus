@@ -190,7 +190,7 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Klicktest für das Release (Version 0.38.0, voll):** 149 Seiten, 1103 Knöpfe, 219 Dialoge, 0 Fehler; am Handy 114 Seiten auf Breite gemessen, keine zu breit (vorher 12 Fehler).
 - **Nicht im Klicktest:** der Angebotsvergleich, denn dessen Beispieldaten enthalten keine Angebote. Belegt ist er durch den Testlauf (E-24) und von Hand im Browser.
 
-## Posteingang: Schreiben erkennen, Original daneben, nächste Schritte (E-25, 2026-12-24, nicht veröffentlicht)
+## Posteingang: Schreiben erkennen, Original daneben, nächste Schritte (E-25, 2026-12-24, veröffentlicht mit 0.39.0)
 - **Neu:** elf Briefarten mit Frist, Person und Wohnung; Original neben dem Formular mit Zoom, Drehen und „Groß“; Fundstelle beim Überfahren; „Bitte prüfen“ mit Grund; E-Mail-Text bleibt erhalten; „Nächste Schritte“.
 - **Behoben:** F-088 bis F-094.
 - **Trefferquote der Briefart, alte Regeln gegen ersten Lauf der neuen:**
@@ -211,7 +211,7 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Klicktest (Auswahl, mit Postfach, Archiv, Rechnungen):** 0 Fehler.
 - **Nicht geprüft:** echte Schreiben, Zwei-Finger-Zoom auf einem echten Gerät, Empfang über ein echtes E-Mail-Postfach, Lesen über die Claude-Verbindung.
 
-## Monatsablauf: Kontoauszug, Rückstand, Mahnung (E-26, 2026-12-24, nicht veröffentlicht)
+## Monatsablauf: Kontoauszug, Rückstand, Mahnung (E-26, 2026-12-24, veröffentlicht mit 0.39.0)
 - **Neu:** weitere Zahler je Mieter mit Kennung; ein Kontoauszug für mehrere Miethäuser; offene Umsätze bleiben stehen; „Nicht buchen“; Gebühr der Rücklastschrift weiterberechnen; Mahnlauf über alle Häuser mit Ablage jedes Schreibens, Warnung bei altem Kontostand und „Zurücknehmen“; Mahngebühren in den Einstellungen; Monatskarte im Cockpit; Hinweis auf zwei Monatsmieten.
 - **Behoben:** F-095 bis F-100. Am wichtigsten ist F-095: Zahlungen wurden für den falschen Mieter als „sicher“ vorgeschlagen.
 - **Handgriffe (Klick, Auswahl oder Eingabe je eins):** ein Haus, 10 Umsätze, 3 Mahnungen, bis zur gespeicherten Sammel-PDF: vorher 14 (15 mit dem überflüssigen „Alle sicheren buchen“), jetzt 15. Der eine Handgriff mehr ist „Alle drucken“; dafür liegt jedes Schreiben beim Mieter im Archiv, was vorher gar nicht geschah. Wer nur ablegt, braucht 13. Bei mehreren Häusern am selben Konto entfallen Einlesen und Mahnlauf für jedes weitere Haus. Gezählt, keine Zeit gemessen.
@@ -221,7 +221,7 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Nicht geprüft:** Auszüge einer echten Bank (Wortlaut der Gebühr und der Kennungen ist angenommen), Ablage als PDF in der Mac-App (im Browser wird HTML abgelegt), WEG-Mahnlauf im Browser, die Stile klassisch und warm sowie dunkel.
 - **Offen notiert:** Das Zählerfoto öffnet sich in einem neuen Tab; das gehört zur Zählerablesung.
 
-## Mieterwechsel: Kündigung bis Kaution und Neuvermietung (E-27, 2026-12-24, nicht veröffentlicht)
+## Mieterwechsel: Kündigung bis Kaution und Neuvermietung (E-27, 2026-12-24, veröffentlicht mit 0.39.0)
 - **Neu:** eine Schrittliste mit Fristen, die sich selbst abhakt und eine Aufgabe führt; geführte Kautionsabrechnung mit Freigabe, Schreiben, Überweisungsdatei und „Zurücknehmen“; Einbehalt aus der letzten Nachzahlung; Angebot mit den Werten des Vormieters; Zustand beim Einzug mit Foto neben jedem Raum; Wohnungsgeberbestätigung nach dem Einzug abgelegt; „Alle Räume in Ordnung“.
 - **Behoben:** F-101 bis F-111. Am wichtigsten ist F-105: Die Verrechnung der Kaution kam nie auf dem Mieterkonto an.
 - **Handgriffe (Klick, Auswahl oder Eingabe je eins):**
@@ -241,7 +241,7 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Nicht geprüft:** Ablage als PDF in der Mac-App (im Browser wird HTML abgelegt), die Überweisungsdatei bei einer echten Bank, Unterschrift mit dem Finger auf einem echten Handy.
 - **Offen:** F-112 (blasse graue Schrift in Fenstern mit Glas, hell); eine Rechtsfrage und eine Frage für den Steuerberater, siehe E-27. Das Zählerfoto öffnet sich weiter in einem neuen Tab.
 
-## Schaden: Meldung, Angebot, Auftrag, Rechnung, Zahlung (E-28, 2026-12-25, nicht veröffentlicht)
+## Schaden: Meldung, Angebot, Auftrag, Rechnung, Zahlung (E-28, 2026-12-25, veröffentlicht mit 0.39.0)
 - **Neu:** Jede Reparatur zeigt in ihrer Aufgabe einen Streifen mit sechs Schritten, der sich selbst abhakt. Dazu Angebote mit „Annehmen“, Auftrag mit Termin im Kalender, Rechnungen zuordnen, buchen und überweisen, Rückfrage bei einer Rechnung über dem Auftrag, Versicherungsfall, Wertgrenze der WEG, Hinweis zur Bauabzugsteuer. Fünf Schreiben sind aus der Aufgabe vorausgefüllt und lassen sich dort ablegen.
 - **Zahlungen:** Rechnungen, Buchungen und die Aufgabe unterscheiden „vom Konto abgebucht am …“ und „von Hand gebucht, noch nicht auf dem Kontoauszug“. Der Auszug bestätigt eine Handbuchung, statt sie zu wiederholen.
 - **Behoben:** F-113 bis F-119. Am wichtigsten ist F-113: Von Hand gebuchte Rechnungen standen nach dem Kontoauszug doppelt in den Kosten.
@@ -263,7 +263,7 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Nicht geprüft:** Ablage als PDF in der Mac-App (im Browser wird HTML abgelegt), die Überweisungsdatei bei einer echten Bank, die übrigen Stile.
 - **Offen:** zwei Fragen für den Steuerberater, siehe E-28.
 
-## Betriebskosten: Belege bis Abrechnung, Versand und Widerspruch (E-29, 2026-12-25, nicht veröffentlicht)
+## Betriebskosten: Belege bis Abrechnung, Versand und Widerspruch (E-29, 2026-12-25, veröffentlicht mit 0.39.0)
 - **Neu:** Eine Abrechnung ist erst Entwurf, dann freigegeben. Die Freigabe bucht und legt je Mieter den Brief in die Akte. „Versand und Zugang“ hält Tag und Weg je Mieter fest und zeigt, bis wann Einwände möglich sind. „Korrigieren…“ zeigt alt und neu, storniert die alte Buchung und bucht die neue. Ein Einwand hängt als Aufgabe an der Abrechnung, die Antwort ist vorausgefüllt. Die Belegmappe sammelt alle Rechnungen nach Kostenart. Kosten einer einzelnen Wohnung kann man auf Wunsch nur ihr zuordnen.
 - **Behoben:** F-120 bis F-125. Am wichtigsten sind F-123 (Zinsen zu früh) und F-125 (Steuerpaket der anderen Welt).
 - **Handgriffe bei drei Mietern (Klick, Auswahl oder Eingabe je eins):**
@@ -282,7 +282,7 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Klicktest (Auswahl):** 0 Fehler. Er berechnet eine Abrechnung und erzeugt das PDF; Freigabe, Zugang und Korrektur spielt er nicht durch.
 - **Nicht geprüft:** Ablage als PDF und Speichern der Belegmappe in der Mac-App, die übrigen Stile.
 
-## WEG-Jahr: Abrechnung bis Protokoll (E-30, 2026-12-25, nicht veröffentlicht)
+## WEG-Jahr: Abrechnung bis Protokoll (E-30, 2026-12-25, veröffentlicht mit 0.39.0)
 - **Neu:** Eine Leiste zeigt je WEG, wo das Jahr steht. Abrechnung und Wirtschaftsplan kommen mit einem Klick und fertigem Beschlussvorschlag auf die Tagesordnung oder in einen Umlaufbeschluss. Je Eigentümer liegt ein PDF in der Akte, die Versandliste hält Tag und Weg fest. Gebucht wird erst mit Beschluss. Eine Korrektur bucht nach neuem Beschluss nur den Unterschied. Vor der Abrechnung meldet eine Prüfung fehlende Sollstellungen und offene Bankbewegungen.
 - **Behoben:** F-126 bis F-135. Am wichtigsten sind F-126 und F-127: Benutzer mit Zugang nur zu einer Welt kamen an Daten der anderen.
 - **Handgriffe bei drei Einheiten (Klick, Auswahl oder Eingabe je eins; Versammlung schon angelegt):**
