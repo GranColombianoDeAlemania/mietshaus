@@ -3,6 +3,21 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.40.0',
+    punkte: [
+      'Abläufe: Vor jedem Schritt steht, wer dran ist: du im Programm, du außerhalb, Mietshaus oder jemand anders. Darunter steht der nächste Schritt mit Frist.',
+      'Cockpit: Laufende Abläufe stehen in drei Gruppen: „Für dich“, „Wartet auf andere“ und „Von Mietshaus erledigt“.',
+      'Kontoauszug: Dateien von DKB, ING, Deutscher Bank, Sparkasse, Volksbank und N26 werden besser gelesen, ebenso Rücklastschriften, Sammelbuchungen und ZIP-Dateien.',
+      'Übergabeprotokoll: Es speichert sich laufend selbst, eine Unterschrift sofort. Am Handy bleibt die Unterschrift auch beim Drehen und bei einer Unterbrechung erhalten.',
+      'Kaution: Sind Ansprüche wegen Schäden verjährt, sagt die App, dass du gegen eine Barkaution oft noch aufrechnen kannst.',
+      'Schadensakte: Ein Hinweis sagt, wie du die Erstattung der Versicherung für die Steuer buchst.',
+      'Prüfbericht: Er findet Zahlungen, die von Hand und noch einmal über den Kontoauszug gebucht wurden. Eine davon stornierst du mit einem Klick und einer Rückfrage.',
+      'Sicherheit: Der Prüfbericht zeigt nur noch Punkte aus der Welt, in der du gerade bist, also Privat oder WEG.',
+      'E-Mail: Fehlermeldungen sagen auf Deutsch, was zu tun ist. Lehnt der Mailserver einen Empfänger ab, wird er genannt.',
+      'Mac-App: Fotos und Nachweise bei Zählern, Inventar, Pflichten und Begehungen lassen sich wieder öffnen. Geöffnete Dokumente heißen nach ihrem Titel.',
+    ],
+  },
+  {
     version: '0.39.0',
     punkte: [
       'Sicherheit: Wer nur für Privat oder nur für WEG freigegeben ist, kommt jetzt auch auf Umwegen nicht mehr an Daten der anderen Welt.',

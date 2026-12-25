@@ -302,7 +302,7 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Klicktest (Auswahl):** 0 Fehler. Beschluss, Versand, Umlauf und Korrektur spielt er nicht durch.
 - **Nicht geprüft:** Ablage als PDF in der Mac-App (im Browser wird HTML abgelegt), die übrigen Stile.
 
-## Wer macht welchen Schritt (E-31, 2026-12-25, noch nicht veröffentlicht)
+## Wer macht welchen Schritt (E-31, 2026-12-25, veröffentlicht mit 0.40.0)
 - **Neu:** Mieterwechsel, Reparatur, Betriebskosten, WEG-Jahr, Umlaufbeschluss, Post, Monatskarte und Jahreswechsel zeigen dieselben Zeichen, Punkte und Wörter. Darunter steht der nächste Schritt mit Frist und dem, was Mietshaus danach tut. Das Cockpit sammelt die laufenden Abläufe in drei Gruppen. Vor dem Buchen, Freigeben und Stornieren steht, was passiert und ob es sich zurücknehmen lässt.
 - **Behoben:** F-112, F-136, F-137. F-137 betrifft auch die veröffentlichte 0.39.0.
 - **Im Browser durchgespielt, erfundene Daten:** Cockpit in beiden Welten, Reparatur, Rechnung im Postfach, Betriebskosten bis zur Freigabe (drei Nachzahlungen, 1.800 €), Umlaufbeschluss, WEG-Jahr, Mieterwechsel, Kautionsabrechnung, eine Doppelbuchung über 240 € storniert. Cockpit, WEG-Jahr und Reparatur bei 375 px. Cockpit dunkel im Stil Warm und hell im Stil Mosaik; Kontrast der neuen Liste in allen sechs Kombinationen gerechnet, mindestens 5,7.
@@ -310,7 +310,7 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Klicktest (Auswahl):** 0 Fehler, 149 Seiten, 585 Knöpfe. Danach geändert: ein Zeichen im Mieterwechsel, durch einen Test gedeckt. Läuft jetzt in Teilen, gut 6 Minuten.
 - **Nicht geprüft:** ob die Zeichen die Arbeit wirklich beschleunigen (nichts gemessen), Mac-App, echtes Handy, Mieterwechsel und Betriebskosten in den übrigen Stilen.
 
-## Offene Punkte abgearbeitet (E-32, 2026-12-25, noch nicht veröffentlicht)
+## Offene Punkte abgearbeitet (E-32, 2026-12-25, veröffentlicht mit 0.40.0)
 - **Behoben:** F-138 bis F-147. Am wichtigsten: Kontoauszüge mehrerer Banken (F-138, F-140) und verlorene Unterschriften am Handy (F-145).
 - **Neu:** Hinweise zu Aufrechnung und Versicherungserstattung, Übergabeprotokoll speichert sich selbst.
 - **Mac-App:** als Paket gebaut (Stand vor F-142 und F-147) und mit erfundenen Daten durchgespielt: PDF sichern, ablegen und öffnen, Belegmappe, Steuerpaket, Sicherung, Texterkennung. In Ordnung.
