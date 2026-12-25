@@ -1,12 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Tabs } from '../ui';
 import { call, datum, diesesJahr, euro, fehler, parseCent, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
-import { zahlungsAbsender, alsPdf, bericht, esc, tabelle, empfaengerVon } from '../dokument';
-import { wiplEinzel } from '../abrechnungDocs';
-import { Gespeichert } from './NkAbrechnung';
-import { bestaetigen } from '../frage';
+import { BeschlussWeg, GespeicherteWeg, Einzelversand, WegBlick, wegOeffnenWunsch, wegSichern } from './WegJahr';
 
 const cent2 = (ct: number) => (ct / 100).toFixed(2).replace('.', ',');
 
@@ -25,13 +22,34 @@ export function Wirtschaftsplan(props: { objekt: Row }) {
   const [einnahmen, setEinnahmen] = useState<{ bezeichnung: string; betrag: string }[]>([]);
   const [ausfall, setAusfall] = useState('0');
   const [rundung, setRundung] = useState(100);
-  const [schwelle, setSchwelle] = useState('5,00');
+  const [offen, setOffen] = useState<number | null>(null);
+  const [korrektur, setKorrektur] = useState(false);
+  const [stand, setStand] = useState(0);
+  const wieder = useRef<{ jahr: number; ab: string; eingabe: Row | null } | null>(null);
   const [gespeichert, ladeGespeichert] = useLoad<Row[]>(() => call('abrechnungen', props.objekt.id, 'wipl'), [props.objekt.id]);
 
+  const geaendert = () => { setStand((x) => x + 1); ladeGespeichert(); };
+
+  // The inputs of a saved plan; false when none is waiting for this year.
+  function einsetzen() {
+    const x = wieder.current;
+    if (!x) return false;
+    setAb(x.ab);
+    const e = x.eingabe;
+    if (e) { setPlan(e.plan); setRuecklage(e.ruecklage); setEinnahmen(e.einnahmen); setAusfall(e.ausfall); setRundung(e.rundung); }
+    return !!e;
+  }
   useEffect(() => {
-    if (vorschlag) setPlan(Object.fromEntries(vorschlag.map((v) => [v.konto_id, cent2(v.vorjahr_ct)])));
-    setAb(`${jahr}-01-01`);
+    if (!vorschlag) return;
+    const x = wieder.current;
+    if (x?.jahr === jahr) { if (einsetzen()) return; } else setAb(`${jahr}-01-01`);
+    setPlan(Object.fromEntries(vorschlag.map((v) => [v.konto_id, cent2(v.vorjahr_ct)])));
   }, [vorschlag]);
+  function jahrWaehlen(j: number) {
+    wieder.current = null;
+    setJahr(j); setW(null); setOffen(null); setMeldung('');
+    if (schritt === 'verteilen' || schritt === 'uebernahme') setSchritt('ansaetze');
+  }
 
   const summe = Object.values(plan).reduce((s, v) => s + parseCent(v), 0);
 
@@ -41,47 +59,50 @@ export function Wirtschaftsplan(props: { objekt: Row }) {
       setW(await call('wirtschaftsplanBerechnen', props.objekt.id, jahr,
         Object.entries(plan).map(([k, v]) => ({ konto_id: Number(k), betrag_ct: parseCent(v) })), parseCent(ruecklage), mea,
         { einnahmen: einnahmen.map((e) => ({ bezeichnung: e.bezeichnung, betrag_ct: parseCent(e.betrag) })), ausfall_prozent: Number(ausfall.replace(',', '.')) || 0, rundung }));
+      setOffen(null); setMeldung('');
       setSchritt('verteilen');
     } catch (e) {
       fehler(e);
     }
   }
 
-  async function pdf() {
+  async function speichern() {
     if (!w) return;
-    const einst = await call('einstellungen');
-    const absender = zahlungsAbsender(einst, props.objekt);
-    const gesamt = bericht(`Wirtschaftsplan ${jahr}`, props.objekt.bezeichnung,
-      tabelle(['Kostenart', 'Schlüssel', '#rBetrag'], w.posten.map((p: Row) => [esc(p.label), esc(p.schluessel), `#r${euro(p.gesamt_ct)}`]),
-        { summe: ['Summe Kosten', '', `#r${euro(w.summe_ct)}`] }) +
-      `<p>Zuführung zur Erhaltungsrücklage: <b>${euro(w.ruecklage_ct)}</b></p>` +
-      tabelle(['Einheit', 'Eigentümer', '#rKosten', '#rRücklage', '#rHausgeld mtl.'],
-        w.zeilen.map((z: Row) => [esc(z.einheit.bezeichnung), esc(z.eigentum?.name ?? '–'), `#r${euro(z.kosten_ct)}`, `#r${euro(z.ruecklage_ct)}`, `#r${euro(z.monat_hausgeld_ct)}`])));
-    const seiten = [gesamt];
-    for (const z of w.zeilen.filter((z: Row) => z.eigentum)) seiten.push(wiplEinzel(w, z, absender, props.objekt, await empfaengerVon(z.eigentum), ab));
-    await alsPdf(seiten, `Wirtschaftsplan ${props.objekt.bezeichnung} ${jahr}`);
+    try {
+      const eingabe = { plan, ruecklage, einnahmen, ausfall, rundung };
+      const id = await wegSichern(props.objekt, 'wipl', `${w.jahr}-01-01`, `${w.jahr}-12-31`, { ...w, ab, eingabe }, await call('abrechnungen', props.objekt.id, 'wipl'));
+      if (!id) return;
+      setOffen(id); setKorrektur(false); setMeldung('Gespeichert. Am Hausgeld ändert sich noch nichts.');
+      geaendert();
+    } catch (e) {
+      fehler(e);
+    }
   }
 
-  async function uebernehmen() {
-    if (!w) return;
-    // Only changes above the threshold are applied; smaller ones keep the current amount (fewer standing orders to change).
-    const grenze = parseCent(schwelle);
-    const liste = w.zeilen.filter((z: Row) => z.eigentum && (z.aktuell_ct == null || Math.abs(z.monat_hausgeld_ct - z.aktuell_ct) >= grenze))
-      .map((z: Row) => ({ vertrag_id: z.eigentum.id, hausgeld_ct: z.monat_hausgeld_ct, ruecklage_ct: z.monat_ruecklage_ct }));
-    const n = await call('anpassungenAnwenden', 'weg', ab, 'wirtschaftsplan', liste);
-    await call('abrechnungSpeichern', props.objekt.id, 'wipl', `${jahr}-01-01`, `${jahr}-12-31`, `Wirtschaftsplan ${jahr}`, { ...w, ab });
-    ladeGespeichert();
-    setMeldung(`Neues Hausgeld für ${n} Eigentümer ab ${datum(ab)} hinterlegt.`);
+  async function oeffnen(id: number) {
+    try {
+      const g = await call('abrechnungLaden', id);
+      const d = g.daten, j = Number(g.von.slice(0, 4));
+      // The figures typed in then come back too, so a correction does not start from scratch.
+      wieder.current = { jahr: j, ab: d.ab ?? `${j}-01-01`, eingabe: d.eingabe ?? null };
+      setW(d); setOffen(id); setKorrektur(false); setMeldung(''); setSchritt('uebernahme');
+      if (j === jahr) einsetzen(); else setJahr(j);
+    } catch (e) {
+      fehler(e);
+    }
   }
+  useEffect(() => { const id = wegOeffnenWunsch(); if (id) oeffnen(id); }, []);
 
   return (
     <section>
       <div className="toolbar">
         <h1>Wirtschaftsplan</h1>
         <span className="spacer" />
-        <label>Jahr <input className="kurz num" type="number" value={jahr} onChange={(e) => setJahr(Number(e.target.value))} /></label>
+        <label>Jahr <input className="kurz num" type="number" value={jahr} onChange={(e) => jahrWaehlen(Number(e.target.value))} /></label>
       </div>
-      <Tabs tabs={[['ansaetze', '1 Ansätze'], ['einnahmen', '2 Einnahmen & Rücklage'], ['verteilen', '3 Verteilen'], ['uebernahme', '4 Briefe & Übernahme']]} value={schritt} onChange={setSchritt} />
+      {jahr > 2000 && <WegBlick objekt={props.objekt} jahr={Math.min(jahr, diesesJahr()) - 1} stand={stand} />}
+      {korrektur && <p className="hinweisbox">Ändere die Ansätze, verteile neu und speichere. Daraus wird eine Korrektur, die alte Fassung bleibt lesbar.</p>}
+      <Tabs tabs={[['ansaetze', '1 Ansätze'], ['einnahmen', '2 Einnahmen & Rücklage'], ['verteilen', '3 Verteilen'], ['uebernahme', '4 Speichern & Beschluss']]} value={schritt} onChange={setSchritt} />
       {schritt === 'ansaetze' && (
         <>
           <p className="hinweis klein">Vorgeschlagen sind die tatsächlichen Kosten des Vorjahres. Nur die Spalte „Ansatz“ ist zu bearbeiten; eine pauschale Anpassung in Prozent gilt für alle Zeilen.</p>
@@ -145,18 +166,18 @@ export function Wirtschaftsplan(props: { objekt: Row }) {
       {schritt === 'verteilen' && !w && <p className="hinweis">Erst in Schritt 2 „Auf Eigentümer verteilen“.</p>}
       {schritt === 'uebernahme' && (w ? (
         <div className="block">
-          <p className="hinweis klein">Beschlossen werden nur die Vorschüsse (§ 28 Abs. 1 WEG). Erst nach dem Beschluss das neue Hausgeld übernehmen; Änderungen unter dem Schwellenwert bleiben beim bisherigen Betrag.</p>
-          <div className="toolbar">
-            <label>Gültig ab <input type="date" value={ab} onChange={(e) => setAb(e.target.value)} /></label>
-            <label>nur übernehmen ab Abweichung (€) <input className="kurz num" value={schwelle} onChange={(e) => setSchwelle(e.target.value)} /></label>
+          {!offen && <div className="toolbar">
+            <label>Neues Hausgeld gilt ab <input type="date" value={ab} onChange={(e) => setAb(e.target.value)} /></label>
             <span className="spacer" />
-            {meldung && <span className="meldung">{meldung}</span>}
-            <button onClick={pdf}>Als PDF</button>
-            <button className="primary" onClick={async () => await bestaetigen('Neues Hausgeld für die Eigentümer hinterlegen? Erst nach Beschluss sinnvoll.') && uebernehmen()}>Hausgeld übernehmen</button>
-          </div>
+            <button className="primary" disabled={!ab} onClick={speichern}>Speichern</button>
+          </div>}
+          {offen && <p className="hinweis">Wirtschaftsplan {w.jahr}: Das neue Hausgeld gilt ab {datum(ab)}.{' '}{meldung && <span className="meldung">{meldung}</span>}</p>}
+          {!offen && <p className="hinweis klein">Wer im Planjahr kauft oder verkauft, bekommt eine eigene Einzelaufstellung für seine Zeit.</p>}
+          {offen && <BeschlussWeg id={offen} objekt={props.objekt} stand={stand} onGeaendert={geaendert} onKorrigieren={() => { setOffen(null); setKorrektur(true); setSchritt('ansaetze'); }} onOeffnen={oeffnen} />}
+          {offen && <Einzelversand id={offen} objekt={props.objekt} stand={stand} titel="Wirtschaftsplan einzeln verschicken oder drucken" onGeaendert={geaendert} />}
         </div>
       ) : <p className="hinweis">Erst in Schritt 2 „Auf Eigentümer verteilen“.</p>)}
-      <Gespeichert liste={gespeichert} onOpen={(d) => { setW(d); if (d.ab) setAb(d.ab); }} />
+      <GespeicherteWeg liste={gespeichert} offen={offen} onOpen={oeffnen} />
     </section>
   );
 }

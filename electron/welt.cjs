@@ -46,6 +46,9 @@ module.exports = function welt({ get }) {
         const r = get(`SELECT objekt_id, projekt_id${art === 'dokument' ? ', welt' : ''} FROM ${t} WHERE id = ?`, id);
         return r ? (r.projekt_id != null ? von('projekt', r.projekt_id) : r.objekt_id != null ? von('objekt', r.objekt_id) : r.welt ?? null) : null;
       }
+      case 'versammlung': return von('objekt', get('SELECT objekt_id FROM versammlungen WHERE id = ?', id)?.objekt_id);
+      case 'top': return von('versammlung', get('SELECT versammlung_id FROM tops WHERE id = ?', id)?.versammlung_id);
+      case 'umlauf': return von('objekt', get('SELECT objekt_id FROM umlaufbeschluesse WHERE id = ?', id)?.objekt_id);
       default: return null;
     }
   }

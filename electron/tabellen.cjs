@@ -39,7 +39,7 @@ const TABLES = Object.assign(Object.create(null), {
   ablaeufe: ['titel', 'anlass', 'schritte'],
   inventar: ['objekt_id', 'einheit_id', 'bezeichnung', 'kategorie', 'hersteller', 'modell', 'seriennr', 'kaufdatum', 'preis_ct', 'garantie_bis',
     'nutzungsdauer_jahre', 'dokument_id', 'buchung_id', 'foto_id', 'abgang_am', 'abgang_art', 'notiz'],
-  versammlungen: ['objekt_id', 'datum', 'uhrzeit', 'ort', 'art', 'einladung_am', 'leitung', 'protokoll', 'notiz', 'ende', 'einladung_weg', 'virtuell'],
+  versammlungen: ['objekt_id', 'datum', 'uhrzeit', 'ort', 'art', 'einladung_am', 'leitung', 'protokoll', 'notiz', 'ende', 'einladung_weg', 'virtuell', 'ermaechtigung_id'],
   tops: ['versammlung_id', 'nr', 'titel', 'erlaeuterung', 'beschlussvorschlag', 'abstimmungsart', 'ja', 'nein', 'enthaltung', 'ergebnis', 'beschluss_id', 'mehrheit'],
   beschluesse: ['objekt_id', 'nr', 'datum', 'art', 'titel', 'text', 'ergebnis', 'status', 'vermerk', 'ort', 'gericht'],
   rollen: ['objekt_id', 'person_id', 'rolle', 'von', 'bis', 'notiz'],

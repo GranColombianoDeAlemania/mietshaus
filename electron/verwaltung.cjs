@@ -28,7 +28,7 @@ const vortag = (iso) => {
 // Rent changes that do not count for waiting periods and caps: modernisation (§ 559) and operating costs (§ 560).
 const NICHT_ZAEHLEND = "('modernisierung','nk_anpassung','wirtschaftsplan')";
 
-module.exports = function verwaltung({ db, all, get, tx, PERSON_NAME, bh }) {
+module.exports = function verwaltung({ db, all, get, tx, PERSON_NAME, bh, wl }) {
   const kautionStand = (kautionId, bis = '9999-12-31') => get(`SELECT
       coalesce(sum(CASE WHEN art IN ('einzahlung','zinsen') THEN betrag_ct ELSE -betrag_ct END), 0) AS s
     FROM kautionsbewegungen WHERE kaution_id = ? AND datum <= ?`, kautionId, bis).s;
@@ -234,9 +234,11 @@ module.exports = function verwaltung({ db, all, get, tx, PERSON_NAME, bh }) {
 
     // ---------- owners' association ----------
     stimmen,
-    versammlung: (id) => {
-      const v = get('SELECT * FROM versammlungen WHERE id = ?', id);
-      return v ? { ...v, tops: all('SELECT * FROM tops WHERE versammlung_id = ? ORDER BY nr', id) } : null;
+    versammlung: (versammlungId) => {
+      wl.zugriff('versammlung', versammlungId);
+      const v = get('SELECT * FROM versammlungen WHERE id = ?', versammlungId);
+      const verbote = all('SELECT s.top_id, s.person_id, s.grund FROM top_stimmverbote s JOIN tops t ON t.id = s.top_id WHERE t.versammlung_id = ?', versammlungId);
+      return v ? { ...v, tops: all('SELECT * FROM tops WHERE versammlung_id = ? ORDER BY nr, id', versammlungId).map((t) => ({ ...t, stimmverbote: verbote.filter((s) => s.top_id === t.id) })) } : null;
     },
     // Records the vote on an agenda item and enters an adopted or rejected resolution in the register. Majorities:
     // einfach – more yes than no (§ 25 Abs. 1); doppelt – more than two thirds of the votes cast and more than half of all
@@ -244,6 +246,7 @@ module.exports = function verwaltung({ db, all, get, tx, PERSON_NAME, bh }) {
     // cast (§ 23 Abs. 1a, meetings online only); allstimmig – every owner yes. Abstentions are no votes cast.
     // The register is a record: a new vote never overwrites an entry – it gets a new number and the old one a note.
     topBeschliessen: (topId) => tx(() => {
+      wl.zugriff('top', topId);
       const t = get('SELECT t.*, v.objekt_id, v.datum, v.ort FROM tops t JOIN versammlungen v ON v.id = t.versammlung_id WHERE t.id = ?', topId);
       const ja = t.ja ?? 0, nein = t.nein ?? 0, enth = t.enthaltung ?? 0;
       if (!ja && !nein && !enth) throw new Error('Keine Stimmen erfasst – bitte die Stimmen der Anwesenden eintragen.');
@@ -276,16 +279,30 @@ module.exports = function verwaltung({ db, all, get, tx, PERSON_NAME, bh }) {
         `Ja ${ja}, Nein ${nein}, Enthaltung ${enth}.${grund} Das Ergebnis wurde vom Versammlungsleiter festgestellt und verkündet.`;
       const alt = t.beschluss_id ? get('SELECT * FROM beschluesse WHERE id = ?', t.beschluss_id) : null;
       if (alt?.status === 'angefochten') throw new Error(`Beschluss Nr. ${alt.nr} ist angefochten – das Ergebnis lässt sich nicht mehr ändern.`);
+      // A statement booked or a plan applied on this resolution: the new result must not take the ground from under it.
+      const a = t.abrechnung_id ? get('SELECT * FROM abrechnungen WHERE id = ?', t.abrechnung_id) : null;
+      if (a?.gebucht && alt && a.beschluss_id === alt.id && ergebnis !== 'angenommen')
+        throw new Error(`Auf Beschluss Nr. ${alt.nr} ist schon gebucht. Mit diesen Stimmen wäre er abgelehnt – prüfe die Stimmen oder mach zuerst die Buchung rückgängig.`);
       const nr = beschlussNr(t.objekt_id);
       const bid = Number(db.prepare(`INSERT INTO beschluesse (objekt_id, nr, datum, art, titel, text, ergebnis, ort) VALUES (?, ?, ?, 'versammlung', ?, ?, ?, ?)`)
         .run(t.objekt_id, nr, t.datum, t.titel, text.trim(), ergebnis, t.ort ?? null).lastInsertRowid);
       if (alt) db.prepare(`UPDATE beschluesse SET status = 'aufgehoben', vermerk = trim(coalesce(vermerk, '') || ' ' || ?) WHERE id = ?`)
         .run(`Ergebnis berichtigt am ${ortszeit.heute().split('-').reverse().join('.')}: ersetzt durch Nr. ${nr}.`, alt.id);
       db.prepare('UPDATE tops SET beschluss_id = ?, ergebnis = ? WHERE id = ?').run(bid, ergebnis, topId);
+      // The statement or plan of this item is adopted with it (E-30).
+      if (a && (!a.gebucht || a.beschluss_id === alt?.id)) {
+        if (ergebnis === 'angenommen') db.prepare('UPDATE abrechnungen SET beschluss_id = ? WHERE id = ?').run(bid, a.id);
+        else if (alt && a.beschluss_id === alt.id) db.prepare('UPDATE abrechnungen SET beschluss_id = NULL WHERE id = ?').run(a.id);
+      }
       return ergebnis;
     }),
     // Vote per owner: stores each owner's vote (with votes and shares), the totals, and enters the resolution.
+    // Where the attendance is recorded, only who is present or represented votes; nobody votes on an item they are barred
+    // from (§ 25 Abs. 4 WEG).
     topStimmenSpeichern: (topId, art, liste) => tx(() => {
+      wl.zugriff('top', topId);
+      const da = new Set(all('SELECT person_id FROM versammlung_anwesend WHERE versammlung_id = (SELECT versammlung_id FROM tops WHERE id = ?)', topId).map((x) => x.person_id));
+      const verbot = new Set(all('SELECT person_id FROM top_stimmverbote WHERE top_id = ?', topId).map((x) => x.person_id));
       const t = get('SELECT t.*, v.objekt_id, v.datum FROM tops t JOIN versammlungen v ON v.id = t.versammlung_id WHERE t.id = ?', topId);
       const st = new Map(stimmen(t.objekt_id, art, t.datum).map((x) => [x.person_id, x]));
       db.prepare('DELETE FROM top_stimmen WHERE top_id = ?').run(topId);
@@ -293,14 +310,28 @@ module.exports = function verwaltung({ db, all, get, tx, PERSON_NAME, bh }) {
       for (const { person_id, wahl } of liste ?? []) {
         const x = st.get(person_id);
         if (!x || !sum.hasOwnProperty(wahl)) continue;
+        if (verbot.has(person_id)) throw new Error(`${x.name} darf über diesen Punkt nicht abstimmen (Stimmverbot).`);
+        if (da.size && !da.has(person_id)) throw new Error(`${x.name} ist weder anwesend noch vertreten. Trage das zuerst bei der Anwesenheit ein.`);
         db.prepare('INSERT INTO top_stimmen (top_id, person_id, wahl, stimmen, mea) VALUES (?, ?, ?, ?, ?)').run(topId, person_id, wahl, x.stimmen, x.mea);
         sum[wahl] += x.stimmen;
       }
       db.prepare('UPDATE tops SET abstimmungsart = ?, ja = ?, nein = ?, enthaltung = ? WHERE id = ?').run(art, sum.ja, sum.nein, sum.enthaltung, topId);
     }),
-    topStimmen: (topId) => all('SELECT * FROM top_stimmen WHERE top_id = ?', topId),
-    anwesenheit: (versammlungId) => all('SELECT * FROM versammlung_anwesend WHERE versammlung_id = ?', versammlungId),
+    topStimmen: (topId) => { wl.zugriff('top', topId); return all('SELECT * FROM top_stimmen WHERE top_id = ?', topId); },
+    // Bars an owner from voting on an item (§ 25 Abs. 4 WEG), with the reason for the minutes; without `an` it is lifted.
+    topStimmverbot: (topId, personId, an, grund = null) => tx(() => {
+      wl.zugriff('top', topId);
+      const t = get('SELECT t.*, v.objekt_id, v.datum FROM tops t JOIN versammlungen v ON v.id = t.versammlung_id WHERE t.id = ?', topId);
+      if (!t || !stimmen(t.objekt_id, 'kopf', t.datum).some((x) => x.person_id === Number(personId))) throw new Error('Diese Person ist am Tag der Versammlung kein Eigentümer.');
+      if (t.ergebnis) throw new Error('Über diesen Punkt ist schon abgestimmt.');
+      db.prepare('DELETE FROM top_stimmverbote WHERE top_id = ? AND person_id = ?').run(topId, personId);
+      if (!an) return;
+      db.prepare('INSERT INTO top_stimmverbote (top_id, person_id, grund) VALUES (?, ?, ?)').run(topId, personId, String(grund ?? '').trim() || null);
+      db.prepare('DELETE FROM top_stimmen WHERE top_id = ? AND person_id = ?').run(topId, personId);
+    }),
+    anwesenheit: (versammlungId) => { wl.zugriff('versammlung', versammlungId); return all('SELECT * FROM versammlung_anwesend WHERE versammlung_id = ?', versammlungId); },
     anwesenheitSpeichern: (versammlungId, liste) => tx(() => {
+      wl.zugriff('versammlung', versammlungId);
       db.prepare('DELETE FROM versammlung_anwesend WHERE versammlung_id = ?').run(versammlungId);
       for (const x of liste ?? []) if (x.status === 'anwesend' || x.status === 'vertreten')
         db.prepare('INSERT INTO versammlung_anwesend (versammlung_id, person_id, status, vertreter) VALUES (?, ?, ?, ?)').run(versammlungId, x.person_id, x.status, x.vertreter || null);

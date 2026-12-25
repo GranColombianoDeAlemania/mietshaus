@@ -1800,3 +1800,18 @@ tr.gewaehlt > td:first-child { font-weight: 600; box-shadow: inset 3px 0 var(--a
 .zu-pruefen .knoepfe { display: flex; gap: 8px; }
 /* On a phone the second column stands below the first instead of running out of the screen. */
 @media (max-width: 760px) { .zweispaltig { grid-template-columns: minmax(0, 1fr); } }
+
+/* The year of an owners' association in one bar (E-30). */
+.wegblick { margin: 0 0 14px; }
+.wegblick-kopf { display: flex; gap: 12px; align-items: baseline; margin-bottom: 6px; font-size: var(--klein-1); }
+.wegblick ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.wegblick li button { width: 100%; height: 100%; display: flex; gap: 8px; align-items: flex-start; text-align: left; padding: 8px 10px; white-space: normal; font-weight: 400; }
+.wegblick li button > span { min-width: 0; overflow-wrap: anywhere; }
+.wegblick li .klein { display: block; color: var(--muted); }
+.wegblick li svg { flex: none; margin-top: 2px; color: var(--muted); }
+.wegblick .weg-fertig svg { color: var(--gruen); }
+.wegblick .weg-teil svg { color: var(--gelb); }
+.wegblick .weg-dran button { border-color: var(--accent); }
+@media (max-width: 900px) { .wegblick ol { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .wegblick ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+details.block > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }

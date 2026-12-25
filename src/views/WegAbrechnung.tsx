@@ -1,11 +1,10 @@
-import { useState } from 'react';
-import { call, datum, diesesJahr, euro, fehler, heute, zahl, type Row } from '../api';
+import { useEffect, useState } from 'react';
+import { call, datum, diesesJahr, euro, fehler, zahl, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
 import { zahlungsAbsender, alsPdf, empfaengerVon } from '../dokument';
 import { wegEinzel, wegGesamt } from '../abrechnungDocs';
-import { Gespeichert } from './NkAbrechnung';
-import { bestaetigen } from '../frage';
+import { BeschlussWeg, Einzelversand, GespeicherteWeg, Pruefliste, WegBlick, wegOeffnenWunsch, wegSichern } from './WegJahr';
 
 // Annual statement for the owners' association with individual statements, reserve and asset report.
 export function WegAbrechnung(props: { objekt: Row }) {
@@ -16,43 +15,61 @@ export function WegAbrechnung(props: { objekt: Row }) {
   const [meldung, setMeldung] = useState('');
   const [gespeichert, ladeGespeichert] = useLoad<Row[]>(() => call('abrechnungen', props.objekt.id, 'weg'), [props.objekt.id]);
 
+  const [offen, setOffen] = useState<number | null>(null);
+  const [pruefung, setPruefung] = useState<Row | null>(null);
+  const [korrektur, setKorrektur] = useState(false);
+  const [stand, setStand] = useState(0);
+  const geaendert = () => { setStand((x) => x + 1); ladeGespeichert(); };
+
   async function berechnen() {
     try {
-      setA(await call('wegAbrechnung', props.objekt.id, von, bis));
-      setMeldung('');
+      const [neu, p] = await Promise.all([call('wegAbrechnung', props.objekt.id, von, bis), call('wegPruefung', props.objekt.id, von, bis)]);
+      setA(neu); setPruefung(p); setOffen(null); setMeldung('');
     } catch (e) {
       fehler(e);
     }
   }
 
+  async function oeffnen(id: number) {
+    try {
+      const g = await call('abrechnungLaden', id);
+      setA(g.daten); setVon(g.von); setBis(g.bis); setOffen(id); setPruefung(null); setKorrektur(false); setMeldung('');
+    } catch (e) {
+      fehler(e);
+    }
+  }
+  useEffect(() => { const id = wegOeffnenWunsch(); if (id) oeffnen(id); }, []);
+
   async function pdfs() {
     if (!a) return;
-    const einst = await call('einstellungen');
-    const absender = zahlungsAbsender(einst, props.objekt);
-    const seiten = [wegGesamt(a, props.objekt)];
-    for (const e of a.ergebnisse) seiten.push(wegEinzel(a, e, absender, props.objekt, await empfaengerVon(e.segment.vertrag)));
-    await alsPdf(seiten, `Jahresabrechnung ${props.objekt.bezeichnung} ${von.slice(0, 4)}`);
+    try {
+      const einst = await call('einstellungen');
+      const absender = zahlungsAbsender(einst, props.objekt);
+      const seiten = [wegGesamt(a, props.objekt)];
+      for (const e of a.ergebnisse) seiten.push(wegEinzel(a, e, absender, props.objekt, await empfaengerVon(e.segment.vertrag)));
+      await alsPdf(seiten, `Jahresabrechnung ${props.objekt.bezeichnung} ${a.von.slice(0, 4)}`);
+    } catch (e) {
+      fehler(e);
+    }
   }
 
-  async function speichern(buchen: boolean) {
+  async function speichern() {
     if (!a) return;
-    const id = await call('abrechnungSpeichern', props.objekt.id, 'weg', von, bis, `Jahresabrechnung ${datum(von)} – ${datum(bis)}`, a);
-    if (buchen) {
-      if (a.nicht_verteilt_ct && !await bestaetigen(`${euro(a.nicht_verteilt_ct)} der Kosten sind keinem Eigentümer zugeordnet. Trotzdem buchen?`)) return;
-      // Fälligkeitstheorie: each unit's Abrechnungsspitze goes to its owner on the booking (resolution) day.
-      const r = await call('wegAbrechnung', props.objekt.id, von, bis, { stichtag: heute() });
-      const n = await call('abrechnungBuchen', props.objekt.id, 'weg_ergebnis', heute(), `Jahresabrechnung ${von.slice(0, 4)}`,
-        r.spitzen.map((s: Row) => ({ konto_id: s.konto_id, ergebnis_ct: s.ergebnis_ct })));
-      await call('abrechnungGebucht', id);
-      setMeldung(`Gespeichert und ${n} Abrechnungsspitzen auf die Eigentümerkonten gebucht.`);
-    } else setMeldung('Abrechnung gespeichert.');
-    ladeGespeichert();
+    try {
+      const id = await wegSichern(props.objekt, 'weg', a.von, a.bis, a, await call('abrechnungen', props.objekt.id, 'weg'));
+      if (!id) return;
+      setOffen(id); setKorrektur(false); setMeldung('Gespeichert. Gebucht ist noch nichts.');
+      geaendert();
+    } catch (e) {
+      fehler(e);
+    }
   }
 
   const r = a?.ruecklage;
   return (
     <section>
       <div className="toolbar"><h1>Jahresabrechnung (Hausgeld)</h1></div>
+      {/^\d{4}/.test(von) && <WegBlick objekt={props.objekt} jahr={Number(von.slice(0, 4))} stand={stand} />}
       <div className="panel">
         <div className="maske">
           <label>Wirtschaftsjahr von<input type="date" value={von} onChange={(e) => setVon(e.target.value)} /></label>
@@ -64,11 +81,13 @@ export function WegAbrechnung(props: { objekt: Row }) {
           die Abrechnungsspitze schuldet der Eigentümer am Tag des Beschlusses. Ausgaben „aus Rücklage“ erscheinen nicht als Kosten, sondern in der Rücklagenentwicklung.
           Ergebnis je Eigentümer ist die Abrechnungsspitze: Kostenanteil minus Hausgeld-Vorschüsse (ohne Rücklagenanteil).
         </p>
-        <div className="buttons"><span className="spacer" /><button className="primary" onClick={berechnen}>Berechnen</button></div>
+        {korrektur && <p className="hinweisbox">Berichtige zuerst die Buchungen, Zählerstände oder Schlüssel. Berechne dann neu und speichere. Daraus wird eine Korrektur, die alte Fassung bleibt lesbar.</p>}
+        <div className="buttons"><span className="spacer" /><button className={offen ? undefined : 'primary'} onClick={berechnen}>Berechnen</button></div>
       </div>
       {a && (
         <>
-          {a.nicht_verteilt_ct !== 0 && (
+          {pruefung && <Pruefliste pruefung={pruefung} />}
+          {!pruefung && a.nicht_verteilt_ct !== 0 && (
             <p className="fehler">
               Nicht verteilt: {euro(a.nicht_verteilt_ct)}.{' '}
               {a.ohne_eigentuemer?.length > 0
@@ -76,7 +95,7 @@ export function WegAbrechnung(props: { objekt: Row }) {
                 : <>Ein Verbrauchsschlüssel ergibt 0 (keine Zählerstände) – diese Kosten trägt sonst niemand. Zählerstände erfassen oder einen anderen Schlüssel wählen.</>}
             </p>
           )}
-          {a.heiz_ohne_verbrauch?.length > 0 && (
+          {!pruefung && a.heiz_ohne_verbrauch?.length > 0 && (
             <p className="fehler">Heizkosten ohne Verbrauchserfassung: {a.heiz_ohne_verbrauch.join(', ')} – verteilt nach dem WEG-Schlüssel. Die HeizkostenV verlangt auch unter Eigentümern 50–70 % nach Verbrauch; Zähler-Schlüssel (Wärme/Heizkostenverteiler bzw. Warmwasser) und Stände ergänzen.</p>
           )}
           {a.spitzen?.some((s: Row) => s.wechsel) && (
@@ -112,7 +131,7 @@ export function WegAbrechnung(props: { objekt: Row }) {
               </tbody>
             </table>
           </div>
-          {a.vergleich?.length > 0 && (
+          {!pruefung && a.vergleich?.length > 0 && (
             <p className="hinweis">Gegenüber dem Vorjahr deutlich verändert: {a.vergleich.map((x: Row) => `${x.bezeichnung} ${euro(x.vorjahr_ct)} → ${euro(x.jetzt_ct)}`).join('; ')}. Bitte vor dem Versand prüfen.</p>
           )}
           <div className="block">
@@ -142,12 +161,13 @@ export function WegAbrechnung(props: { objekt: Row }) {
             <span className="spacer" />
             {meldung && <span className="meldung">{meldung}</span>}
             <button onClick={pdfs}>Abrechnung als PDF</button>
-            <button onClick={() => speichern(false)}>Speichern</button>
-            <button className="primary" onClick={async () => await bestaetigen('Abrechnungsspitzen auf die Eigentümerkonten buchen? Erst nach Beschluss der Eigentümerversammlung sinnvoll.') && speichern(true)}>Speichern & buchen</button>
+            {!offen && <button className="primary" onClick={speichern}>Speichern</button>}
           </div>
+          {offen && <BeschlussWeg id={offen} objekt={props.objekt} stand={stand} onGeaendert={geaendert} onKorrigieren={() => { setOffen(null); setA(null); setKorrektur(true); window.scrollTo(0, 0); }} onOeffnen={oeffnen} />}
+          {offen && <Einzelversand id={offen} objekt={props.objekt} stand={stand} titel="Abrechnung einzeln verschicken, ohne Einladung" onGeaendert={geaendert} />}
         </>
       )}
-      <Gespeichert liste={gespeichert} onOpen={(d) => { setA(d); setVon(d.von); setBis(d.bis); }} />
+      <GespeicherteWeg liste={gespeichert} offen={offen} onOpen={oeffnen} />
     </section>
   );
 }

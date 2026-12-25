@@ -3409,6 +3409,175 @@ async function belegeingang() {
   gleich('E-29 Fremdschlüssel in Ordnung', r.prepare('PRAGMA foreign_key_check').all().length, 0);
 }
 
+// ---------- E-30: the year of an owners' association, from draft to resolution, booking and dispatch (F-126 to F-133) ----------
+{
+  // Two units, shares 600/400. House money 2025: W1 60 + 30 € reserve, W2 40 + 20 €. Insurance 1,300 € → W1 780 − 720 =
+  // 60 €, W2 520 − 480 = 40 €. Anna sells W1 on 30 June 2027, Cem buys from 1 July 2027.
+  const r = open(':memory:'), t = api(r);
+  const ob = t.neuesObjekt({ bezeichnung: 'WEG Jahrweg 1', art: 'weg' });
+  const kt = t.konten(ob), vers = kt.find((k) => k.kategorie === 'bk13' && k.klasse === 'kosten').id, bank = kt.find((k) => k.klasse === 'geld' && k.kategorie !== 'ruecklage').id;
+  const [w1, w2] = [[1, 600], [2, 400]].map(([nr, mea]) => t.save('einheiten', { objekt_id: ob, nr, bezeichnung: `W${nr}`, art: 'Wohnung', wohnflaeche: 50, mea }));
+  const [anna, bert, cem] = ['Anna', 'Bert', 'Cem'].map((vorname) => t.save('personen', { vorname, nachname: 'Test' }));
+  const eig = (einheit_id, person_id, beginn, ende, hausgeld_ct, ruecklage_ct) => t.save('eigentum', { einheit_id, person_id, beginn, ende, hausgeld_ct, ruecklage_ct, faelligkeitstag: 1 });
+  const gA = eig(w1, anna, '2024-01-01', '2027-06-30', 9000, 3000), gB = eig(w2, bert, '2024-01-01', null, 6000, 2000), gC = eig(w1, cem, '2027-07-01', null, 9000, 3000);
+  const kA = t.kontoVon('weg', gA).id, kB = t.kontoVon('weg', gB).id;
+  const V = '2025-01-01', B = '2025-12-31';
+  const kosten = (ct, datum) => t.buchen({ objekt_id: ob, datum, text: 'Versicherung', positionen: [{ soll_id: vers, haben_id: bank, betrag_ct: ct }] });
+  const spitze = (k) => r.prepare(`SELECT coalesce(sum(CASE WHEN b.soll_id = ?1 THEN b.betrag_ct ELSE -b.betrag_ct END), 0) AS s FROM buchungen b WHERE b.art = 'abrechnung' AND ?1 IN (b.soll_id, b.haben_id)
+    AND b.storno_von IS NULL AND NOT EXISTS (SELECT 1 FROM buchungen x WHERE x.storno_von = b.id)`).get(k).s;
+  const speichern = (x = {}) => t.wegSpeichern(ob, { typ: 'weg', von: V, bis: B, daten: t.wegAbrechnung(ob, V, B), ...x });
+
+  // Check before the statement: ten months charged only, one invoice not booked, one bank line open.
+  t.sollstellung(ob, '2025-01', '2025-10', false, ['weg']);
+  kosten(130000, '2025-03-02');
+  r.prepare(`INSERT INTO bank_umsaetze (objekt_id, ref, datum, daten) VALUES (?, 'x1', '2025-05-05', '{}')`).run(ob);
+  const pr = t.wegPruefung(ob, V, B), texte = pr.punkte.filter((p) => p.stufe === 'fehler').map((p) => p.text);
+  gleich('F-128 Prüfung: fehlende Sollstellung je Eigentümer (2 × 90 € und 2 × 60 €)', [texte.some((x) => /Anna.*11\/2025, 12\/2025\. Es fehlen 180,00 €/.test(x)), texte.some((x) => /Bert.*Es fehlen 120,00 €/.test(x))], [true, true]);
+  gleich('E-30 Prüfung: offene Bankbewegung ist ein Fehler, Kontostand steht als Hinweis da', [texte.some((x) => /Kontoauszug/.test(x)), pr.punkte.some((p) => p.stufe === 'info' && /Kontostände/.test(p.text))], [true, true]);
+  gleich('E-30 Prüfung: 1000 Miteigentumsanteile sind unauffällig', pr.punkte.some((p) => /Miteigentumsanteil/.test(p.text)), false);
+  t.sollstellung(ob, '2025-11', '2025-12', false, ['weg']);
+  r.exec('DELETE FROM bank_umsaetze');
+  gleich('E-30 Prüfung: danach ohne Fehler', t.wegPruefung(ob, V, B).fehler, 0);
+
+  // Draft, agenda, resolution, booking.
+  const a1 = speichern();
+  gleich('F-129 Zweimal speichern ändert den Entwurf, statt einen zweiten anzulegen', [speichern({ id: a1 }) === a1, t.abrechnungen(ob, 'weg').length], [true, 1]);
+  gleich('E-30 Ohne Beschluss wird nicht gebucht', [/zugestimmt/.test(fehlerVon(() => t.wegFreigeben(a1))), spitze(kA)], [true, 0]);
+  const v1 = t.save('versammlungen', { objekt_id: ob, datum: '2026-05-20', art: 'ordentlich' });
+  const std = t.versammlungStandard(v1);
+  const tops = () => t.versammlung(v1).tops;
+  gleich('E-30 Übliche Punkte: Abrechnung, Plan, Entlastung, Verschiedenes', tops().map((x) => [x.nr, x.titel]), [[1, 'Jahresabrechnung 2025'], [2, 'Wirtschaftsplan 2026'], [3, 'Entlastung der Verwaltung'], [4, 'Verschiedenes']]);
+  gleich('E-30 … die Abrechnung hängt am Punkt, der Plan fehlt noch', [tops()[0].abrechnung_id === a1, std.fehlt], [true, ['Wirtschaftsplan 2026']]);
+  gleich('E-30 … ein zweites Mal kommt nichts dazu', [t.versammlungStandard(v1).neu, tops().length], [0, 4]);
+  const text1 = tops()[0].beschlussvorschlag;
+  gleich('E-30 Beschlussvorschlag nennt die Beträge je Einheit', [/W1: Nachschuss 60,00 €/.test(text1), /W2: Nachschuss 40,00 €/.test(text1), /§ 28 Abs\. 2 WEG/.test(text1)], [true, true, true]);
+  gleich('E-30 Nochmal auf die Tagesordnung: derselbe Punkt', t.wegAufTagesordnung(a1, v1), tops()[0].id);
+  const top1 = tops()[0].id;
+
+  // Invited with it, the draft stays as the owners have it.
+  gleich('E-30 Versandliste: beide Eigentümer', t.wegVersand('einladung', v1).empfaenger.map((e) => [e.person_id, e.einheiten.join()]), [[anna, 'W1'], [bert, 'W2']]);
+  t.wegVersandEintragen('einladung', v1, [anna], { am: '2026-04-20', weg: 'email' });
+  gleich('E-30 Einladung gilt erst als verschickt, wenn alle sie haben', t.versammlung(v1).einladung_am, null);
+  t.wegVersandEintragen('einladung', v1, [bert], { am: '2026-04-22', weg: 'post' });
+  gleich('E-30 … dann zählt der letzte Tag und der langsamste Weg', [t.versammlung(v1).einladung_am, t.versammlung(v1).einladung_weg], ['2026-04-22', 'post']);
+  gleich('E-30 Nach der Einladung bleibt die Fassung', /verschickt/.test(fehlerVon(() => speichern({ id: a1 }))), true);
+  gleich('E-30 … und die üblichen Punkte kommen nicht mehr dazu', /verschickt/.test(fehlerVon(() => t.versammlungStandard(v1))), true);
+  gleich('E-30 Versand: nicht in der Zukunft, nur an Empfänger', [/Zukunft/.test(fehlerVon(() => t.wegVersandEintragen('einladung', v1, [anna], { am: '2999-01-01' }))), /bekommt/.test(fehlerVon(() => t.wegVersandEintragen('einladung', v1, [cem], { am: '2026-04-20' })))], [true, true]);
+
+  // Votes: only who is there; nobody who is barred.
+  t.anwesenheitSpeichern(v1, [{ person_id: anna, status: 'anwesend' }]);
+  gleich('F-131 Abwesende stimmen nicht mit', /weder anwesend noch vertreten/.test(fehlerVon(() => t.topStimmenSpeichern(top1, 'kopf', [{ person_id: bert, wahl: 'ja' }]))), true);
+  t.anwesenheitSpeichern(v1, [{ person_id: anna, status: 'anwesend' }, { person_id: bert, status: 'vertreten', vertreter: 'Anna' }]);
+  const entl = tops()[2].id;
+  t.topStimmverbot(entl, bert, true, 'ist selbst Verwalter');
+  gleich('E-30 Stimmverbot: Bert stimmt über diesen Punkt nicht ab', [/Stimmverbot/.test(fehlerVon(() => t.topStimmenSpeichern(entl, 'kopf', [{ person_id: bert, wahl: 'ja' }]))), t.versammlung(v1).tops[2].stimmverbote.map((s) => s.grund)], [true, ['ist selbst Verwalter']]);
+  t.topStimmenSpeichern(top1, 'kopf', [{ person_id: anna, wahl: 'nein' }, { person_id: bert, wahl: 'nein' }]);
+  t.topBeschliessen(top1);
+  gleich('E-30 Abgelehnt: nichts verknüpft, nichts zu buchen', [t.wegStand(a1).beschluss, /zugestimmt/.test(fehlerVon(() => t.wegFreigeben(a1)))], [null, true]);
+  t.topStimmenSpeichern(top1, 'kopf', [{ person_id: anna, wahl: 'ja' }, { person_id: bert, wahl: 'ja' }]);
+  t.topBeschliessen(top1);
+  gleich('E-30 Angenommen: der Beschluss hängt an der Abrechnung, gebucht ist noch nichts', [t.wegStand(a1).beschluss.gilt, t.wegStand(a1).gebucht, spitze(kA)], [true, 0, 0]);
+  gleich('E-30 Buchung zum Tag des Beschlusses: 60 € und 40 €', [t.wegFreigeben(a1), spitze(kA), spitze(kB)], [{ anzahl: 2, datum: '2026-05-20' }, 6000, 4000]);
+  gleich('E-30 Zweites Buchen abgelehnt', /schon gebucht/.test(fehlerVon(() => t.wegFreigeben(a1))), true);
+  t.topStimmenSpeichern(top1, 'kopf', [{ person_id: anna, wahl: 'nein' }, { person_id: bert, wahl: 'nein' }]);
+  gleich('E-30 Nach der Buchung lässt sich der Beschluss nicht in „abgelehnt“ ändern', /schon gebucht/.test(fehlerVon(() => t.topBeschliessen(top1))), true);
+  t.topStimmenSpeichern(top1, 'kopf', [{ person_id: anna, wahl: 'ja' }, { person_id: bert, wahl: 'ja' }]);
+  gleich('E-30 Abstimmen in einem Schritt: abgewiesene Stimmen lassen die alten stehen', [/schon gebucht/.test(fehlerVon(() => t.topAbstimmen(top1, 'kopf', [{ person_id: anna, wahl: 'nein' }]))), t.topStimmen(top1).map((x) => x.wahl)], [true, ['ja', 'ja']]);
+  gleich('E-30 Abgelegtes Protokoll gilt nach einer Änderung am Ergebnis als veraltet', (() => {
+    const d = Number(r.prepare(`INSERT INTO dokumente (objekt_id, titel, datei, status) VALUES (?, 'P', 'p136.pdf', 'abgelegt')`).run(ob).lastInsertRowid);
+    const st = () => { const e = t.wegVersand('protokoll', v1).empfaenger.find((y) => y.person_id === anna); return e.veraltet; };
+    t.wegVersandAblegen('protokoll', v1, anna, d);
+    const vor = st();
+    r.prepare('UPDATE tops SET enthaltung = enthaltung + 1 WHERE id = ?').run(top1);
+    const nach = st();
+    r.prepare('UPDATE tops SET enthaltung = enthaltung - 1 WHERE id = ?').run(top1);
+    const wieder = st();
+    r.prepare('DELETE FROM wegversand WHERE dokument_id = ?').run(d); r.prepare('DELETE FROM dokumente WHERE id = ?').run(d);
+    return [vor, nach, wieder];
+  })(), [false, true, false]);
+  gleich('E-30 Versandliste nennt die Einheiten je Person für ihr Paket', t.wegVersand('abrechnung', a1).empfaenger.every((e) => e.eigentum.length && e.eigentum.every((g) => g.einheit_id && g.beginn)), true);
+  gleich('F-129 Dieselbe Abrechnung ein zweites Mal anlegen und buchen geht nicht', (() => { const x = speichern(); t.wegBeschlussEintragen(x, { datum: '2026-06-01' }); const f = fehlerVon(() => t.wegFreigeben(x)); t.wegBeschlussVerknuepfen(x, null); r.prepare('DELETE FROM abrechnungen WHERE id = ?').run(x); return /schon eine Jahresabrechnung gebucht/.test(f); })(), true);
+
+  // Correction: 100 € more costs → W1 +60 €, W2 +40 €. Only a new resolution carries it, only the difference is booked.
+  kosten(10000, '2025-12-30');
+  const a2 = speichern({ ersetzt_id: a1 });
+  gleich('E-30 Korrektur: neue Fassung, die alte bleibt lesbar', [a2 !== a1, t.wegStand(a1).korrektur_entwurf === a2, t.abrechnungLaden(a1).daten.summe_ct, t.abrechnungLaden(a2).daten.summe_ct], [true, true, 130000, 140000]);
+  gleich('E-30 Korrektur braucht einen neuen Beschluss', [/zugestimmt/.test(fehlerVon(() => t.wegFreigeben(a2))), /neuen/.test(fehlerVon(() => t.wegBeschlussVerknuepfen(a2, t.wegStand(a1).beschluss.id)))], [true, true]);
+  gleich('E-30 Nur eine Korrektur je Fassung', /schon eine Korrektur/.test(fehlerVon(() => speichern({ ersetzt_id: a1 }))), true);
+  t.wegBeschlussEintragen(a2, { datum: '2026-07-10' });
+  gleich('E-30 Vorschau der Korrektur: beschlossen 120/80, zu buchen 60/40', t.wegBuchungsvorschau(a2).map((x) => [x.beschlossen_ct, x.betrag_ct]), [[12000, 6000], [8000, 4000]]);
+  t.wegFreigeben(a2);
+  gleich('E-30 Korrektur bucht nur den Unterschied', [spitze(kA), spitze(kB), t.wegStand(a1).ersetzt_durch === a2], [12000, 8000, true]);
+
+  // Plan 2027, resolved by circular letter: seller and buyer get the new amount, also where only the reserve part changes.
+  const plan = (rl) => ({ ...t.wirtschaftsplanBerechnen(ob, 2027, [{ konto_id: vers, betrag_ct: 180000 - rl }], rl, null, { rundung: 100 }), ab: '2027-01-01' });
+  const p27 = plan(120000); // 1,800 € a year in all → W1 90 €, W2 60 € as before, of which 60 €/40 € reserve
+  const pl = t.wegSpeichern(ob, { typ: 'wipl', von: '2027-01-01', bis: '2027-12-31', daten: p27 });
+  gleich('E-30 Plan ist gespeichert, nicht beschlossen (Status je Schritt)', [t.wegStand(pl).gebucht, t.wegStand(pl).beschluss], [0, null]);
+  gleich('E-30 Umlauf: einfache Mehrheit nur mit Beschluss dazu', /vorher beschlossen/.test(fehlerVon(() => t.umlaufSpeichern(ob, { abrechnung_id: pl, mehrheit: 'einfach' }))), true);
+  const um = t.umlaufSpeichern(ob, { abrechnung_id: pl, gestartet_am: '2026-11-02', frist: '2026-11-20' });
+  gleich('E-30 Umlauf übernimmt Titel und Wortlaut des Plans', [t.umlaufLaden(um).titel, /W1: 90,00 € monatlich, davon Erhaltungsrücklage 60,00 €/.test(t.umlaufLaden(um).antrag)], ['Wirtschaftsplan 2027', true]);
+  t.umlaufStimme(um, anna, { wahl: 'ja', am: '2026-11-05' });
+  gleich('E-30 Umlauf: eine Antwort fehlt', [t.umlaufLaden(um).offen, t.umlaufLaden(um).ja], [1, 1]);
+  t.umlaufStimme(um, bert, { wahl: 'ja', am: '2026-11-06' });
+  const nr0 = t.liste('beschluesse', { objekt_id: ob }).length;
+  gleich('E-30 Umlauf: Zustimmung aller → angenommen und im Register', [t.umlaufAbschliessen(um).ergebnis, t.liste('beschluesse', { objekt_id: ob }).length - nr0, t.wegStand(pl).beschluss.art], ['angenommen', 1, 'umlauf']);
+  gleich('E-30 Umlauf: danach fest', [/fest/.test(fehlerVon(() => t.umlaufStimme(um, bert, { wahl: 'nein' }))), /fest/.test(fehlerVon(() => t.umlaufAbbrechen(um)))], [true, true]);
+  gleich('F-132 Plan übernehmen: Verkäufer, Käufer und Bert (3 Verträge)', t.wegFreigeben(pl).anzahl, 3);
+  const anp = r.prepare(`SELECT vertrag_id, hausgeld_ct, ruecklage_ct FROM anpassungen WHERE vertrag_typ = 'weg' AND gueltig_ab = '2027-01-01' ORDER BY vertrag_id`).all();
+  gleich('F-133 … gleiches Hausgeld, neuer Rücklagenanteil kommt an', anp.map((x) => [x.vertrag_id, x.hausgeld_ct, x.ruecklage_ct]), [[gA, 9000, 6000], [gB, 6000, 4000], [gC, 9000, 6000]]);
+  gleich('E-30 Plan geht an Verkäufer und Käufer', t.wegVersand('abrechnung', pl).empfaenger.map((e) => e.person_id), [anna, cem, bert]);
+
+  // Consent of all is missing: no resolution, no number used up.
+  const um2 = t.umlaufSpeichern(ob, { titel: 'Fahrradständer', antrag: 'Es werden Fahrradständer aufgestellt.', gestartet_am: '2026-11-02' });
+  t.umlaufStimme(um2, anna, { wahl: 'ja', am: '2026-11-05' });
+  gleich('E-30 Umlauf ohne Zustimmung aller: nicht zustande gekommen, kein Eintrag', [t.umlaufAbschliessen(um2), t.liste('beschluesse', { objekt_id: ob }).length], [{ ergebnis: 'nicht zustande gekommen', beschluss_id: null }, nr0 + 1]);
+  // Allowed beforehand by resolution: the simple majority of the votes cast.
+  const zu = t.save('beschluesse', { objekt_id: ob, nr: t.naechsteBeschlussNr(ob), datum: '2026-10-01', art: 'versammlung', titel: 'Umlauf mit Mehrheit: Briefkasten', ergebnis: 'angenommen' });
+  const um3 = t.umlaufSpeichern(ob, { titel: 'Briefkasten', antrag: 'Neue Briefkästen.', mehrheit: 'einfach', zulassung_id: zu, gestartet_am: '2026-11-02' });
+  t.umlaufStimme(um3, anna, { wahl: 'ja', am: '2026-11-05' });
+  gleich('E-30 Umlauf mit Mehrheit: eine Ja-Stimme reicht, der Grund steht im Register', [t.umlaufAbschliessen(um3).ergebnis, /zugelassen durch Beschluss Nr\./.test(t.liste('beschluesse', { objekt_id: ob }).at(-1).text)], ['angenommen', true]);
+
+  // The year at a glance and the steps still open.
+  const blick = (j) => { const b = t.wegBlick(ob, j); return [b.naechster, b.schritte.map((x) => x.stand)]; };
+  gleich('E-30 Jahr 2025 auf einen Blick: nur das Protokoll fehlt', blick(2025), ['protokoll', ['fertig', 'fertig', 'fertig', 'fertig', 'fertig', 'offen']]);
+  t.wegVersandEintragen('protokoll', v1, [anna, bert], { am: '2026-05-27', weg: 'post' });
+  gleich('E-30 … danach ist das Jahr fertig', blick(2025)[0], null);
+  gleich('E-30 Leeres Jahr: es beginnt mit der Abrechnung', blick(2023), ['abrechnung', Array(6).fill('offen')]);
+
+  // F-126: the worlds stay apart in the meetings too.
+  kontextSetzen(r, { welt: 'privat' });
+  const fremd = (f) => /gehört zur Welt/.test(fehlerVon(f));
+  gleich('F-126 Aus der Welt Privat kein Zugriff auf Versammlung, Abrechnung und Umlauf', [() => t.versammlung(v1), () => t.topStimmenSpeichern(top1, 'kopf', []), () => t.topBeschliessen(top1), () => t.topStimmen(top1), () => t.anwesenheit(v1),
+    () => t.anwesenheitSpeichern(v1, []), () => t.topStimmverbot(top1, anna, true), () => t.save('tops', { id: top1, titel: 'x' }), () => t.remove('tops', top1), () => t.wegStand(a1), () => t.wegFreigeben(a1), () => t.wegSpeichern(ob, {}), () => t.wegVersand('einladung', v1),
+    () => t.wegAufTagesordnung(a1, v1), () => t.wegWortlautErneuern(top1), () => t.umlaufLaden(um), () => t.umlaufListe(ob), () => t.umlaufStimme(um, anna), () => t.wegBlick(ob, 2025), () => t.wegPruefung(ob, V, B)].map(fremd), Array(20).fill(true));
+  // F-127: a user kept to one world does not reach the other one by the number of a record.
+  kontextSetzen(r, { welt: 'privat', begrenzt: 'privat' });
+  const zuGast = (f) => /Zugang gilt nur/.test(fehlerVon(f));
+  const buchung = r.prepare('SELECT id FROM buchungen LIMIT 1').get().id, anpId = r.prepare('SELECT id FROM anpassungen LIMIT 1').get().id;
+  gleich('F-127 Nur Privat: Lesen, Ändern und Löschen über die Nummer abgelehnt', [() => t.get('einheiten', w1), () => t.get('objekte', ob), () => t.get('konten', kA), () => t.get('eigentum', gA), () => t.save('anpassungen', { id: anpId, hausgeld_ct: 1 }), () => t.remove('anpassungen', anpId),
+    () => t.buchungStornieren(buchung), () => t.buchungLoeschen(buchung), () => t.kontoLoeschen(kA), () => t.protokollDatensatz('einheiten', w1), () => t.begehungNeu({ objekt_id: ob }), () => t.objektArchivieren(ob)].map(zuGast), Array(12).fill(true));
+  gleich('F-127 … und in Listen nicht zu sehen', ['einheiten', 'konten', 'eigentum', 'versammlungen', 'tops', 'beschluesse', 'anpassungen', 'objekte'].map((x) => t.liste(x).length), Array(8).fill(0));
+  gleich('F-127 … das Adressbuch bleibt gemeinsam (E-14)', t.get('personen', anna)?.vorname, 'Anna');
+  kontextSetzen(r, { welt: 'weg', begrenzt: 'weg' });
+  gleich('F-127 Nur WEG: die eigene Welt bleibt offen', [t.get('einheiten', w1).bezeichnung, t.liste('eigentum').length, t.liste('anpassungen').length], ['W1', 3, 3]);
+  kontextSetzen(r, { welt: null, begrenzt: null });
+
+  // A statement without a meeting; an annulled resolution carries nothing.
+  const ob2 = t.neuesObjekt({ bezeichnung: 'WEG Zweitweg 2', art: 'weg' }), x1 = t.save('einheiten', { objekt_id: ob2, nr: 1, bezeichnung: 'X1', art: 'Wohnung', wohnflaeche: 50, mea: 1000 });
+  t.save('eigentum', { einheit_id: x1, person_id: anna, beginn: '2024-01-01', hausgeld_ct: 1000, ruecklage_ct: 0 });
+  t.sollstellung(ob2, '2025-01', '2025-12', false, ['weg']);
+  const b1 = t.wegSpeichern(ob2, { typ: 'weg', von: V, bis: B, daten: t.wegAbrechnung(ob2, V, B) });
+  gleich('E-30 Beschluss vor Jahresende oder in der Zukunft abgelehnt', [/nach dem Ende/.test(fehlerVon(() => t.wegBeschlussEintragen(b1, { datum: '2025-06-01' }))), /Tag angeben/.test(fehlerVon(() => t.wegBeschlussEintragen(b1, { datum: '2999-01-01' })))], [true, true]);
+  gleich('E-30 Beschluss eines anderen Hauses abgelehnt', /anderen Haus/.test(fehlerVon(() => t.wegBeschlussVerknuepfen(b1, zu))), true);
+  const bb = t.wegBeschlussEintragen(b1, { datum: '2026-03-01' });
+  t.save('beschluesse', { id: bb, status: 'aufgehoben' });
+  gleich('E-30 Aufgehobener Beschluss trägt keine Buchung', /zugestimmt/.test(fehlerVon(() => t.wegFreigeben(b1))), true);
+  t.save('beschluesse', { id: bb, status: 'angefochten' });
+  gleich('E-30 Angefochtener Beschluss gilt bis zum Urteil: 120 € Guthaben gebucht', [t.wegFreigeben(b1).anzahl, spitze(t.kontoVon('weg', r.prepare('SELECT id FROM eigentum WHERE einheit_id = ?').get(x1).id).id)], [1, -12000]);
+  gleich('E-30 Fremdschlüssel in Ordnung', r.prepare('PRAGMA foreign_key_check').all().length, 0);
+}
+
 // The GiroCode with the build of the QR library that the screens get (the one for `import`, not for `require`): version 2
 // lacks a function there that the other build has, which would have stopped the app while loading.
 async function girocodeWieImBrowser() {

@@ -175,7 +175,17 @@ export function wegGesamt(a: Row, objekt: Row) {
     `<h2>Gesamtkosten und Einnahmen</h2>${kosten}<h2>Kontenentwicklung</h2>${kontenEntw}<h2>Einzelergebnisse</h2>${einzelPlus}<h2>Rücklage</h2>${rl}<h2>Vermögensbericht (§ 28 Abs. 4 WEG)</h2>${verm}`);
 }
 
-export function wiplEinzel(w: Row, zeile: Row, absender: Absender, objekt: Row, eigentuemer: Row, ab: string) {
+export function wiplGesamt(w: Row, objekt: Row, namen?: Map<number, string>) {
+  return bericht(`Wirtschaftsplan ${w.jahr}`, objekt.bezeichnung,
+    tabelle(['Kostenart', 'Schlüssel', '#rBetrag'], w.posten.map((p: Row) => [esc(p.label), esc(p.schluessel), `#r${euro(p.gesamt_ct)}`]),
+      { summe: ['Summe Kosten', '', `#r${euro(w.summe_ct)}`] }) +
+    `<p>Zuführung zur Erhaltungsrücklage: <b>${euro(w.ruecklage_ct)}</b></p>` +
+    tabelle(['Einheit', 'Eigentümer', '#rKosten', '#rRücklage', '#rHausgeld mtl.'],
+      w.zeilen.map((z: Row) => [esc(z.einheit.bezeichnung), esc(namen?.get(z.einheit.id) ?? z.eigentum?.name ?? '–'), `#r${euro(z.kosten_ct)}`, `#r${euro(z.ruecklage_ct)}`, `#r${euro(z.monat_hausgeld_ct)}`])));
+}
+
+// bis: the end of the ownership, for a seller during the plan year.
+export function wiplEinzel(w: Row, zeile: Row, absender: Absender, objekt: Row, eigentuemer: Row, ab: string, bis: string | null = null) {
   const posten = tabelle(['Kostenart', '#rGesamt', 'Schlüssel', '#rGesamteinheiten', '#rIhre Einheiten', '#rIhr Anteil'],
     w.posten.map((p: Row, i: number) => [esc(p.label), `#r${euro(p.gesamt_ct)}`, esc(p.schluessel),
       `#r${p.gesamt_einheiten ? z(p.gesamt_einheiten) : ''}`, `#r${zeile.einheiten_je_posten?.[i] ? z(zeile.einheiten_je_posten[i]) : ''}`, `#r${euro(zeile.anteile[i])}`]),
@@ -187,7 +197,7 @@ export function wiplEinzel(w: Row, zeile: Row, absender: Absender, objekt: Row, 
     ${posten}
     ${tabelle(['Jahresbetrag', '#rBetrag'], [['Kostenanteil', `#r${euro(zeile.kosten_ct)}`], ['Zuführung Erhaltungsrücklage', `#r${euro(zeile.ruecklage_ct)}`]],
       { summe: ['Summe', `#r${euro(zeile.kosten_ct + zeile.ruecklage_ct)}`] })}
-    <p class="hervor">Monatlicher Vorschuss (Hausgeld) ab ${datum(ab)}: ${euro(zeile.monat_hausgeld_ct)} (davon Rücklage ${euro(zeile.monat_ruecklage_ct)}), fällig jeweils bis zum ${tag}. eines Monats${konto}.</p>
+    <p class="hervor">Monatlicher Vorschuss (Hausgeld) ab ${datum(ab)}${bis ? ` bis zum Ende Ihres Eigentums am ${datum(bis)}` : ''}: ${euro(zeile.monat_hausgeld_ct)} (davon Rücklage ${euro(zeile.monat_ruecklage_ct)}), fällig jeweils bis zum ${tag}. eines Monats${konto}.</p>
     ${absaetze('Beschlossen werden die Vorschüsse nach diesem Plan (§ 28 Abs. 1 WEG); sie gelten ab dem Beschluss der Eigentümerversammlung. Die Monatsbeträge sind aufgerundet – Unterschiede gleicht die Jahresabrechnung aus.')}
     <p class="unterschrift">Mit freundlichen Grüßen<br><br>${esc(absender.name)}</p>`;
   return brief({ absender, empfaenger: eigentuemer, betreff: `Wirtschaftsplan ${w.jahr} – ${objekt.bezeichnung}`,

@@ -1424,6 +1424,56 @@ const MIGRATIONS = [
    ALTER TABLE vorgaenge ADD COLUMN abrechnung_id INTEGER REFERENCES abrechnungen(id) ON DELETE SET NULL;
    ALTER TABLE vorgaenge ADD COLUMN einwand_am TEXT;
    CREATE INDEX vorgaenge_abrechnung ON vorgaenge (abrechnung_id);`,
+  // The year of an owners' association (E-30): the resolution a statement or plan was adopted with, its item on the
+  // agenda, owners barred from voting on an item (§ 25 Abs. 4 WEG), the resolution allowing meetings online, circular
+  // resolutions with the answers, and what was sent to which owner. A plan was only ever saved when its house money was
+  // applied, so the plans of before count as applied.
+  `ALTER TABLE abrechnungen ADD COLUMN beschluss_id INTEGER REFERENCES beschluesse(id) ON DELETE SET NULL;
+   UPDATE abrechnungen SET gebucht = 1 WHERE typ = 'wipl';
+   ALTER TABLE tops ADD COLUMN abrechnung_id INTEGER REFERENCES abrechnungen(id) ON DELETE SET NULL;
+   CREATE INDEX tops_abrechnung ON tops (abrechnung_id);
+   ALTER TABLE versammlungen ADD COLUMN ermaechtigung_id INTEGER REFERENCES beschluesse(id) ON DELETE SET NULL;
+   CREATE TABLE top_stimmverbote (
+     id INTEGER PRIMARY KEY,
+     top_id INTEGER NOT NULL REFERENCES tops(id) ON DELETE CASCADE,
+     person_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE,
+     grund TEXT,
+     geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER,
+     UNIQUE (top_id, person_id));
+   CREATE TABLE umlaufbeschluesse (
+     id INTEGER PRIMARY KEY,
+     objekt_id INTEGER NOT NULL REFERENCES objekte(id) ON DELETE CASCADE,
+     titel TEXT NOT NULL, antrag TEXT NOT NULL, erlaeuterung TEXT,
+     mehrheit TEXT NOT NULL DEFAULT 'alle' CHECK (mehrheit IN ('alle', 'einfach')),
+     zulassung_id INTEGER REFERENCES beschluesse(id) ON DELETE SET NULL,
+     abstimmungsart TEXT NOT NULL DEFAULT 'kopf',
+     gestartet_am TEXT NOT NULL, frist TEXT, abgeschlossen_am TEXT, ergebnis TEXT,
+     beschluss_id INTEGER REFERENCES beschluesse(id) ON DELETE SET NULL,
+     abrechnung_id INTEGER REFERENCES abrechnungen(id) ON DELETE SET NULL,
+     geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER);
+   CREATE INDEX umlaufbeschluesse_objekt ON umlaufbeschluesse (objekt_id);
+   CREATE TABLE umlauf_stimmen (
+     id INTEGER PRIMARY KEY,
+     umlauf_id INTEGER NOT NULL REFERENCES umlaufbeschluesse(id) ON DELETE CASCADE,
+     person_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE,
+     wahl TEXT NOT NULL CHECK (wahl IN ('ja', 'nein', 'enthaltung')),
+     eingang_am TEXT NOT NULL,
+     geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER,
+     UNIQUE (umlauf_id, person_id));
+   CREATE TABLE wegversand (
+     id INTEGER PRIMARY KEY,
+     art TEXT NOT NULL CHECK (art IN ('einladung', 'protokoll', 'abrechnung', 'umlauf', 'umlaufergebnis')),
+     versammlung_id INTEGER REFERENCES versammlungen(id) ON DELETE CASCADE,
+     abrechnung_id INTEGER REFERENCES abrechnungen(id) ON DELETE CASCADE,
+     umlauf_id INTEGER REFERENCES umlaufbeschluesse(id) ON DELETE CASCADE,
+     person_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE,
+     dokument_id INTEGER REFERENCES dokumente(id) ON DELETE SET NULL,
+     inhalt TEXT,
+     versandt_am TEXT, weg TEXT, notiz TEXT,
+     geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER);
+   CREATE INDEX wegversand_versammlung ON wegversand (versammlung_id, art);
+   CREATE INDEX wegversand_abrechnung ON wegversand (abrechnung_id);
+   CREATE INDEX wegversand_umlauf ON wegversand (umlauf_id);`,
 ];
 
 module.exports = { MIGRATIONS };

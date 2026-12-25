@@ -1045,6 +1045,12 @@ function client(adresse) {
     const paket = async (wer, haus) => { await anna.call('objekte', 'miete'); return (await wer.anfrage(`/api/steuerpaket?objekt=${haus}&jahr=2026`, { methode: 'POST', kopf: { 'Content-Type': 'text/html' }, roh: '<p>Anlage</p>' })).status; };
     const pakete = [await paket(ben, wegHaus), await paket(ben, o)];
     pruefe('F-125 Nur Privat: Steuerpaket des WEG-Hauses abgelehnt, des eigenen erlaubt', pakete[0] >= 400 && pakete[1] === 200, JSON.stringify(pakete));
+    // By the number of a record, without a house number (F-127).
+    const wegEinheit = await mit(anna, 'weg', 'save', 'einheiten', { objekt_id: wegHaus, nr: 77, bezeichnung: 'F-127', art: 'Wohnung', mea: 1 });
+    const wegVertrag = await mit(anna, 'weg', 'save', 'eigentum', { einheit_id: wegEinheit, person_id: await mit(anna, 'weg', 'save', 'personen', { nachname: 'Testeigner' }), beginn: '2026-01-01' });
+    const nummer = await Promise.all([['get', 'objekte', wegHaus], ['get', 'konten', wegKonto], ['kontoLoeschen', wegKonto], ['protokollDatensatz', 'objekte', wegHaus], ['kontoVon', 'weg', wegVertrag], ['notizSpeichern', 'einheit', wegEinheit, 'x'], ['notizSpeichern', 'weg', wegVertrag, 'x']].map(([fn, ...args]) => mit(ben, 'privat', fn, ...args).then(() => fn, () => null)));
+    pruefe('F-127 Nur Privat: WEG-Datensätze auch über ihre Nummer gesperrt', nummer.every((x) => x === null), JSON.stringify(nummer));
+    pruefe('F-127 Nur Privat: Listen ohne WEG-Einträge', !(await mit(ben, 'privat', 'liste', 'konten')).some((k) => k.objekt_id === wegHaus));
     pruefe('E-14 … mit eigener Hausnummer erlaubt', await mit(ben, 'privat', 'einheiten', o).then(() => true, (e) => e.message));
     pruefe('E-14 Der Verwalter sieht weiter beide Welten', (await mit(anna, 'weg', 'objekte', 'weg')).some((x) => x.id === wegHaus));
     await anna.call('benutzerAendern', benId, { rolle: 'voll', bereiche: {}, welten: null });

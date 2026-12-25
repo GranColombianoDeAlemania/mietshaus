@@ -281,3 +281,23 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Tests:** Testlauf 720, Rechentest 816, Server 301, Sicherung 31, Claude 37, FinTS 23, alle grün.
 - **Klicktest (Auswahl):** 0 Fehler. Er berechnet eine Abrechnung und erzeugt das PDF; Freigabe, Zugang und Korrektur spielt er nicht durch.
 - **Nicht geprüft:** Ablage als PDF und Speichern der Belegmappe in der Mac-App, die übrigen Stile.
+
+## WEG-Jahr: Abrechnung bis Protokoll (E-30, 2026-12-25, nicht veröffentlicht)
+- **Neu:** Eine Leiste zeigt je WEG, wo das Jahr steht. Abrechnung und Wirtschaftsplan kommen mit einem Klick und fertigem Beschlussvorschlag auf die Tagesordnung oder in einen Umlaufbeschluss. Je Eigentümer liegt ein PDF in der Akte, die Versandliste hält Tag und Weg fest. Gebucht wird erst mit Beschluss. Eine Korrektur bucht nach neuem Beschluss nur den Unterschied. Vor der Abrechnung meldet eine Prüfung fehlende Sollstellungen und offene Bankbewegungen.
+- **Behoben:** F-126 bis F-135. Am wichtigsten sind F-126 und F-127: Benutzer mit Zugang nur zu einer Welt kamen an Daten der anderen.
+- **Handgriffe bei drei Einheiten (Klick, Auswahl oder Eingabe je eins; Versammlung schon angelegt):**
+
+| Schritt | vorher | jetzt |
+|---|---|---|
+| Abrechnung mit Beträgen auf die Tagesordnung | 7, Beträge von Hand abgetippt | 2 |
+| Drei übliche Punkte ergänzen | 12 | 1 |
+| Einladung mit Abrechnung und Plan je Eigentümer | 3 Sammel-PDFs, von Hand sortieren und ablegen | 1, abgelegt |
+| Abstimmen, alle dafür | 5 | 3 |
+| Buchen | 2, auch ohne Beschluss möglich | 2, nur mit Beschluss |
+
+  „Vorher“ ist aus dem alten Code gezählt, nicht durchgespielt. Keine Zeit gemessen. Das Eintragen des Versands ist neu und kostet eigene Handgriffe.
+- **Im Browser durchgespielt, erfundene Daten:** drei Einheiten, eine mit zwei Eigentümern, eine im Planjahr verkauft. Versammlung von der Abrechnung (200, 175, 125 €) bis zum Protokoll mit Vertretung und Stimmverbot, Buchung, neues Hausgeld für Verkäuferin und Käuferin. Dann mit frischen Daten Umlaufbeschluss, Korrektur (Unterschied 40, 35, 25 €), Beschluss von außerhalb, Online-Versammlung. Die abgelegten Schreiben gelesen. Beschluss-Sammlung und Wirtschaftsplan dunkel, Beschluss-Sammlung bei 375 px; die übrigen Seiten am Handy nicht.
+- **Umstellung:** Datenbank mit dem alten Code angelegt (Stand 69) und mit dem neuen geöffnet (70): Integrität und Fremdschlüssel in Ordnung, alte Pläne und Abrechnungen unverändert.
+- **Tests:** Testlauf 777, Rechentest 816, Server 303, Sicherung 31, Claude 37, FinTS 23, alle grün.
+- **Klicktest (Auswahl):** 0 Fehler. Beschluss, Versand, Umlauf und Korrektur spielt er nicht durch.
+- **Nicht geprüft:** Ablage als PDF in der Mac-App (im Browser wird HTML abgelegt), die übrigen Stile.

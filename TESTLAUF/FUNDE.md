@@ -1301,3 +1301,83 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Der Weg setzt den Benutzer der Anfrage selbst, nach dem Lesen der Daten.
 - **Beleg:** Servertest vorher rot (200 statt Ablehnung), danach grün.
 - **Status:** behoben.
+
+## F-126 · Versammlungen waren aus der anderen Welt erreichbar
+- **Schwere:** hoch · **Typ:** BUG, Sicherheit.
+- **Ort:** electron/verwaltung.cjs (versammlung, Stimmen, Anwesenheit).
+- **Ablauf:** Über die Nummer ließen sich Versammlung, Punkte und Stimmen einer WEG auch aus „Privat“ lesen und ändern.
+- **Fix:** Jede dieser Funktionen prüft die Welt. Versammlung, Punkt und Umlauf haben jetzt eine.
+- **Beleg:** Auf dem alten Stand (8b2c537) nachgestellt, dazu ein Test im Testlauf.
+- **Status:** behoben.
+
+## F-127 · Beschränkte Benutzer kamen über Datensatznummern an die andere Welt
+- **Schwere:** hoch · **Typ:** BUG, Sicherheit (E-14).
+- **Ort:** electron/db.cjs (begrenzungAnlegen).
+- **Ablauf:** Die Sperre griff bei Hausnummern. Über die Nummer eines Eintrags, über Listen und über einzelne Buchungsfunktionen konnte ein nur für „Privat“ freigegebener Benutzer WEG-Daten lesen, teils auch ändern und löschen.
+- **Fix:** Die zentrale Sperre prüft jetzt auch Nummern, Listen, verschachtelte Verweise und Funktionen mit Art und Nummer (`kontoVon`, `notizSpeichern`).
+- **Beleg:** Servertest und Testlauf, vorher rot. Das Adressbuch bleibt gemeinsam (E-14).
+- **Status:** behoben.
+
+## F-128 · Fehlende Hausgeld-Sollstellung fiel in der Abrechnung nicht auf
+- **Schwere:** mittel · **Typ:** RISIKO.
+- **Ort:** electron/wegjahr.cjs (wegPruefung).
+- **Ablauf:** Fehlten Monate in der Sollstellung, war der Vorschuss zu klein und die Nachzahlung zu groß, ohne Hinweis (1.500 statt 1.800 €).
+- **Fix:** Die Prüfung vor der Abrechnung nennt Eigentümer und fehlende Monate.
+- **Beleg:** Test im Testlauf mit handgerechneten Beträgen.
+- **Status:** behoben.
+
+## F-129 · Jedes Speichern legte eine neue Abrechnung an
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** src/views/WegAbrechnung.tsx, src/views/Wirtschaftsplan.tsx.
+- **Ablauf:** Zweimal „Speichern“ ergab zwei Einträge, und Buchen ging auf jedem Weg gesondert.
+- **Fix:** Speichern ändert den offenen Entwurf. Je Zeitraum lässt sich nur eine Abrechnung buchen.
+- **Beleg:** Test im Testlauf.
+- **Status:** behoben.
+
+## F-130 · Gespeichert galt als beschlossen
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/automatik.cjs.
+- **Ablauf:** Erinnerung und Jahresplan verschwanden, sobald Abrechnung oder Plan gespeichert waren, auch ohne Beschluss.
+- **Fix:** Entwurf, beschlossen und gebucht werden unterschieden. Erinnert wird bis zur Buchung.
+- **Beleg:** Auf dem alten Stand (8b2c537) nachgestellt, den neuen Stand zeigen die Tests zu „WEG-Jahr auf einen Blick“.
+- **Status:** behoben.
+
+## F-131 · Abwesende Eigentümer konnten mitstimmen
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/verwaltung.cjs (topStimmenSpeichern).
+- **Ablauf:** Stimmen von Eigentümern, die laut Anwesenheit weder da noch vertreten waren, wurden gezählt.
+- **Fix:** Sobald Anwesenheit erfasst ist, zählen nur Anwesende und Vertretene.
+- **Beleg:** Test im Testlauf.
+- **Status:** behoben.
+
+## F-132 · Verkauf im Planjahr: Verkäufer zahlte das alte Hausgeld weiter
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/abrechnung.cjs, src/abrechnungDocs.ts.
+- **Ablauf:** Bei einem Verkauf zum 1. Juli bekam nur der Käufer das neue Hausgeld und den Einzelplan.
+- **Fix:** Das neue Hausgeld gilt ab dem beschlossenen Tag für jeden, der ab dann Eigentümer ist. Beide bekommen einen Brief mit ihrem Zeitraum.
+- **Beleg:** Test im Testlauf; im Browser beide Briefe gelesen.
+- **Status:** behoben.
+
+## F-133 · Geänderter Rücklagenanteil ging verloren
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/abrechnung.cjs.
+- **Ablauf:** Blieb das Hausgeld gleich und änderte sich nur der Anteil für die Rücklage, wurde nichts übernommen.
+- **Fix:** Der neue Anteil wird auch bei gleichem Betrag übernommen.
+- **Beleg:** Test im Testlauf.
+- **Status:** behoben.
+
+## F-134 · Online-Versammlung verlangte immer drei Viertel
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** src/views/WegExtras.tsx.
+- **Ablauf:** Neue Punkte einer Online-Versammlung standen auf drei Viertel. Zwei Ja und ein Nein galten als abgelehnt. § 23 Abs. 1a WEG (gelesen 2026-12-25) verlangt drei Viertel nur für den Beschluss, der Online-Versammlungen zulässt.
+- **Fix:** Vorgabe ist die einfache Mehrheit. Ein Hinweis fragt nach dem zulassenden Beschluss (E-30).
+- **Beleg:** Auf dem alten Stand (8b2c537) nachgestellt, danach im Browser angesehen.
+- **Status:** behoben.
+
+## F-135 · Protokoll bescheinigte immer eine ordnungsgemäße Einberufung
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** src/wegDocs.ts (früher src/views/WegExtras.tsx).
+- **Ablauf:** Der Satz stand auch dann im Protokoll, wenn die Einladung zu spät oder gar nicht eingetragen war.
+- **Fix:** Das Protokoll sagt, ob die Frist eingehalten, nicht eingehalten oder nicht erfasst ist.
+- **Beleg:** Im Code gelesen; im Browser den Fall „eingehalten“ gelesen, die beiden anderen nicht.
+- **Status:** behoben.

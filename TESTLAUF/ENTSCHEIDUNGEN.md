@@ -271,3 +271,25 @@ Von mir festgelegt:
 - Der Korrekturbrief enthält keinen GiroCode, weil auf die erste Abrechnung schon gezahlt sein kann.
 
 Quellen (abgerufen 2026-12-25; die Urteile selbst habe ich nicht gelesen): Korrektur [BMGEV](https://bmgev.de/mietrecht/urteile/nachforderung-aus-einer-berichtigten-betriebskostenabrechnung-nach-ablauf-der-abrechnungsfrist), [IWW](https://www.iww.de/mk/archiv/betriebskosten-ausschlussfrist-keine-nachtraegliche-korrektur-von-mieterguthaben-f17311); Zugang und Einwendungen [BMGEV](https://bmgev.de/mietrecht/tipps/einwendungsfrist-der-mieter-innen-betriebskosten), [Haufe](https://www.haufe.de/id/beitrag/betriebskostenabrechnung-umlage-und-abrechnungsfrist-34-einwendungen-des-mieters-HI2626045.html); Fristende [Berliner Mieterverein, LG Frankfurt (Oder)](https://www.berliner-mieterverein.de/recht/mieturteile/13013lgfrankfurtoder4712.htm), Gegenansicht [Brandenburg](https://gerichtsentscheidungen.brandenburg.de/gerichtsentscheidung/7317); Kosten einer Wohnung [Haufe](https://www.haufe.de/immobilien/verwaltung/bgh-vermieter-kann-wohnungsspezifische-kosten-weitergeben_258_177876.html); digitale Belege nur bei Wohnraum [Rödl](https://www.roedl.com/insights/keine-digitale-belegeinsicht-gewerberaummiete/).
+
+## E-30 · WEG-Jahr: Abrechnung, Einladung, Versammlung, Beschluss, Buchung, Protokoll (2026-12-25)
+Entschieden vom Eigentümer im Katalog:
+- **Buchen nur mit Beschluss:** Abrechnungsspitzen und neues Hausgeld erst mit verknüpftem, angenommenem Beschluss, auf Klick und zum Tag des Beschlusses.
+- **Online-Versammlung:** einfache Mehrheit als Vorgabe; drei Viertel nur für den Beschluss, der Online-Versammlungen zulässt. Ein Hinweis fragt danach.
+- **Stimmen:** Ist Anwesenheit erfasst, stimmen nur Anwesende und Vertretene. Je Punkt gibt es ein Stimmverbot (§ 25 Abs. 4 WEG), das im Protokoll steht.
+- **Verkauf im Planjahr:** Das neue Hausgeld gilt für Verkäufer und Käufer, jeder bekommt einen Brief mit seinem Zeitraum.
+- **Tagesordnung:** Abrechnung und Plan kommen mit ausformuliertem, änderbarem Beschlussvorschlag in die Versammlung.
+- **Versand:** ein PDF je Eigentümer, abgelegt in der Akte, dazu eine Versandliste. Das Programm verschickt nichts.
+- **Korrektur:** neue Fassung, die alte bleibt lesbar. Gebucht wird nach neuem Beschluss, und nur der Unterschied.
+- **Dazu:** übliche Tagesordnung, geführter Umlaufbeschluss, „WEG-Jahr auf einen Blick“, Prüfung vor der Abrechnung.
+
+Von mir festgelegt:
+- Ein angefochtener Beschluss gilt, bis er aufgehoben ist (§ 23 Abs. 4 WEG).
+- Sobald eine Fassung verschickt (auch mit der Einladung), im Umlauf, beschlossen oder gebucht ist, ändert man sie nur noch über „Korrigieren…“.
+- Die Einladung gilt erst als verschickt, wenn alle Eigentümer eingetragen sind. Für die Frist zählt der letzte Tag.
+- Ohne Zustimmung aller kommt ein Umlaufbeschluss nicht zustande und steht nicht in der Sammlung. Die einfache Mehrheit geht nur mit dem Beschluss, der sie zulässt (§ 23 Abs. 3 Satz 2 WEG).
+- Ändert sich nach dem Ablegen etwas am Inhalt, steht bei den Unterlagen „seitdem geändert“. Ein geändertes Papier wird nicht von selbst neu abgelegt.
+- An das Protokoll wird eine Woche nach der Versammlung erinnert.
+- Abrechnungen und Pläne von früher bleiben, wie sie waren. Schon gebuchte brauchen keinen Beschluss; er lässt sich nachtragen.
+
+Quellen (abgerufen 2026-12-25; die Urteile selbst habe ich nicht gelesen): Gesetz [§ 23](https://www.gesetze-im-internet.de/woeigg/__23.html), [§ 24](https://www.gesetze-im-internet.de/woeigg/__24.html), [§ 25](https://www.gesetze-im-internet.de/woeigg/__25.html), [§ 28](https://www.gesetze-im-internet.de/woeigg/__28.html), [§ 48](https://www.gesetze-im-internet.de/woeigg/__48.html); Beschluss nur über Zahlungen [Haufe](https://www.haufe.de/immobilien/verwaltung/bgh-nur-zahlungsrelevante-fehler-kippen-jahresabrechnung_258_635188.html); Abrechnungsspitze beim Erwerber [Haufe](https://www.haufe.de/immobilien/verwaltung/bgh-erwerber-haftet-fuer-abrechnungsspitze_258_82384.html); Fortgeltung [Haufe](https://www.haufe.de/immobilien/verwaltung/wirtschaftsplan-fortgeltung_258_487848.html); Zweitbeschluss [Haufe](https://www.haufe.de/immobilien/verwaltung/bgh-zweitbeschluss-ueber-vorschuss-nach-wirtschaftsplan_258_633766.html); Online-Versammlung [VDIV](https://vdiv.de/aktuelles/urteile/details/1a-die-virtuelle-versammlung-ist-da).

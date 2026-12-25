@@ -978,7 +978,8 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
     rechtzeitigesErgebnis,
     abrechnungen: (objektId, typ) => all(`SELECT id, objekt_id, typ, von, bis, titel, erstellt, gebucht, buchungen, ersetzt_id,
         (SELECT n.id FROM abrechnungen n WHERE n.ersetzt_id = a.id AND n.gebucht = 1 LIMIT 1) AS ersetzt_durch,
-        (SELECT count(*) FROM abrechnungsbriefe b WHERE b.abrechnung_id = a.id) AS briefe, (SELECT count(*) FROM abrechnungsbriefe b WHERE b.abrechnung_id = a.id AND b.zugang_am IS NOT NULL) AS zugegangen
+        (SELECT count(*) FROM abrechnungsbriefe b WHERE b.abrechnung_id = a.id) AS briefe, a.beschluss_id,
+        (SELECT 'Nr. ' || b.nr || ' vom ' || strftime('%d.%m.%Y', b.datum) FROM beschluesse b WHERE b.id = a.beschluss_id AND b.ergebnis = 'angenommen' AND b.status <> 'aufgehoben') AS beschluss, (SELECT count(*) FROM abrechnungsbriefe b WHERE b.abrechnung_id = a.id AND b.zugang_am IS NOT NULL) AS zugegangen
       FROM abrechnungen a WHERE objekt_id = ?1 AND (?2 IS NULL OR typ = ?2) ORDER BY erstellt DESC, id DESC`, objektId, typ ?? null)
       .map(({ buchungen, ...a }) => ({ ...a, storniert: abrechnungStorniert({ ...a, buchungen }) ? 1 : 0 })),
     abrechnungLaden: (abrechnungId) => {

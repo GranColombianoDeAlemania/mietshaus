@@ -18,6 +18,8 @@ export function Liste(props: {
   neu?: Row;
   neuLabel?: string;
   hinweis?: ReactNode;
+  // Between the heading and the table.
+  oben?: ReactNode;
   aktionen?: (r: Row, reload: () => void) => ReactNode;
   kopf?: (rows: Row[], reload: () => void) => ReactNode;
   zeilenKlasse?: (r: Row) => string;
@@ -38,6 +40,7 @@ export function Liste(props: {
         <button className="primary" onClick={() => setEdit({ ...(props.filter ?? {}), ...(props.neu ?? {}) })}>{props.neuLabel ?? 'Neu'}</button>
       </div>
       {props.hinweis && <p className="hinweis klein">{props.hinweis}</p>}
+      {props.oben}
       <Tabelle zeilen={rows} suche={suche} leer="Noch keine Einträge." onOeffnen={setEdit}
         zeilenProps={(r) => ({ className: props.zeilenKlasse?.(r) })}
         spalten={props.spalten.map(([t, f, k]) => ({ id: t, titel: t, wert: f, klasse: k,

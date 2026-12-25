@@ -4,6 +4,7 @@ const { tageZwischen, selbstSql, nkFaellig, nkOhneZugang } = require('./buchhalt
 const ortszeit = require('./zeit.cjs');
 const { verjaehrungDroht } = require('./verjaehrung.cjs');
 const { NICHT_ZAEHLEND } = require('./verwaltung.cjs');
+const wegStand = require('./wegjahr.cjs').stand;
 
 const heute = () => ortszeit.heute();
 const plusTage = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
@@ -217,17 +218,32 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
       }
 
       if (weg && get('SELECT count(*) AS n FROM eigentum g JOIN einheiten e ON e.id = g.einheit_id WHERE e.objekt_id = ?', o.id).n) {
-        if (!get(`SELECT 1 FROM abrechnungen WHERE objekt_id = ? AND typ = 'weg' AND substr(von, 1, 4) = ?`, o.id, String(jahr - 1)) && monat >= 3) {
+        // Saved is not resolved: a draft is asked about until it is on the agenda, a resolved one until it is booked (F-130).
+        const offen = (typ, j, name, seite, erledigt) => {
+          const s = wegStand(get, o.id, typ, j);
+          if (s === 'entwurf' && !get(`SELECT 1 FROM tops p JOIN versammlungen v ON v.id = p.versammlung_id JOIN abrechnungen a ON a.id = p.abrechnung_id WHERE a.objekt_id = ? AND a.typ = ? AND substr(a.von, 1, 4) = ? AND v.datum >= ?`, o.id, typ, String(j), t)
+            && !get(`SELECT 1 FROM umlaufbeschluesse u JOIN abrechnungen a ON a.id = u.abrechnung_id WHERE a.objekt_id = ? AND a.typ = ? AND substr(a.von, 1, 4) = ? AND u.abgeschlossen_am IS NULL`, o.id, typ, String(j)))
+            add({ modus: 'weg', schluessel: `${typ}beschluss:${o.id}:${j}`, stufe: 'orange', kategorie: 'Abrechnung', ...ziel(seite), text: `${name} ${j} ist gespeichert, aber noch nicht beschlossen. Setze sie auf die Tagesordnung.`.replace('Setze sie', typ === 'wipl' ? 'Setze ihn' : 'Setze sie') });
+          if (s === 'beschlossen') add({ modus: 'weg', schluessel: `${typ}buchen:${o.id}:${j}`, stufe: 'orange', kategorie: 'Abrechnung', ...ziel(seite), text: `${name} ${j} ist beschlossen, aber noch nicht ${erledigt}.` });
+          return s;
+        };
+        if (!(monat >= 3 ? offen('weg', jahr - 1, 'Jahresabrechnung', 'wegabr', 'gebucht') : 'früh')) {
           add({ modus: 'weg', schluessel: `weg:${o.id}:${jahr - 1}`, stufe: monat >= 7 ? 'rot' : 'orange', kategorie: 'Abrechnung', ...ziel('wegabr'),
             text: `Jahresabrechnung ${jahr - 1} für die Eigentümerversammlung erstellen.` });
         }
-        if (monat >= 9 && !get(`SELECT 1 FROM abrechnungen WHERE objekt_id = ? AND typ = 'wipl' AND substr(von, 1, 4) = ?`, o.id, String(jahr + 1))) {
+        if (!offen('wipl', jahr + 1, 'Wirtschaftsplan', 'wipl', 'übernommen') && monat >= 9) {
           add({ modus: 'weg', schluessel: `wipl:${o.id}:${jahr + 1}`, stufe: 'orange', kategorie: 'Abrechnung', ...ziel('wipl'), text: `Wirtschaftsplan ${jahr + 1} vorbereiten.` });
         }
         if (monat >= 6 && !get(`SELECT 1 FROM versammlungen WHERE objekt_id = ? AND substr(datum, 1, 4) = ?`, o.id, String(jahr))) {
           add({ modus: 'weg', schluessel: `vers:${o.id}:${jahr}`, stufe: monat >= 10 ? 'rot' : 'orange', kategorie: 'WEG', ...ziel('versammlungen'),
             text: `Für ${jahr} ist noch keine Eigentümerversammlung angelegt (mindestens einmal jährlich, Ladungsfrist 3 Wochen).` });
         }
+        // The minutes are to be drawn up without delay (§ 24 Abs. 6 WEG): asked about a week after the votes.
+        for (const v of all(`SELECT v.* FROM versammlungen v WHERE v.objekt_id = ? AND v.datum BETWEEN ? AND ? AND EXISTS (SELECT 1 FROM tops p WHERE p.versammlung_id = v.id AND p.ergebnis IS NOT NULL)
+            AND NOT EXISTS (SELECT 1 FROM wegversand w WHERE w.versammlung_id = v.id AND w.art = 'protokoll')`, o.id, plusTage(t, -90), plusTage(t, -7)))
+          add({ modus: 'weg', schluessel: `protokoll:${v.id}`, stufe: 'orange', kategorie: 'WEG', ...ziel('versammlungen'), text: `Protokoll der Versammlung am ${datumDe(v.datum)} erstellen und verschicken (§ 24 Abs. 6 WEG: unverzüglich).` });
+        for (const u of all('SELECT * FROM umlaufbeschluesse WHERE objekt_id = ? AND abgeschlossen_am IS NULL AND frist < ?', o.id, t))
+          add({ modus: 'weg', schluessel: `umlauf:${u.id}`, stufe: 'orange', kategorie: 'WEG', ...ziel('beschluesse'), text: `Umlaufbeschluss „${u.titel}“: Die Rückgabe war bis ${datumDe(u.frist)} erbeten. Halte das Ergebnis fest.` });
         // Three weeks between receipt of the invitation and the meeting (§ 24 Abs. 4 WEG): by post three days for delivery.
         const postlauf = (v) => (v.einladung_weg === 'post' || !v.einladung_weg ? 3 : 0);
         for (const v of all(`SELECT * FROM versammlungen WHERE objekt_id = ? AND datum BETWEEN ? AND ? AND (einladung_am IS NULL OR einladung_am = '')`, o.id, t, plusTage(t, 38))) {
@@ -438,7 +454,7 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
         auto: mietObjekte.every((o) => get(`SELECT 1 FROM abrechnungen WHERE objekt_id = ? AND typ = 'nk' AND substr(von, 1, 4) = ?`, o.id, String(jahr - 1)) && !nkOhneZugang(all, o.id).some((a) => a.von.startsWith(String(jahr - 1)))), ziel: { seite: 'nk' } }] : []),
       ...(mietObjekte.length ? [{ punkt: 'anpassungen', text: `Mieterhöhungen und Indexanpassungen für ${jahr + 1} geprüft`, auto: false, ziel: { seite: 'anpassung' } }] : []),
       ...(wegObjekte.length ? [{ punkt: 'wipl', text: `Wirtschaftsplan ${jahr + 1} beschlossen`,
-        auto: wegObjekte.every((o) => get(`SELECT 1 FROM abrechnungen WHERE objekt_id = ? AND typ = 'wipl' AND substr(von, 1, 4) = ?`, o.id, String(jahr + 1))), ziel: { seite: 'wipl', modus: 'weg' } }] : []),
+        auto: wegObjekte.every((o) => ['beschlossen', 'gebucht'].includes(wegStand(get, o.id, 'wipl', jahr + 1))), ziel: { seite: 'wipl', modus: 'weg' } }] : []),
       { punkt: 'versicherungen', text: 'Versicherungen und Verträge mit Kündigungsfrist zum Jahresende geprüft', auto: false, ziel: { seite: 'versicherungen' } },
       ...(n(`SELECT count(*) AS n FROM kautionen WHERE art = 'konto'`) ? [{ punkt: 'kautionszinsen', text: `Zinsen der Kautionskonten für ${jahr} gutgeschrieben`, auto: false, ziel: { seite: 'kaution' } }] : []),
       { punkt: 'steuer', text: `Steuerunterlagen ${jahr} für den Steuerberater erstellt`, auto: false, ziel: { seite: 'auswertung' } },

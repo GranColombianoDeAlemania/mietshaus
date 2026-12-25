@@ -19,6 +19,7 @@ const mieterwechsel = require('./mieterwechsel.cjs');
 const kautionModul = require('./kaution.cjs');
 const schadenModul = require('./schaden.cjs');
 const nkversand = require('./nkversand.cjs');
+const wegjahr = require('./wegjahr.cjs');
 const verjaehrung = require('./verjaehrung.cjs');
 const mitteilungenModul = require('./mitteilungen.cjs');
 const aufgabenModul = require('./aufgaben.cjs');
@@ -319,6 +320,7 @@ function api(db) {
     pflichten: [['objekt', 'objekt_id'], ['einheit', 'einheit_id']],
     inventar: [['objekt', 'objekt_id'], ['einheit', 'einheit_id'], ['dokument', 'dokument_id'], ['buchung', 'buchung_id']],
     versammlungen: [['objekt', 'objekt_id']],
+    tops: [['versammlung', 'versammlung_id']],
     beschluesse: [['objekt', 'objekt_id']],
     rollen: [['objekt', 'objekt_id']],
     erhaltungsverteilung: [['objekt', 'objekt_id']],
@@ -380,7 +382,7 @@ function api(db) {
   // world first, so the limit holds for the specialist functions too (an annual statement, a booking), not only for the
   // lists. The numbers are found by the parameter names, so a new function with `objektId` is covered without a list.
   // kontoId is a house account, except in the finances (fin…), where it is an account of the world's own money.
-  const BEGRENZT_PARAM = { objektId: 'objekt', objekt_id: 'objekt', einheitId: 'einheit', projektId: 'projekt', dokumentId: 'dokument', vertragId: 'vertrag', kontoId: 'konto', abrechnungId: 'abrechnung', vorgangId: 'vorgang' };
+  const BEGRENZT_PARAM = { objektId: 'objekt', objekt_id: 'objekt', einheitId: 'einheit', projektId: 'projekt', dokumentId: 'dokument', vertragId: 'vertrag', kontoId: 'konto', abrechnungId: 'abrechnung', vorgangId: 'vorgang', versammlungId: 'versammlung', topId: 'top', umlaufId: 'umlauf' };
   const begrenztArt = (fn, param) => (param === 'kontoId' && fn.startsWith('fin') ? 'fin_konto' : BEGRENZT_PARAM[param]);
   const begrenztWelt = (art, id) => (art === 'abrechnung' ? wl.von('objekt', get('SELECT objekt_id FROM abrechnungen WHERE id = ?', id)?.objekt_id) : art === 'vertrag' ? wl.von('einheit', get('SELECT einheit_id FROM mietverhaeltnisse WHERE id = ?', id)?.einheit_id) : wl.von(art, id));
   const parameterNamen = (fn) => {
@@ -388,16 +390,75 @@ function api(db) {
     const m = /^(?:async\s*)?(?:function\s*\w*\s*)?\(([^)]*)\)/.exec(q) ?? /^(?:async\s+)?(\w+)\s*=>/.exec(q);
     return m ? m[1].split(',').map((x) => /^\s*(\w+)/.exec(x)?.[1] ?? null) : [];
   };
+  // Functions whose first number is a record of this table, whatever the parameter is called (F-127).
+  const BEGRENZT_TABELLE = Object.fromEntries(Object.entries({
+    konten: 'kontoLoeschen', ratenplaene: 'ratenplanSetzen ratenplanStand', zaehlerstaende: '',
+    buchungen: 'buchungStornieren buchungenPruefen buchungLoeschen zahlungZuordnen zahlungZuordnung rechnungGebucht kautionZuBuchung',
+    zaehler: 'verbrauch zaehlerstaende', kautionen: 'kautionsbewegungen kautionZinsVorschlag', schluessel: 'schluesselausgabenListe',
+    dokumente: 'bildStichworteSetzen dokumenteZusammenfuegbar dokumenteZusammengefuegt kontaktAusSteller kontaktSicherstellen dokumentDuplikat dokumentAehnlich analyseSpeichern analyseFehler analyseZuruecksetzen analyseBeginnen dokumentZuordnen belegAufteilung belegBuchen rechnungWieBisher bekannteBuchen',
+    pflichten: 'pflichtErledigen pflichtVerlauf', vorgaenge: 'ablaufSchritte', begehungen: 'begehung begehungMangel',
+    uebergaben: 'uebergabe uebergabePruefen uebergabeBestaetigung', darlehen: 'tilgungsplan darlehenAuszahlungBuchen darlehenRateBuchen',
+    kautionsabrechnungen: 'kautionBrief kautionAusgezahlt kautionZuruecknehmen', interessenten: 'zusage', projektposten: 'einkaufGekauft angebotAnnehmen',
+    vorgangsposten: 'schadenAngebotAnnehmen schadenErledigt schadenPostenLoeschen', umlageschluessel: 'setzeWerte werteAusStammdaten', objekte: 'objektArchivieren',
+  }).flatMap(([t, namen]) => namen.split(' ').filter(Boolean).map((n) => [n, t])));
+  // Links in an object handed over ({ objekt_id, … }); vertrag_id is left out, it may be a tenancy or an ownership.
+  const BEGRENZT_FELD = { objekt_id: 'objekt', einheit_id: 'einheit', projekt_id: 'projekt', konto_id: 'konto', dokument_id: 'dokument', vorgang_id: 'vorgang' };
+  // The world of a row: that of the record itself where it has one, else of what it hangs on.
+  const BEGRENZT_VERWEISE = {
+    kautionen: [['mietverhaeltnisse', 'vertrag_id']], kautionsbewegungen: [['kautionen', 'kaution_id']], kautionsabrechnungen: [['kautionen', 'kaution_id']],
+    schluesselausgaben: [['schluessel', 'schluessel_id']], uebergaben: [['einheit', 'einheit_id']], zaehlerstaende: [['zaehler', 'zaehler_id']],
+    ratenplaene: [['konto', 'konto_id']], begehungen: [['objekt', 'objekt_id']], vorgangsposten: [['vorgang', 'vorgang_id']], buchungen: [['objekt', 'objekt_id']],
+  };
+  const begrenztVerweise = (table, row) => (table === 'anpassungen' ? [[row.vertrag_typ === 'weg' ? 'eigentum' : 'mietverhaeltnisse', 'vertrag_id']]
+    : BEGRENZT_VERWEISE[table] ?? WELT_VERWEISE[table] ?? []);
+  const istTabelle = (art) => art === 'zaehler' || art === 'schluessel' || art === 'eigentum' || art === 'mietverhaeltnisse' || art === 'kautionen';
+  function zeileFremd(table, row, b, bekannt = new Map()) {
+    const fremd = (w) => (w === 'privat' || w === 'weg') && w !== b;
+    if (!row) return false;
+    if (table === 'objekte') return fremd(weltModul.weltVonArt(row.art ?? (row.id ? get('SELECT art FROM objekte WHERE id = ?', row.id)?.art : null)));
+    const teile = EIGENE_ART[table] && row.id ? [[EIGENE_ART[table], 'id']] : begrenztVerweise(table, row);
+    return teile.some(([art, spalte]) => {
+      if (row[spalte] == null || row[spalte] === '') return false;
+      const key = `${art}:${row[spalte]}`;
+      if (!bekannt.has(key)) bekannt.set(key, istTabelle(art) ? datensatzFremd(art, row[spalte], b, bekannt) : fremd(wl.von(art, row[spalte])));
+      return bekannt.get(key);
+    });
+  }
+  const datensatzFremd = (table, id, b, bekannt) => zeileFremd(table, get(`SELECT * FROM ${table} WHERE id = ?`, id), b, bekannt);
+  // Functions that get the kind of a record and its number as their first two arguments.
+  const BEGRENZT_ART_NUMMER = new Set(['kontoVon', 'notizSpeichern']);
+  const BEGRENZT_ZIEL = { einheit: 'einheiten', miete: 'mietverhaeltnisse', weg: 'eigentum', objekt: 'objekte' };
   function begrenzungAnlegen(ziel) {
+    const verboten = (b) => { throw new Error(`Dein Zugang gilt nur für die Welt ${weltModul.NAME[b]}.`); };
+    const begrenzt = () => get(`SELECT ${BEGRENZT} AS w`)?.w;
+    const { get: lesen, liste, save: sichern, remove, protokollDatensatz } = ziel;
+    // The generic functions: a record of the other world is neither read, listed, changed nor deleted by its number.
+    ziel.get = (table, id) => { const r = lesen(table, id), b = r && begrenzt(); if (b && zeileFremd(table, r, b)) verboten(b); return r; };
+    ziel.liste = (table, ...rest) => { const r = liste(table, ...rest), b = begrenzt(), bekannt = new Map(); return b ? r.filter((x) => !zeileFremd(table, x, b, bekannt)) : r; };
+    ziel.save = (table, row) => {
+      const b = TABLES[table] && row && begrenzt();
+      if (b && ((row.id && datensatzFremd(table, row.id, b)) || zeileFremd(table, { ...(row.id && table === 'anpassungen' ? get('SELECT * FROM anpassungen WHERE id = ?', row.id) : null), ...row }, b))) verboten(b);
+      return sichern(table, row);
+    };
+    ziel.remove = (table, id) => { const b = TABLES[table] && begrenzt(); if (b && datensatzFremd(table, id, b)) verboten(b); return remove(table, id); };
+    ziel.protokollDatensatz = (tabelle, id) => { const b = TABLES[tabelle] && begrenzt(); if (b && datensatzFremd(tabelle, id, b)) verboten(b); return protokollDatensatz(tabelle, id); };
     for (const [name, fn] of Object.entries(ziel)) {
-      if (typeof fn !== 'function') continue;
+      if (typeof fn !== 'function' || ['get', 'liste', 'save', 'remove', 'protokollDatensatz'].includes(name)) continue;
       const stellen = parameterNamen(fn).map((n, i) => [i, begrenztArt(name, n)]).filter(([, art]) => art);
-      if (!stellen.length) continue;
+      const tabelle = BEGRENZT_TABELLE[name];
       ziel[name] = function (...args) {
-        const b = get(`SELECT ${BEGRENZT} AS w`)?.w;
-        if (b) for (const [i, art] of stellen) {
-          const w = args[i] == null || args[i] === '' ? null : begrenztWelt(art, args[i]);
-          if ((w === 'privat' || w === 'weg') && w !== b) throw new Error(`Dein Zugang gilt nur für die Welt ${weltModul.NAME[b]}.`);
+        const b = begrenzt();
+        if (b) {
+          for (const [i, art] of stellen) {
+            const w = args[i] == null || args[i] === '' ? null : begrenztWelt(art, args[i]);
+            if ((w === 'privat' || w === 'weg') && w !== b) verboten(b);
+          }
+          if (BEGRENZT_ART_NUMMER.has(name) && BEGRENZT_ZIEL[args[0]] && datensatzFremd(BEGRENZT_ZIEL[args[0]], args[1], b)) verboten(b);
+          if (tabelle) for (const id of [args[0]].flat()) if (id != null && datensatzFremd(tabelle, id, b)) verboten(b);
+          for (const x of args) if (x && typeof x === 'object' && !Array.isArray(x)) for (const [feld, art] of Object.entries(BEGRENZT_FELD)) {
+            const w = x[feld] == null || x[feld] === '' ? null : wl.von(feld === 'konto_id' && name.startsWith('fin') ? 'fin_konto' : art, x[feld]);
+            if ((w === 'privat' || w === 'weg') && w !== b) verboten(b);
+          }
         }
         return fn.apply(this, args);
       };
@@ -433,7 +494,7 @@ function api(db) {
   bh.syncKonten();
   bh.umstellungMonatlich();
   const ab = abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckfrage });
-  const vw = verwaltung({ db, all, get, tx, PERSON_NAME, bh });
+  const vw = verwaltung({ db, all, get, tx, PERSON_NAME, bh, wl });
   const ar = archiv({ db, all, get, tx, PERSON_NAME, wl });
   const mt = mitteilungenModul({ db, all, get, tx });
   const af = aufgabenModul({ db, all, get, tx, PERSON_NAME, wl });
@@ -841,6 +902,7 @@ function api(db) {
   const ka = kautionModul({ db, all, get, tx, wl, bh, vw, mw, PERSON_NAME });
   const sch = schadenModul({ db, all, get, tx, wl, PERSON_NAME });
   const nv = nkversand({ db, all, get, tx, wl, bh, ab, PERSON_NAME });
+  const wj = wegjahr({ db, all, get, tx, wl, bh, ab, vw, PERSON_NAME, sollNachziehen });
   const vj = verjaehrung({ all, get, wl, PERSON_NAME });
   const kz = kennzahlen({ db, all, get, PERSON_NAME, bh, aw, ab, vw, dl, da, vj });
   const au = automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, ka, einstellungen: basis.einstellungen });
@@ -851,7 +913,7 @@ function api(db) {
   // Data added since that hangs on a record (foreign key ON DELETE CASCADE or SET NULL): undoing the record's creation
   // would delete or detach it without a word – meters with their readings, units, documents (F-022).
   const ANHANG_NAMEN = { einheiten: 'Einheiten', konten: 'Konten', zaehler: 'Zähler', zaehlerstaende: 'Zählerstände', dokumente: 'Dokumente',
-    projektposten: 'Projektposten', inventar: 'Inventar', vorgaenge: 'Vorgänge', vorgangsposten: 'Angebote und Aufträge', schadenfaelle: 'Versicherungsfälle', abrechnungsbriefe: 'Zugang von Abrechnungen', termine: 'Termine', pflichten: 'Pflichten', begehungen: 'Begehungen',
+    projektposten: 'Projektposten', inventar: 'Inventar', vorgaenge: 'Vorgänge', vorgangsposten: 'Angebote und Aufträge', schadenfaelle: 'Versicherungsfälle', abrechnungsbriefe: 'Zugang von Abrechnungen', tops: 'Tagesordnungspunkte', top_stimmverbote: 'Stimmverbote', umlaufbeschluesse: 'Umlaufbeschlüsse', umlauf_stimmen: 'Antworten im Umlauf', wegversand: 'Versand an Eigentümer', termine: 'Termine', pflichten: 'Pflichten', begehungen: 'Begehungen',
     kautionsbewegungen: 'Kautionsbewegungen', umlageschluessel: 'Umlageschlüssel', versicherungen: 'Versicherungen', mietverhaeltnisse: 'Mietverträge', eigentum: 'Eigentum' };
   function anhaenge(tabelle, id) {
     const namen = new Set();
@@ -947,7 +1009,7 @@ function api(db) {
   };
 
   const alles = {
-    ...bh, ...za, ...mo, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...sch, ...nv, ...vj, ...pr, ...kz, ...basis, ...vorschlaege,
+    ...bh, ...za, ...mo, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...sch, ...nv, ...wj, ...vj, ...pr, ...kz, ...basis, ...vorschlaege,
     protokollRueckgaengig: rueckgaengig,
     // The notice letter and the hand-over protocol (with the meters and keys of its lists) only from the unit's world (F-060).
     kuendigungDokument: (vertragId, dokumentId) => {
