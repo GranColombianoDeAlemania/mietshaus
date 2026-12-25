@@ -7,6 +7,7 @@ const welt = require('./welt.cjs');
 const bz = require('./basiszins.cjs');
 const { weiter: dauerWeiter } = require('./dauerausgaben.cjs');
 const zahlerModul = require('./zahler.cjs');
+const { ZAHLWEG, AUSZUG_AM, GILT } = require('./zahlweg.cjs');
 // Double entry: every posting moves betrag_ct from the credit account (haben) to the debit account (soll).
 // Balance of an account = sum of debits − sum of credits.
 
@@ -148,7 +149,18 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
   // A bank line is booked already under its reference – CAMT lines known only by their end-to-end id were imported
   // without the direction suffix before (":C"/":D").
   const schonGebucht = (ref) => !!get('SELECT 1 FROM buchungen WHERE import_ref = ?', ref) ||
-    (/^camt:.+:[CD]$/.test(ref ?? '') && !!get('SELECT 1 FROM buchungen WHERE import_ref = ?', ref.slice(0, -2)));
+    (/^camt:.+:[CD]$/.test(ref ?? '') && !!get('SELECT 1 FROM buchungen WHERE import_ref = ?', ref.slice(0, -2))) ||
+    // … or it only confirmed a booking made by hand (while that booking counts).
+    !!get(`SELECT 1 FROM bankbelege WHERE ref = ? AND ${GILT('buchung_id')}`, ref);
+  // An invoice booked at one place is booked at the other too: the document and the project item of the same amount (F-114).
+  function rechnungGebucht(buchungId, datum, { dokument_id = null, projektposten_id = null }) {
+    const dok = dokument_id ?? (projektposten_id ? get('SELECT dokument_id FROM projektposten WHERE id = ?', projektposten_id)?.dokument_id : null) ?? null;
+    if (dok) db.prepare(`UPDATE dokumente SET buchung_id = ?1 WHERE id = ?2 AND (buchung_id IS NULL OR NOT ${GILT('buchung_id')})
+      AND (?3 IS NOT NULL OR betrag_ct = (SELECT betrag_ct FROM projektposten WHERE id = ?4))`).run(buchungId, dok, dokument_id, projektposten_id);
+    db.prepare(`UPDATE projektposten SET buchung_id = ?1, status = 'bezahlt', bezahlt_am = coalesce(bezahlt_am, ?2)
+      WHERE id = ?3 OR (?4 IS NOT NULL AND dokument_id = ?4 AND art = 'rechnung' AND status <> 'bezahlt' AND buchung_id IS NULL
+        AND betrag_ct = (SELECT betrag_ct FROM dokumente WHERE id = ?4))`).run(buchungId, datum, projektposten_id, dok);
+  }
   const vertragTabelle = (typ) => (typ === 'weg' ? 'eigentum' : 'mietverhaeltnisse');
   // State for public holidays (affects working-day due dates); empty = nationwide holidays only.
   const land = () => get(`SELECT wert FROM einstellungen WHERE schluessel = 'bundesland'`)?.wert || null;
@@ -297,7 +309,8 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
       ${einheitVonSql('b')} AS einheit_eff, (SELECT x.bezeichnung FROM einheiten x WHERE x.id = ${einheitVonSql('b')}) AS einheit_bez,
       b.datum <= coalesce((SELECT wert FROM einstellungen WHERE schluessel = 'festgeschrieben_bis'), '0000-00-00') AS festgeschrieben,
       CASE WHEN pr.buchung_id IS NULL THEN NULL WHEN pr.geprueft_am IS NULL THEN 'offen' WHEN pr.selbst THEN 'selbst' ELSE 'geprueft' END AS pruefung,
-      pr.geprueft_am, (SELECT name FROM benutzer WHERE id = pr.geprueft_von) AS geprueft_name
+      pr.geprueft_am, (SELECT name FROM benutzer WHERE id = pr.geprueft_von) AS geprueft_name,
+      ${ZAHLWEG('coalesce(b.gruppe, b.id)')} AS zahlweg, ${AUSZUG_AM('coalesce(b.gruppe, b.id)')} AS auszug_am
     FROM buchungen b JOIN konten s ON s.id = b.soll_id JOIN konten h ON h.id = b.haben_id
       LEFT JOIN buchung_pruefung pr ON pr.buchung_id = coalesce(b.gruppe, b.id)`;
   // Bookings waiting for a check: neither cancelled nor a cancellation.
@@ -1112,6 +1125,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
 
     // Suggests a counter account for each bank transaction: returned debits, open invoices, learned rules, then the payer's IBAN.
     schonGebucht,
+    rechnungGebucht,
 
     bankVorschlaege: (objektId, umsaetze) => {
       const regeln = all('SELECT * FROM bankregeln WHERE objekt_id = ? ORDER BY length(muster) DESC', objektId);
@@ -1120,10 +1134,20 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
           ON v.t = k.vertrag_typ AND v.id = k.vertrag_id
         JOIN personen p ON p.id = v.person_id WHERE k.objekt_id = ? ORDER BY (v.ende IS NULL OR v.ende = '') DESC`, objektId);
       // Open invoices of this object (documents) and of projects linked to it.
-      const rechnungen = all(`SELECT id, titel, absender, betrag_ct, iban, rechnungsnr FROM dokumente
-        WHERE objekt_id = ? AND typ = 'Rechnung' AND buchung_id IS NULL AND betrag_ct > 0 AND status <> 'papierkorb'`, objektId);
+      const rechnungen = all(`SELECT id, titel, absender, betrag_ct, iban, rechnungsnr, vorgang_id FROM dokumente
+        WHERE objekt_id = ? AND typ = 'Rechnung' AND (buchung_id IS NULL OR NOT ${GILT('buchung_id')}) AND betrag_ct > 0 AND status <> 'papierkorb'`, objektId);
       const projektRechnungen = all(`SELECT pp.id, pp.titel, pp.firma, pp.betrag_ct, p.kosten_konto_id, p.titel AS projekt FROM projektposten pp
         JOIN projekte p ON p.id = pp.projekt_id WHERE p.objekt_id = ? AND pp.art = 'rechnung' AND pp.buchung_id IS NULL AND pp.status <> 'bezahlt'`, objektId);
+      // Bookings made by hand on a bank account that no statement has shown yet (F-113): a line that fits one confirms it
+      // instead of booking the payment again. A split counts as one payment.
+      const vonHand = all(`SELECT coalesce(b.gruppe, b.id) AS id, min(b.datum) AS datum, sum(CASE WHEN g.klasse = 'geld' THEN b.betrag_ct ELSE -b.betrag_ct END) AS betrag_ct,
+          group_concat(DISTINCT CASE WHEN g.klasse = 'geld' THEN h.id ELSE g.id END) AS gegen, max(b.text) AS text, d.id AS dokument_id,
+          coalesce(d.absender, (SELECT pp.firma FROM projektposten pp WHERE pp.buchung_id = coalesce(b.gruppe, b.id) LIMIT 1)) AS absender, d.rechnungsnr, d.iban
+        FROM buchungen b JOIN konten g ON g.id = b.soll_id JOIN konten h ON h.id = b.haben_id LEFT JOIN dokumente d ON d.buchung_id = coalesce(b.gruppe, b.id) AND d.status <> 'papierkorb'
+        WHERE b.objekt_id = ? AND b.art NOT IN ('bank', 'storno') AND (g.klasse = 'geld') <> (h.klasse = 'geld')
+          AND CASE WHEN g.klasse = 'geld' THEN g.kategorie ELSE h.kategorie END IS NOT 'kasse' AND ${ZAHLWEG('coalesce(b.gruppe, b.id)')} = 'hand'
+        GROUP BY coalesce(b.gruppe, b.id), d.id`, objektId);
+      const bestaetigtSchon = new Set();
       // Who pays for whom: the payers kept with an account, and the rules learned by name before there were payers (E-26).
       const personIds = new Set(personKonten.map((k) => k.id));
       const personRegeln = regeln.filter((x) => personIds.has(x.konto_id));
@@ -1152,7 +1176,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
         if (r.vermutlich_doppelt) return { ...r, ampel: 'rot', grund: r.vermutlich_doppelt };
         return { ...r, ampel: farbe, grund };
       };
-      const zeilen = umsaetze.map((u) => {
+      const vorschlagen = ({ bestaetigt_id: _, ...u }) => {
         const doppelt = schonGebucht(u.ref);
         const gleich = doppelt ? null : aehnlich(u);
         if (gleich) vergeben.add(gleich.id);
@@ -1181,15 +1205,18 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
           }
           return ampel(r, k ? 'gelb' : 'rot', 'Rücklastschrift – immer selbst prüfen');
         }
+        let skonto = null;
         if (u.betrag_ct < 0) {
           const betrag = -u.betrag_ct;
           const re = rechnungen.find((d) => d.betrag_ct === betrag && ((d.iban && norm(d.iban) === norm(u.iban)) ||
-            (d.rechnungsnr && text.includes(d.rechnungsnr.toLowerCase())) || (d.absender && text.includes(d.absender.toLowerCase().split(' ')[0]))));
+            (d.rechnungsnr && text.includes(d.rechnungsnr.toLowerCase())) || (d.absender && text.includes(d.absender.toLowerCase().split(' ')[0]))))
+            // Less than the invoice by up to 5 % with its number in the purpose: a cash discount (F-116).
+            ?? (skonto = rechnungen.find((d) => betrag < d.betrag_ct && betrag >= d.betrag_ct * 0.95 && d.rechnungsnr?.length > 2 && text.includes(d.rechnungsnr.toLowerCase())));
           if (re) {
             r.dokument_id = re.id;
             r.konto_id = get(`SELECT b.soll_id FROM dokumente d JOIN buchungen b ON b.id = d.buchung_id
               WHERE d.objekt_id = ? AND d.absender = ? ORDER BY d.id DESC LIMIT 1`, objektId, re.absender)?.soll_id ?? null;
-            r.hinweis = `Rechnung erkannt: ${re.absender ?? re.titel}${re.rechnungsnr ? ` (${re.rechnungsnr})` : ''}${r.konto_id ? '' : ' – Kostenart wählen'}`;
+            r.hinweis = `Rechnung erkannt: ${re.absender ?? re.titel}${re.rechnungsnr ? ` (${re.rechnungsnr})` : ''}${skonto ? ` – ${((re.betrag_ct - betrag) / 100).toFixed(2).replace('.', ',')} € weniger gezahlt (Skonto?)` : ''}${r.konto_id ? '' : ' – Kostenart wählen'}`;
           } else {
             const pr = projektRechnungen.find((x) => x.betrag_ct === betrag && (!x.firma || text.includes(x.firma.toLowerCase().split(' ')[0])));
             if (pr) {
@@ -1219,6 +1246,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
         }
         if (r.dokument_id || r.projektposten_id) {
           r.konto_id ??= regel?.konto_id ?? null;
+          if (skonto) return ampel(r, 'gelb', 'Rechnung erkannt, Betrag weicht ab – Skonto?');
           return ampel(r, r.konto_id ? 'gruen' : 'gelb', r.konto_id ? 'Rechnung mit Betrag erkannt' : 'Rechnung erkannt, Kostenart fehlt');
         }
         const wahl = zahlerModul.bestimmen(u, personKonten, u.betrag_ct > 0 ? zahler : []);
@@ -1275,7 +1303,33 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
         if (gewaehlt && !gewaehlt.sicher) return ampel(r, 'gelb', gewaehlt.grund);
         if (wer !== 'Name' && passt) return ampel(r, 'gruen', `${wer} und Betrag passen`);
         return ampel(r, 'gelb', wer === 'Name' ? 'Nur über den Namen erkannt – bitte prüfen' : `${wer} passt, Betrag weicht ab (fällig ${(monat / 100).toFixed(2).replace('.', ',')} €)`);
-      });
+      };
+      // Booked by hand already? The same amount and direction, near its day, and the invoice or the other account fits.
+      const vonHandBestaetigen = (r) => {
+        if (r.doppelt || r.vermutlich_doppelt || r.ruecklast) return r;
+        const text = `${r.name ?? ''} ${r.zweck ?? ''}`.toLowerCase();
+        const nr = (x) => !!x?.rechnungsnr && x.rechnungsnr.length > 2 && text.includes(x.rechnungsnr.toLowerCase());
+        if (r.dokument_id && nr(rechnungen.find((d) => d.id === r.dokument_id))) return r;
+        const kandidaten = vonHand.filter((b) => b.betrag_ct === r.betrag_ct && !bestaetigtSchon.has(b.id)).map((b) => {
+          const tage = tageZwischen(b.datum, r.datum);
+          const wort = String(b.absender ?? '').toLowerCase().split(' ')[0];
+          const rechnung = nr(b) || (b.iban && r.iban && norm(b.iban) === norm(r.iban)) || (wort.length > 2 && text.includes(wort));
+          const name = String(r.name ?? '').toLowerCase().split(/[ ,]/)[0];
+          const wie = rechnung && tage >= -10 && tage <= 60 ? 'rechnung' : Math.abs(tage) > 10 ? null
+            : r.konto_id && !r.teile && b.gegen === String(r.konto_id) ? 'konto' : name.length > 3 && String(b.text ?? '').toLowerCase().includes(name) ? 'name' : null;
+          return { b, wie, rang: (nr(b) ? 0 : 1000) + ({ rechnung: 0, konto: 100, name: 200 }[wie] ?? 0) + Math.abs(tage) };
+        }).filter((x) => x.wie).sort((x, y) => x.rang - y.rang);
+        if (!kandidaten.length) return r;
+        const { b, wie } = kandidaten[0];
+        bestaetigtSchon.add(b.id);
+        const am = b.datum.split('-').reverse().join('.');
+        const jahr = b.datum.slice(0, 4) !== r.datum.slice(0, 4);
+        const { zuordnung, teile, dauerausgabe_id, ...rest } = r;
+        return { ...rest, konto_id: Number(b.gegen.split(',')[0]), dokument_id: null, projektposten_id: null, bestaetigt_id: b.id,
+          hinweis: `Schon von Hand gebucht am ${am} – wird bestätigt, nicht noch einmal gebucht${jahr ? '. Gezahlt wurde in einem anderen Jahr: Datum der Buchung prüfen' : ''}`,
+          ampel: jahr || wie === 'name' ? 'gelb' : 'gruen', grund: jahr ? 'Buchung und Zahlung liegen in verschiedenen Jahren' : `Buchung vom ${am} über denselben Betrag` };
+      };
+      const zeilen = umsaetze.map((u) => vonHandBestaetigen(vorschlagen(u)));
       // The bank's charge as a line of its own belongs to the returned debit of the same days (one each).
       const gebuehren = zeilen.filter((x) => x.rueckgebuehr && !x.doppelt);
       for (const x of zeilen) if (x.ruecklast && !x.gebuehr_ct && !x.doppelt) {
@@ -1288,7 +1342,20 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     bankBuchen: (objektId, geldKontoId, zeilen, lernen) => tx(() => {
       let n = 0;
       for (const z of zeilen) {
-        if (!z.konto_id || schonGebucht(z.ref)) continue;
+        if (schonGebucht(z.ref)) continue;
+        // Booked by hand before: the statement confirms that booking (F-113).
+        if (z.bestaetigt_id) {
+          const b = get(`SELECT b.id, b.objekt_id, sum(CASE WHEN x.soll_id = ?2 THEN x.betrag_ct WHEN x.haben_id = ?2 THEN -x.betrag_ct ELSE 0 END) AS betrag_ct, ${ZAHLWEG('b.id')} AS zahlweg
+            FROM buchungen b JOIN buchungen x ON coalesce(x.gruppe, x.id) = b.id WHERE b.id = ?1 GROUP BY b.id`, z.bestaetigt_id, geldKontoId);
+          const zeile = `„${[z.name, z.zweck].filter(Boolean).join(' – ').slice(0, 40)}“`;
+          if (!b || b.objekt_id !== Number(objektId) || b.zahlweg !== 'hand') throw new Error(`Die Buchung zu ${zeile} gibt es so nicht mehr. Bitte die Vorschläge neu laden.`);
+          if (b.betrag_ct !== z.betrag_ct) throw new Error(`Die von Hand gebuchte Zahlung zu ${zeile} hat einen anderen Betrag oder läuft über ein anderes Geldkonto. Bitte dort prüfen.`);
+          db.prepare('INSERT INTO bankbelege (buchung_id, ref, datum) VALUES (?, ?, ?) ON CONFLICT (ref) DO UPDATE SET buchung_id = excluded.buchung_id, datum = excluded.datum').run(b.id, z.ref, z.datum);
+          db.prepare('DELETE FROM bank_umsaetze WHERE ref = ?').run(z.ref);
+          n++;
+          continue;
+        }
+        if (!z.konto_id) continue;
         const ein = z.betrag_ct > 0;
         const text = `${z.ruecklast ? 'Rücklastschrift: ' : ''}${[z.name, z.zweck].filter(Boolean).join(' – ')}`.slice(0, 300);
         // Split over several accounts (contracts or cost types): one booking with a posting per part.
@@ -1297,10 +1364,13 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
         const id = teile.length > 1
           ? buchen({ objekt_id: objektId, datum: z.datum, text, art: 'bank', import_ref: z.ref,
             positionen: teile.map((t) => (ein ? { soll_id: geldKontoId, haben_id: t.konto_id, betrag_ct: t.betrag_ct } : { soll_id: t.konto_id, haben_id: geldKontoId, betrag_ct: t.betrag_ct })) }, true)
+          // A recognised invoice: with its number, unit, labour share (§ 35a) and input tax, as when booked from the invoice (F-115).
+          : z.beleg ? buchen({ objekt_id: objektId, datum: z.datum, text, art: 'bank', import_ref: z.ref, beleg: z.beleg.nr, einheit_id: z.beleg.einheit_id,
+            positionen: z.beleg.positionen.map((p) => ({ soll_id: p.konto_id, haben_id: geldKontoId, betrag_ct: p.betrag_ct, p35a_ct: p.p35a_ct })) }, true)
           : Number(db.prepare(`INSERT INTO buchungen (objekt_id, datum, text, betrag_ct, soll_id, haben_id, art, import_ref)
           VALUES (?, ?, ?, ?, ?, ?, 'bank', ?)`).run(objektId, z.datum, text,
           Math.abs(z.betrag_ct), ein ? geldKontoId : z.konto_id, ein ? z.konto_id : geldKontoId, z.ref).lastInsertRowid);
-        if (teile.length < 2) pruefungOeffnen(id);
+        if (teile.length < 2 && !z.beleg) pruefungOeffnen(id);
         n++;
         db.prepare('DELETE FROM bank_umsaetze WHERE ref = ?').run(z.ref);
         // Passed on only when asked for: a claim like a dunning fee, so it counts neither as rent nor for interest.
@@ -1319,8 +1389,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
             if (z.datum >= new Date(Date.parse(d.naechste) - 10 * 864e5).toISOString().slice(0, 10)) db.prepare('UPDATE dauerausgaben SET naechste = ? WHERE id = ?').run(dauerWeiter(d.naechste, d.intervall_monate, d.tag), d.id);
           }
         }
-        if (z.dokument_id) db.prepare('UPDATE dokumente SET buchung_id = ? WHERE id = ? AND buchung_id IS NULL').run(id, z.dokument_id);
-        if (z.projektposten_id) db.prepare(`UPDATE projektposten SET buchung_id = ?, status = 'bezahlt', bezahlt_am = ? WHERE id = ?`).run(id, z.datum, z.projektposten_id);
+        if (z.dokument_id || z.projektposten_id) rechnungGebucht(id, z.datum, z);
         // A returned debit gets a case so the follow-up (contact, fee, new debit) is not forgotten.
         if (z.ruecklast) db.prepare(`INSERT INTO vorgaenge (objekt_id, titel, kategorie, status, prioritaet, faellig, beschreibung)
           VALUES (?, ?, 'Mieteranfrage', 'offen', 1, date('now', 'localtime', '+3 days'), ?)`).run(objektId,

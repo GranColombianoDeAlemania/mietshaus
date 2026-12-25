@@ -3063,6 +3063,220 @@ async function belegeingang() {
   })(), Array(5).fill(true));
 }
 
+// ---------- F-113 to F-118 (damage flow, E-28): an invoice is a cost once, however it is booked ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob, bank, kat } = mietshaus(t, { bezeichnung: 'Schadenhaus' });
+  const inst = kat('instandhaltung');
+  const eh = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 60 });
+  const iban = 'DE02120300000000202051';
+  let n = 0;
+  const beleg = (x) => {
+    const id = t.dokumentNeu({ titel: x.titel ?? x.rechnungsnr, datei: `f113-${++n}.pdf`, name: `f113-${n}.pdf`, groesse: 1, sha256: `f113-${n}`, typ: x.typ ?? 'Rechnung', objekt_id: ob }).id;
+    t.dokumentSpeichern({ id, absender: 'Rohr & Co GmbH', iban, status: 'abgelegt', ...x });
+    return id;
+  };
+  const kosten = () => r.prepare('SELECT coalesce(sum(CASE WHEN soll_id = ?1 THEN betrag_ct ELSE -betrag_ct END), 0) AS s FROM buchungen WHERE soll_id = ?1 OR haben_id = ?1').get(inst).s;
+  const zeile = (ref, x) => ({ ref, datum: '2026-11-13', name: 'Rohr & Co GmbH', zweck: '', iban, ...x });
+  const vorschlag = (z) => t.bankVorschlaege(ob, [z])[0];
+
+  // Booked from the invoice, then the statement comes: one cost, and the booking is confirmed by the statement.
+  const a = beleg({ rechnungsnr: 'R-100', betrag_ct: 47600, datum: '2026-11-10' });
+  const ba = t.belegBuchen(a, { kosten_konto_id: inst, geld_konto_id: bank, datum: '2026-11-10' });
+  const stand = (id) => t.rechnungen({ objekt_id: ob }).find((x) => x.id === id).zahlweg;
+  gleich('F-113 von Hand gebucht, noch auf keinem Auszug', stand(a), 'hand');
+  const za = zeile('camt:a', { betrag_ct: -47600, zweck: 'Rechnung R-100' });
+  gleich('F-113 Auszug erkennt die Buchung von Hand', [vorschlag(za).bestaetigt_id, vorschlag(za).ampel], [ba, 'gruen']);
+  t.bankBuchen(ob, bank, [vorschlag(za)], true);
+  gleich('F-113 dieselbe Rechnung zählt einmal als Kosten', kosten(), 47600);
+  gleich('F-113 danach: auf dem Auszug, Zeile gilt als gebucht', [stand(a), vorschlag(za).doppelt], ['konto', true]);
+  t.bankBuchen(ob, bank, [{ ...za, konto_id: inst }], false);
+  gleich('F-113 noch einmal eingelesen: nichts Neues', kosten(), 47600);
+  // Two equal payments: the second is a payment of its own.
+  const zb = zeile('camt:b', { betrag_ct: -47600, zweck: 'Rechnung R-100 zweite Zahlung' });
+  gleich('F-113 eine zweite gleiche Zahlung wird nicht mit derselben Buchung abgehakt', vorschlag(zb).bestaetigt_id ?? null, null);
+  // The booking was cancelled: the statement line is open again.
+  t.buchungStornieren(ba, '2026-11-20');
+  gleich('F-113 Buchung storniert: die Zeile ist wieder offen', vorschlag(za).doppelt, false);
+  gleich('F-113 Bestätigen nur bei passendem Betrag', fehlerVon(() => t.bankBuchen(ob, bank, [{ ...zeile('camt:x', { betrag_ct: -100 }), konto_id: inst, bestaetigt_id: ba }], false)) === 'kein Fehler', false);
+
+  // A year lies between: which year counts is for a person to look at.
+  const j = beleg({ rechnungsnr: 'R-140', betrag_ct: 14000, datum: '2026-12-20' });
+  t.belegBuchen(j, { kosten_konto_id: inst, geld_konto_id: bank, datum: '2026-12-20' });
+  gleich('F-113 Buchung und Zahlung in verschiedenen Jahren: prüfen', vorschlag(zeile('camt:j', { datum: '2027-01-04', betrag_ct: -14000, zweck: 'R-140' })).ampel, 'gelb');
+
+  // A rent payment entered by hand is recognised the same way.
+  const p = t.save('personen', { anrede: 'Frau', vorname: 'Eva', nachname: 'Altmann', iban: 'DE75512108001245126199' });
+  const v = t.save('mietverhaeltnisse', { einheit_id: eh, person_id: p, beginn: '2026-01-01', kaltmiete_ct: 60000 });
+  const mk = t.kontoVon('miete', v).id;
+  const bm = t.buchen({ objekt_id: ob, datum: '2026-11-03', text: 'Miete bar überwiesen', positionen: [{ soll_id: bank, haben_id: mk, betrag_ct: 60000 }] });
+  gleich('F-113 Mietzahlung von Hand gebucht: der Auszug bestätigt sie', vorschlag(zeile('camt:m', { datum: '2026-11-04', name: 'Eva Altmann', iban: 'DE75512108001245126199', betrag_ct: 60000, zweck: 'Miete' })).bestaetigt_id, bm);
+  gleich('F-113 … nicht die eines anderen Monats', vorschlag(zeile('camt:m2', { datum: '2026-12-04', name: 'Eva Altmann', iban: 'DE75512108001245126199', betrag_ct: 60000, zweck: 'Miete' })).bestaetigt_id ?? null, null);
+
+  // F-114: an invoice that is also a project's: booked at either place, it is booked at both.
+  const pj = t.save('projekte', { titel: 'Bad', objekt_id: ob, kosten_konto_id: inst, status: 'laufend' });
+  const posten = (nr, ct) => { const d = beleg({ rechnungsnr: nr, betrag_ct: ct, datum: '2026-11-16', projekt_id: pj }); return [d, t.save('projektposten', { projekt_id: pj, art: 'rechnung', firma: 'Rohr & Co GmbH', titel: nr, betrag_ct: ct, dokument_id: d, datum: '2026-11-16', status: 'offen' })]; };
+  const pstand = (id) => { const x = r.prepare('SELECT status, buchung_id FROM projektposten WHERE id = ?').get(id); return [x.status, x.buchung_id != null]; };
+  const [d1, p1] = posten('P-1', 20000);
+  let vor = kosten();
+  t.belegBuchen(d1, { kosten_konto_id: inst, geld_konto_id: bank, datum: '2026-11-16' });
+  gleich('F-114 Beleg gebucht: Projektposten bezahlt', pstand(p1), ['bezahlt', true]);
+  gleich('F-114 Projektrechnung lässt sich nicht noch einmal buchen', [fehlerVon(() => t.projektRechnungBuchen(p1)), kosten() - vor], ['Diese Rechnung ist bereits gebucht.', 20000]);
+  const [d2, p2] = posten('P-2', 21000);
+  vor = kosten();
+  t.bankBuchen(ob, bank, [{ ...vorschlag(zeile('camt:p2', { betrag_ct: -21000, zweck: 'P-2' })), konto_id: inst }], false);
+  gleich('F-114 über den Auszug gebucht: Beleg und Projektposten', [pstand(p2), t.dokument(d2).buchung_id != null, kosten() - vor], [['bezahlt', true], true, 21000]);
+
+  // F-115: paid through the statement, an invoice keeps its labour share (§ 35a), its unit and its number.
+  const l = beleg({ rechnungsnr: 'R-120', betrag_ct: 30000, lohn_ct: 12000, einheit_id: eh, datum: '2026-11-17' });
+  t.bankBuchen(ob, bank, [{ ...vorschlag(zeile('camt:l', { betrag_ct: -30000, zweck: 'R-120' })), konto_id: inst }], false);
+  const bl = r.prepare('SELECT betrag_ct, p35a_ct, einheit_id, beleg, import_ref, art FROM buchungen WHERE id = ?').get(t.dokument(l).buchung_id);
+  gleich('F-115 Auszug: Arbeitsanteil, Einheit und Belegnummer an der Buchung', { ...bl }, { betrag_ct: 30000, p35a_ct: 12000, einheit_id: eh, beleg: 'R-120', import_ref: 'camt:l', art: 'bank' });
+
+  // F-116: paid with a cash discount.
+  const s = beleg({ rechnungsnr: 'R-130', betrag_ct: 100000, datum: '2026-11-15' });
+  const vs = vorschlag(zeile('camt:s', { betrag_ct: -98000, zweck: 'R-130 abzgl. 2% Skonto' }));
+  gleich('F-116 Skonto: Rechnung erkannt, bitte prüfen', [vs.dokument_id, vs.ampel], [s, 'gelb']);
+  gleich('F-116 zu viel Abzug: nicht dieselbe Rechnung', vorschlag(zeile('camt:s2', { betrag_ct: -80000, zweck: 'R-130' })).dokument_id, null);
+
+  // F-117: a credit note and the reminder of an invoice we hold are never paid by transfer.
+  const o = beleg({ rechnungsnr: 'R-150', betrag_ct: 15000, datum: '2026-11-18' });
+  const g = beleg({ rechnungsnr: 'G-1', betrag_ct: 5000, typ: 'Gutschrift', datum: '2026-11-18' });
+  const m = beleg({ rechnungsnr: 'R-150', betrag_ct: 15000, typ: 'Mahnung', titel: 'Mahnung R-150', datum: '2026-12-10' });
+  const fremd = beleg({ rechnungsnr: 'X-9', betrag_ct: 7700, typ: 'Mahnung', titel: 'Mahnung X-9', datum: '2026-12-10' });
+  gleich('F-117 überweisen lässt sich die Rechnung, nicht Gutschrift und Mahnung dazu', [o, g, m, fremd].map((id) => t.rechnungen({ objekt_id: ob }).find((x) => x.id === id).ueberweisbar), [1, 0, 0, 1]);
+}
+
+// ---------- E-28: a repair from report to payment on its task ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const heute = require('../electron/zeit.cjs').heute(), jahr = heute.slice(0, 4);
+  const { ob, bank, kat } = mietshaus(t, { bezeichnung: 'Reparaturhaus' });
+  const inst = kat('instandhaltung');
+  const eh = [1, 2, 3].map((nr) => t.save('einheiten', { objekt_id: ob, nr, bezeichnung: `W${nr}`, art: 'Wohnung', wohnflaeche: 60 }));
+  const mieterin = t.save('personen', { anrede: 'Frau', vorname: 'Mia', nachname: 'Muster' });
+  const mv = t.save('mietverhaeltnisse', { einheit_id: eh[0], person_id: mieterin, beginn: '2024-01-01', kaltmiete_ct: 50000 });
+  const firma = t.save('personen', { firma: 'Rohr GmbH' });
+  let n = 0;
+  const beleg = (x) => {
+    const id = t.dokumentNeu({ titel: x.rechnungsnr ?? 'Beleg', datei: `e28-${++n}.pdf`, name: `e28-${n}.pdf`, groesse: 1, sha256: `e28-${n}`, typ: x.typ ?? 'Rechnung', objekt_id: ob }).id;
+    t.dokumentSpeichern({ id, absender: 'Rohr GmbH', datum: heute, status: 'abgelegt', ...x });
+    return id;
+  };
+  const aufgabe = (titel, x = {}) => t.save('vorgaenge', { titel, kategorie: 'Schaden / Reparatur', objekt_id: ob, einheit_id: eh[0], status: 'offen', prioritaet: 2, ...x });
+  const v = aufgabe('Rohr undicht', { beschreibung: 'Unter der Spüle tropft es.' });
+  const akte = (id = v) => t.schadensakte(id);
+  const stand = (id = v) => akte(id).schritte.map((s) => s.stand);
+  const texte = (art, id = v) => akte(id).hinweise.filter((h) => h.art === art).length;
+
+  gleich('E-28 neue Reparatur: gemeldet, als Nächstes das Angebot', [stand(), akte().naechster, akte().mieter], [['fertig', 'offen', 'offen', 'offen', 'offen', 'offen'], 'angebot', { id: mv, typ: 'miete', person_id: mieterin, name: 'Muster, Mia' }]);
+  gleich('E-28 andere Aufgaben haben keine Schadensakte', akte(t.save('vorgaenge', { titel: 'Anruf', kategorie: 'Mieteranfrage', objekt_id: ob, status: 'offen', prioritaet: 2 })), null);
+  gleich('E-28 Mangel aus der Begehung: dieselbe Akte', akte(aufgabe('Riss', { kategorie: 'mangel' })).naechster, 'angebot');
+
+  const a1 = t.schadenPosten(v, { art: 'angebot', person_id: firma, firma: 'Rohr GmbH', betrag_ct: 50000, datum: heute });
+  const a2 = t.schadenPosten(v, { art: 'angebot', firma: 'Nass OHG', betrag_ct: 61000, datum: heute });
+  const au = t.schadenAngebotAnnehmen(a1);
+  gleich('E-28 Angebot angenommen: Auftrag angelegt, das andere abgelehnt', [akte().angebote.map((x) => x.status), akte().auftraege.map((x) => [x.firma_name, x.betrag_ct]), stand()],
+    [['angenommen', 'abgelehnt'], [['Rohr GmbH', 50000]], ['fertig', 'fertig', 'fertig', 'offen', 'offen', 'offen']]);
+  gleich('E-28 zweites Angebot nicht auch annehmen', fehlerVon(() => t.schadenAngebotAnnehmen(a2)), 'Es ist schon ein Angebot angenommen. Lösche zuerst den Auftrag daraus.');
+  t.schadenPostenLoeschen(au);
+  gleich('E-28 Auftrag gelöscht: Angebote wieder offen', akte().angebote.map((x) => x.status), ['offen', 'offen']);
+  const auftrag = t.schadenAngebotAnnehmen(a1);
+
+  // The craftsman's appointment stands in the calendar, once.
+  t.schadenPosten(v, { id: auftrag, person_id: firma, firma: 'Rohr GmbH', betrag_ct: 50000, datum: heute, termin_datum: '2027-01-11', termin_uhrzeit: '09:00' });
+  t.schadenPosten(v, { id: auftrag, person_id: firma, firma: 'Rohr GmbH', betrag_ct: 50000, datum: heute, termin_datum: '2027-01-12', termin_uhrzeit: '10:00' });
+  gleich('E-28 Handwerkertermin steht einmal im Kalender', t.liste('termine').map((x) => [x.titel, x.datum, x.uhrzeit, x.vorgang_id]), [['Rohr GmbH: Rohr undicht', '2027-01-12', '10:00', v]]);
+  t.schadenErledigt(auftrag, heute);
+  gleich('E-28 Arbeit erledigt: es fehlt die Rechnung', akte().naechster, 'rechnung');
+
+  // The invoice: found by its contractor, compared with the order, asked before booking.
+  const re = beleg({ rechnungsnr: 'R-1', betrag_ct: 62000, iban: 'DE02120300000000202051' });
+  gleich('E-28 Rechnung der Firma wird für die Aufgabe vorgeschlagen', [akte().belege[0].id, akte().belege[0].passt, t.schadenFuerDokument(re)[0].id, t.schadenFuerDokument(re)[0].passt], [re, true, v, true]);
+  gleich('E-28 ohne Zuordnung kein Vergleich', t.rechnungAbweichung(re), null);
+  t.schadenBeleg(v, re);
+  gleich('E-28 Rechnung über dem Auftrag', (({ auftrag_ct, rechnung_ct, differenz_ct }) => [auftrag_ct, rechnung_ct, differenz_ct])(t.rechnungAbweichung(re)), [50000, 62000, 12000]);
+  kontextSetzen(r, { rueckfrage: '1' });
+  gleich('E-28 Rückfrage vor dem Buchen', /liegt über dem Auftrag.*500,00 €.*620,00 €.*120,00 €/.test(fehlerVon(() => t.belegBuchen(re, { kosten_konto_id: inst, geld_konto_id: bank, datum: heute }))), true);
+  kontextSetzen(r, { rueckfrage: null });
+  gleich('E-28 vor der Antwort ist nichts gebucht', t.dokument(re).buchung_id, null);
+  t.sepaVermerken(ob, 'ueberweisung', heute, [{ schluessel: `dokument:${re}`, betrag_ct: 62000 }]);
+  gleich('E-28 Überweisungsdatei steht an der Rechnung, bezahlt ist sie damit nicht', [akte().rechnungen[0].ueberweisung_am, stand()[5]], [heute, 'offen']);
+  t.belegBuchen(re, { kosten_konto_id: inst, geld_konto_id: bank, datum: heute });
+  gleich('E-28 von Hand gebucht: der Schritt sagt es', [stand()[5], akte().rechnungen[0].zahlweg], ['hand', 'hand']);
+  const z = t.bankVorschlaege(ob, [{ ref: 'camt:e28', datum: heute, name: 'Rohr GmbH', zweck: 'R-1', iban: 'DE02120300000000202051', betrag_ct: -62000 }]);
+  t.bankBuchen(ob, bank, z, false);
+  gleich('E-28 auf dem Kontoauszug: bezahlt, nichts mehr offen', [stand()[5], akte().rechnungen[0].auszug_am, akte().naechster], ['fertig', heute, null]);
+  gleich('E-28 Verlauf nennt die Aufträge', t.liste('vorgangseintraege', { vorgang_id: v }).filter((x) => x.art === 'auftrag').length, 2);
+
+  // F-118: a paper still in the inbox shows with its task – and nowhere else in the galleries.
+  const ph = t.dokumentNeu({ titel: 'Foto', datei: 'e28-post.pdf', name: 'e28-post.pdf', groesse: 1, sha256: 'e28-post', objekt_id: ob }).id;
+  t.dokumentSpeichern({ id: ph, vorgang_id: v });
+  gleich('F-118 Dokument aus dem Postfach steht an der Aufgabe, nicht beim Haus', [t.dokument(ph).status, t.galerie({ vorgang_id: v }).some((x) => x.id === ph), t.galerie({ objekt_id: ob }).some((x) => x.id === ph)], ['postfach', true, false]);
+
+  // A small repair without quote and order; with a credit note; „nach Aufwand“.
+  const klein = aufgabe('Türgriff');
+  t.schadenBeleg(klein, beleg({ rechnungsnr: 'R-2', betrag_ct: 9000 }));
+  gleich('E-28 Kleinreparatur: Rechnung ohne Auftrag genügt', stand(klein), ['fertig', 'entfaellt', 'entfaellt', 'entfaellt', 'fertig', 'offen']);
+  const auf = aufgabe('Dachrinne');
+  t.schadenPosten(auf, { art: 'auftrag', firma: 'Dach KG', datum: heute });
+  const rd = beleg({ rechnungsnr: 'D-1', absender: 'Dach KG', betrag_ct: 30000 });
+  t.schadenBeleg(auf, rd);
+  gleich('E-28 Auftrag nach Aufwand: kein Vergleich', t.rechnungAbweichung(rd), null);
+  const gut = aufgabe('Fenster');
+  t.schadenPosten(gut, { art: 'auftrag', firma: 'Glas AG', betrag_ct: 40000, datum: heute });
+  const rg = beleg({ rechnungsnr: 'G-1', absender: 'Glas AG', betrag_ct: 45000 });
+  t.schadenBeleg(gut, rg);
+  t.schadenBeleg(gut, beleg({ rechnungsnr: 'G-1-G', absender: 'Glas AG', betrag_ct: 5000, typ: 'Gutschrift' }));
+  gleich('E-28 Gutschrift gleicht die Mehrkosten aus', t.rechnungAbweichung(rg), null);
+  gleich('E-28 ein Beleg gehört zu einer Aufgabe', fehlerVon(() => t.schadenBeleg(klein, rg)), 'Dieses Dokument gehört schon zu einer anderen Aufgabe.');
+
+  // Withholding tax on building work (§ 48 EStG): 620 € so far; an order of 14,380 € makes 15,000 €, one cent more is above.
+  const gross = aufgabe('Bad');
+  const g1 = t.schadenPosten(gross, { art: 'auftrag', person_id: firma, firma: 'Rohr GmbH', betrag_ct: 1438000 - 9000, datum: heute });
+  gleich('E-28 Bauabzug: genau 15.000 € – kein Hinweis', texte('bauabzug', gross), 0);
+  t.schadenPosten(gross, { id: g1, person_id: firma, firma: 'Rohr GmbH', betrag_ct: 1438000 - 8999, datum: heute });
+  gleich('E-28 Bauabzug: darüber – Hinweis', texte('bauabzug', gross), 1);
+  t.save('personen', { id: firma, freistellung_bis: `${jahr}-12-31` });
+  gleich('E-28 Bauabzug: gültige Freistellung – kein Hinweis', texte('bauabzug', gross), 0);
+  t.save('personen', { id: firma, freistellung_bis: `${Number(jahr) - 1}-12-31` });
+  gleich('E-28 Bauabzug: abgelaufene Freistellung – Hinweis', texte('bauabzug', gross), 1);
+  r.prepare(`UPDATE einheiten SET art = 'Garage' WHERE id = ?`).run(eh[2]);
+  gleich('E-28 Bauabzug: höchstens zwei Wohnungen – kein Hinweis', texte('bauabzug', gross), 0);
+
+  // The insurance side.
+  const police = t.save('versicherungen', { objekt_id: ob, art: 'Wohngebäude', gesellschaft: 'Muster Versicherung', police: 'WG-1', selbstbehalt_ct: 25000 });
+  t.schadenVersicherung(v, { versicherung_id: police, schadentag: '2026-11-02' });
+  gleich('E-28 Versicherungsfall: Hinweis auf die Meldung', texte('versicherung'), 1);
+  t.schadenVersicherung(v, { gemeldet_am: '2026-11-03', schadennummer: 'S-77', eingereicht: [re, 99999] });
+  t.schadenVersicherung(v, { erstattet_ct: 37000, erstattet_am: '2026-12-01' });
+  gleich('E-28 Versicherungsfall: gemeldet, eingereicht, erstattet', [texte('versicherung'), (({ schadentag, schadennummer, eingereicht, erstattet_ct, police: p, selbstbehalt_ct }) => [schadentag, schadennummer, eingereicht, erstattet_ct, p, selbstbehalt_ct])(akte().fall)],
+    [0, ['2026-11-02', 'S-77', [re], 37000, 'WG-1', 25000]]);
+  t.schadenVersicherung(v, null);
+  gleich('E-28 Haken weg: kein Versicherungsfall', akte().fall ?? null, null);
+
+  // Owners' association: the limit from a resolution, and the worlds stay apart.
+  const weg = mietshaus(t, { bezeichnung: 'Reparatur-WEG', art: 'weg' });
+  const vw = t.save('vorgaenge', { titel: 'Haustür', kategorie: 'Schaden / Reparatur', objekt_id: weg.ob, status: 'offen', prioritaet: 2 });
+  t.schadenPosten(vw, { art: 'auftrag', firma: 'Tür GmbH', betrag_ct: 200000, datum: heute });
+  gleich('E-28 WEG ohne hinterlegte Wertgrenze: kein Hinweis', texte('wertgrenze', vw), 0);
+  t.save('objekte', { id: weg.ob, wertgrenze_ct: 200000 });
+  gleich('E-28 WEG: Auftrag genau an der Wertgrenze', texte('wertgrenze', vw), 0);
+  t.save('objekte', { id: weg.ob, wertgrenze_ct: 199999 });
+  gleich('E-28 WEG: Auftrag über der Wertgrenze', texte('wertgrenze', vw), 1);
+  gleich('E-28 WEG: Bauabzug zählt nur diese Gemeinschaft', texte('bauabzug', vw), 0);
+  kontextSetzen(r, { welt: 'weg' });
+  const wPosten = akte(vw).auftraege[0].id;
+  const zu = (f) => /gehört zur Welt/.test(fehlerVon(f));
+  gleich('E-28 aus der Welt WEG kein Zugriff auf die private Reparatur', [() => akte(), () => t.schadenPosten(v, { art: 'auftrag', firma: 'X' }), () => t.schadenErledigt(auftrag), () => t.schadenPostenLoeschen(auftrag), () => t.schadenAngebotAnnehmen(a2),
+    () => t.schadenBeleg(vw, re), () => t.schadenVersicherung(v, {}), () => t.rechnungAbweichung(re), () => t.schadenFuerDokument(re)].map(zu), Array(9).fill(true));
+  kontextSetzen(r, { welt: null });
+  gleich('E-28 ohne Welt: Beleg des Miethauses nicht an die WEG-Aufgabe', /beiden Welten/.test(fehlerVon(() => t.schadenPosten(vw, { id: wPosten, firma: 'Tür GmbH', dokument_id: re }))), true);
+  gleich('E-28 Fremdschlüssel in Ordnung', r.prepare('PRAGMA foreign_key_check').all().length, 0);
+}
+
 // The GiroCode with the build of the QR library that the screens get (the one for `import`, not for `require`): version 2
 // lacks a function there that the other build has, which would have stopped the app while loading.
 async function girocodeWieImBrowser() {

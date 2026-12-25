@@ -15,6 +15,7 @@ import { DiktatKnopf } from '../Diktat';
 import { bestaetigen, frage } from '../frage';
 import { PflichtErledigen } from './Pflichten';
 import { Kassenbon } from './Einkauf';
+import { Schadensakte } from './Schadensakte';
 
 // For whom a waiting task waits (E-16); „Anderes“ leaves the reason empty.
 const WARTET_AUF = ['Handwerker', 'Eigentümer', 'Mieter'];
@@ -546,6 +547,7 @@ export function Aufgabenblatt(props: {
           {hinweise}
           {d.beschreibung && <p className="blatt-lesetext">{d.beschreibung}</p>}
           {wechsel && <p><L zu={{ seite: 'uebergabe', objektId: wechsel.objekt_id, modus: 'miete', aktion: `mieterwechsel:${wechsel.vertrag_id}` }}>Schritte des Mieterwechsels öffnen →</L></p>}
+          {(d.kategorie === ARTEN[0].k || d.kategorie === 'mangel') && <Schadensakte aufgabe={d} onGeaendert={() => { ladeEintraege(); geaendert(); }} onErledigen={() => status('erledigt')} onNavigiert={props.onClose} />}
           {!einkauf && !!schritte?.length && <section className="blatt-abschnitt" aria-label="Schritte">{schritteKopf}{schritteListe}</section>}
           {fotos}
           {verlauf}
@@ -598,5 +600,5 @@ export function Aufgabenblatt(props: {
 }
 
 // Used where art is shown as a word only (list rows).
-const INTERN: Record<string, string> = { pflicht: 'Pflicht am Haus', ablauf: 'Ablauf' };
+const INTERN: Record<string, string> = { pflicht: 'Pflicht am Haus', ablauf: 'Ablauf', mangel: 'Reparatur' };
 export const artName = (k?: string | null) => ARTEN.find((a) => a.k === k)?.l ?? INTERN[k ?? ''] ?? k ?? '';

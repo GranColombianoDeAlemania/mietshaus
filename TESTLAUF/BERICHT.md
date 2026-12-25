@@ -240,3 +240,25 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Klicktest (Auswahl):** 0 Fehler, auf dem endgültigen Stand. Er öffnet Seiten und Fenster; den ganzen Wechsel spielt er nicht durch. Das Schema der Lastschriftdatei hat er nicht geprüft (Schemadatei nicht vorhanden).
 - **Nicht geprüft:** Ablage als PDF in der Mac-App (im Browser wird HTML abgelegt), die Überweisungsdatei bei einer echten Bank, Unterschrift mit dem Finger auf einem echten Handy.
 - **Offen:** F-112 (blasse graue Schrift in Fenstern mit Glas, hell); eine Rechtsfrage und eine Frage für den Steuerberater, siehe E-27. Das Zählerfoto öffnet sich weiter in einem neuen Tab.
+
+## Schaden: Meldung, Angebot, Auftrag, Rechnung, Zahlung (E-28, 2026-12-25, nicht veröffentlicht)
+- **Neu:** Jede Reparatur zeigt in ihrer Aufgabe einen Streifen mit sechs Schritten, der sich selbst abhakt. Dazu Angebote mit „Annehmen“, Auftrag mit Termin im Kalender, Rechnungen zuordnen, buchen und überweisen, Rückfrage bei einer Rechnung über dem Auftrag, Versicherungsfall, Wertgrenze der WEG, Hinweis zur Bauabzugsteuer. Fünf Schreiben sind aus der Aufgabe vorausgefüllt und lassen sich dort ablegen.
+- **Zahlungen:** Rechnungen, Buchungen und die Aufgabe unterscheiden „vom Konto abgebucht am …“ und „von Hand gebucht, noch nicht auf dem Kontoauszug“. Der Auszug bestätigt eine Handbuchung, statt sie zu wiederholen.
+- **Behoben:** F-113 bis F-119. Am wichtigsten ist F-113: Von Hand gebuchte Rechnungen standen nach dem Kontoauszug doppelt in den Kosten.
+- **Nicht rückwirkend:** Schon vorhandene doppelte Buchungen aus F-113 und F-114 werden nicht gesucht und nicht korrigiert.
+- **Handgriffe (Klick, Auswahl oder Eingabe je eins):**
+
+| Schritt | vorher | jetzt |
+|---|---|---|
+| Handwerkertermin an den Mieter schreiben | 10, danach von Hand ablegen | 3, abgelegt |
+| Auftrag an die Firma schreiben | 11, danach von Hand ablegen | 5, abgelegt |
+| Schadensmeldung an die Versicherung | 11, danach von Hand ablegen | 7, abgelegt |
+| Von Hand gebuchte Rechnung auf dem Auszug | 1 („Nicht buchen“), sonst doppelt | 0 |
+
+  „Vorher“ und „jetzt“ sind aus den Eingabefeldern der Vorlagen und den Klicks gezählt, der alte Stand wurde dafür nicht durchgespielt. Keine Zeit gemessen. Angebote und Auftrag festzuhalten ist neu und kostet eigene Handgriffe; bei kleinen Reparaturen kann beides entfallen.
+- **Im Browser durchgespielt, erfundene Daten:** zwei Angebote, Annahme, Termin, Brief an die Mieterin abgelegt, Arbeit erledigt, höhere Rechnung zugeordnet, Rückfrage vor Überweisung und Buchung, Bestätigung über den Kontoauszug (eine Buchung), Versicherungsfall, Storno; dazu eine WEG mit Auftrag über der Wertgrenze. Überweisungsdatei aus der Aufgabe über 89,00 € erzeugt, nicht verschickt. Breite 1024 und 375 px, das Handy auch dunkel.
+- **Umstellung:** Datenbank mit dem alten Code angelegt (Stand 67) und mit dem neuen geöffnet (68): Integrität und Fremdschlüssel in Ordnung, eine alte gebuchte Rechnung erscheint als „von Hand“.
+- **Tests:** Testlauf 672, Rechentest 816, Server 298, Sicherung 31, Claude 37, FinTS 23, alle grün. Der Test zu F-055 (gesendete Mail) schlug in einem von sechs Läufen fehl: Laut Code liest die Texterkennung das Dokument danach im Hintergrund als „Programm“ und kann vor der Prüfung speichern. Nicht geändert.
+- **Klicktest (Auswahl):** 0 Fehler (149 Seiten, 835 Knöpfe, 146 Dialoge). Den ganzen Schadensablauf spielt er nicht durch.
+- **Nicht geprüft:** Ablage als PDF in der Mac-App (im Browser wird HTML abgelegt), die Überweisungsdatei bei einer echten Bank, die übrigen Stile.
+- **Offen:** zwei Fragen für den Steuerberater, siehe E-28.

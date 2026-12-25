@@ -1377,6 +1377,36 @@ const MIGRATIONS = [
    UPDATE mieterwechsel SET vorgang_id = (SELECT g.id FROM vorgaenge g JOIN mietverhaeltnisse m ON m.id = mieterwechsel.vertrag_id
      WHERE g.kategorie = 'Mieterwechsel' AND g.titel LIKE 'Mieterwechsel %' AND g.eltern_id IS NULL AND g.einheit_id = m.einheit_id AND g.person_id = m.person_id
      ORDER BY g.status = 'erledigt', g.id DESC LIMIT 1);`,
+  // Damage flow (E-28). bankbelege: a booking made by hand, seen on a statement – kept apart, so a locked booking stays as
+  // it is. vorgangsposten: quotes and orders of a task (its invoices are documents). schadenfaelle: the insurance side.
+  `CREATE TABLE bankbelege (
+     id INTEGER PRIMARY KEY,
+     buchung_id INTEGER NOT NULL UNIQUE REFERENCES buchungen(id) ON DELETE CASCADE,
+     ref TEXT NOT NULL UNIQUE,
+     datum TEXT NOT NULL,
+     geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER);
+   CREATE TABLE vorgangsposten (
+     id INTEGER PRIMARY KEY,
+     vorgang_id INTEGER NOT NULL REFERENCES vorgaenge(id) ON DELETE CASCADE,
+     art TEXT NOT NULL CHECK (art IN ('angebot', 'auftrag')),
+     status TEXT NOT NULL DEFAULT 'offen',
+     datum TEXT NOT NULL,
+     person_id INTEGER REFERENCES personen(id) ON DELETE SET NULL,
+     firma TEXT, titel TEXT, betrag_ct INTEGER, erledigt_am TEXT, notiz TEXT,
+     termin_id INTEGER REFERENCES termine(id) ON DELETE SET NULL,
+     angebot_id INTEGER REFERENCES vorgangsposten(id) ON DELETE SET NULL,
+     dokument_id INTEGER REFERENCES dokumente(id) ON DELETE SET NULL,
+     geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER);
+   CREATE INDEX vorgangsposten_vorgang ON vorgangsposten (vorgang_id);
+   CREATE TABLE schadenfaelle (
+     id INTEGER PRIMARY KEY,
+     vorgang_id INTEGER NOT NULL UNIQUE REFERENCES vorgaenge(id) ON DELETE CASCADE,
+     versicherung_id INTEGER REFERENCES versicherungen(id) ON DELETE SET NULL,
+     schadentag TEXT, gemeldet_am TEXT, schadennummer TEXT, eingereicht TEXT NOT NULL DEFAULT '[]',
+     erstattet_ct INTEGER, erstattet_am TEXT, notiz TEXT,
+     geaendert_am TEXT, geaendert_von TEXT, geaendert_benutzer INTEGER);
+   ALTER TABLE objekte ADD COLUMN wertgrenze_ct INTEGER;
+   ALTER TABLE personen ADD COLUMN freistellung_bis TEXT;`,
 ];
 
 module.exports = { MIGRATIONS };

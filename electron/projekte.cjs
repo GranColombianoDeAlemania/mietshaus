@@ -2,6 +2,7 @@ const ortszeit = require('./zeit.cjs');
 const { KW, objektSql, zeileSql } = require('./welt.cjs');
 // Projects: schedule (Gantt), quotes, orders and invoices with budget control. A project can stand alone
 // or be linked to an object, in which case its invoices are booked in that object's ledger.
+const { GILT } = require('./zahlweg.cjs');
 module.exports = function projekte({ db, all, get, tx, bh, wl }) {
   const summen = (projektId) => {
     const s = (art, extra = '') => get(`SELECT coalesce(sum(betrag_ct), 0) AS s FROM projektposten WHERE projekt_id = ? AND art = ? ${extra}`, projektId, art).s;
@@ -259,7 +260,7 @@ module.exports = function projekte({ db, all, get, tx, bh, wl }) {
       const r = get('SELECT pp.*, p.objekt_id, p.kosten_konto_id, p.titel AS projekt FROM projektposten pp JOIN projekte p ON p.id = pp.projekt_id WHERE pp.id = ?', postenId);
       if (!r.objekt_id) throw new Error('Das Projekt ist keinem Objekt zugeordnet – die Rechnung wird nur im Projekt geführt.');
       if (!r.kosten_konto_id) throw new Error('Im Projekt ist kein Kostenkonto für die Buchung hinterlegt.');
-      if (r.buchung_id) throw new Error('Diese Rechnung ist bereits gebucht.');
+      if (r.buchung_id || get(`SELECT 1 FROM dokumente WHERE id = ? AND betrag_ct = ? AND ${GILT('buchung_id')}`, r.dokument_id, r.betrag_ct)) throw new Error('Diese Rechnung ist bereits gebucht.');
       wl.zugriff('projekt', r.projekt_id);
       // Both accounts must be the linked house's (that house lies in the project's world).
       const geld = geldKontoId ?? get(`SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'geld' ORDER BY nr LIMIT 1`, r.objekt_id)?.id;
@@ -267,8 +268,7 @@ module.exports = function projekte({ db, all, get, tx, bh, wl }) {
       wl.gleich(['projekt', r.projekt_id], ['objekt', r.objekt_id]);
       const id = bh.buchenIntern({ objekt_id: r.objekt_id, datum: datum ?? r.datum, text: `${r.projekt}: ${r.firma ?? ''} ${r.titel}`.slice(0, 120),
         positionen: [{ soll_id: r.kosten_konto_id, haben_id: geld, betrag_ct: r.betrag_ct }] });
-      db.prepare(`UPDATE projektposten SET buchung_id = ?, status = 'bezahlt', bezahlt_am = coalesce(bezahlt_am, ?) WHERE id = ?`).run(id, datum ?? r.datum, postenId);
-      if (r.dokument_id) db.prepare('UPDATE dokumente SET buchung_id = ? WHERE id = ?').run(id, r.dokument_id);
+      bh.rechnungGebucht(id, datum ?? r.datum, { projektposten_id: postenId });
       return id;
     }),
 

@@ -17,6 +17,7 @@ const akten = require('./akten.cjs');
 const darlehen = require('./darlehen.cjs');
 const mieterwechsel = require('./mieterwechsel.cjs');
 const kautionModul = require('./kaution.cjs');
+const schadenModul = require('./schaden.cjs');
 const verjaehrung = require('./verjaehrung.cjs');
 const mitteilungenModul = require('./mitteilungen.cjs');
 const aufgabenModul = require('./aufgaben.cjs');
@@ -724,6 +725,8 @@ function api(db) {
       for (const id of vorgaenge) {
         db.prepare(`UPDATE vorgaenge SET titel = 'Vorgang (anonymisiert)', beschreibung = NULL WHERE id = ?`).run(id);
         db.prepare('DELETE FROM vorgangseintraege WHERE vorgang_id = ?').run(id);
+        for (const t of ['vorgangsposten', 'schadenfaelle']) db.prepare(`UPDATE ${t} SET notiz = NULL WHERE vorgang_id = ?`).run(id);
+        db.prepare('UPDATE vorgangsposten SET titel = NULL WHERE vorgang_id = ?').run(id);
       }
       db.prepare(`UPDATE termine SET titel = 'Termin (anonymisiert)', notiz = NULL, ort = NULL WHERE person_id = ?`).run(personId);
       db.prepare(`UPDATE protokoll SET alt = CASE WHEN alt IS NULL THEN NULL ELSE '{"anonymisiert":1}' END, neu = CASE WHEN neu IS NULL THEN NULL ELSE '{"anonymisiert":1}' END WHERE tabelle = 'personen' AND datensatz = ?`).run(personId);
@@ -835,6 +838,7 @@ function api(db) {
   const dl = darlehen({ db, all, get, tx, bh });
   const mw = mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME });
   const ka = kautionModul({ db, all, get, tx, wl, bh, vw, mw, PERSON_NAME });
+  const sch = schadenModul({ db, all, get, tx, wl, PERSON_NAME });
   const vj = verjaehrung({ all, get, wl, PERSON_NAME });
   const kz = kennzahlen({ db, all, get, PERSON_NAME, bh, aw, ab, vw, dl, da, vj });
   const au = automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, ka, einstellungen: basis.einstellungen });
@@ -845,7 +849,7 @@ function api(db) {
   // Data added since that hangs on a record (foreign key ON DELETE CASCADE or SET NULL): undoing the record's creation
   // would delete or detach it without a word – meters with their readings, units, documents (F-022).
   const ANHANG_NAMEN = { einheiten: 'Einheiten', konten: 'Konten', zaehler: 'Zähler', zaehlerstaende: 'Zählerstände', dokumente: 'Dokumente',
-    projektposten: 'Projektposten', inventar: 'Inventar', vorgaenge: 'Vorgänge', termine: 'Termine', pflichten: 'Pflichten', begehungen: 'Begehungen',
+    projektposten: 'Projektposten', inventar: 'Inventar', vorgaenge: 'Vorgänge', vorgangsposten: 'Angebote und Aufträge', schadenfaelle: 'Versicherungsfälle', termine: 'Termine', pflichten: 'Pflichten', begehungen: 'Begehungen',
     kautionsbewegungen: 'Kautionsbewegungen', umlageschluessel: 'Umlageschlüssel', versicherungen: 'Versicherungen', mietverhaeltnisse: 'Mietverträge', eigentum: 'Eigentum' };
   function anhaenge(tabelle, id) {
     const namen = new Set();
@@ -941,7 +945,7 @@ function api(db) {
   };
 
   const alles = {
-    ...bh, ...za, ...mo, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...vj, ...pr, ...kz, ...basis, ...vorschlaege,
+    ...bh, ...za, ...mo, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...sch, ...vj, ...pr, ...kz, ...basis, ...vorschlaege,
     protokollRueckgaengig: rueckgaengig,
     // The notice letter and the hand-over protocol (with the meters and keys of its lists) only from the unit's world (F-060).
     kuendigungDokument: (vertragId, dokumentId) => {
@@ -1087,14 +1091,18 @@ function api(db) {
       if (!d.objekt_id) throw new Error('Bitte zuerst ein Objekt zuordnen.');
       // The invoice is booked in its own house (its world); a project's invoice must be the project's house.
       wl.gleich(['dokument', dokId], ['objekt', d.objekt_id], ['konto', kosten_konto_id], ['konto', geld_konto_id]);
-      if (d.buchung_id) throw new Error('Dieses Dokument ist bereits gebucht.');
+      if (d.buchung_id && !d.buchung_storniert) throw new Error('Dieses Dokument ist bereits gebucht.');
       if (!kosten_konto_id || !geld_konto_id) throw new Error('Bitte Kostenart und Geldkonto wählen.');
       // A copy of an invoice that is filed or booked already is never booked a second time.
       const doppelt = ar.dokumentDuplikat(dokId, { abgelegt: true });
       if (doppelt) throw new Error(`Diese Rechnung ist schon ${doppelt.buchung_id ? 'gebucht' : 'abgelegt'} („${doppelt.titel}“) – gleiche Rechnungsnummer, gleicher Betrag, gleicher Absender. Sie wird nicht doppelt gebucht.`);
       // Probably the same invoice without (or with a misread) number: same sender and amount within a week.
+      // … and more than the order (E-28). Both are asked in one question: the answer counts for the whole request.
+      const abweichung = sch.rechnungAbweichung(dokId);
+      const zuViel = abweichung ? `${abweichung.text} Trotzdem buchen?` : null;
       const aehnlich = ar.dokumentAehnlich(dokId);
-      if (aehnlich) rueckfrage(`Vermutlich doppelt: „${aehnlich.titel}“${aehnlich.datum ? ` vom ${aehnlich.datum.split('-').reverse().join('.')}` : ''} von ${aehnlich.absender ?? 'demselben Absender'} über ${(aehnlich.betrag_ct / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} € ist schon ${aehnlich.buchung_id ? 'gebucht' : 'abgelegt'}. Ist das wirklich eine zweite Rechnung?`);
+      if (!aehnlich && zuViel) rueckfrage(zuViel);
+      if (aehnlich) rueckfrage(`${zuViel ? `${zuViel}\n\n` : ''}Vermutlich doppelt: „${aehnlich.titel}“${aehnlich.datum ? ` vom ${aehnlich.datum.split('-').reverse().join('.')}` : ''} von ${aehnlich.absender ?? 'demselben Absender'} über ${(aehnlich.betrag_ct / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} € ist schon ${aehnlich.buchung_id ? 'gebucht' : 'abgelegt'}. Ist das wirklich eine zweite Rechnung?`);
       const a = alles.belegAufteilung(dokId, { kosten_konto_id, betrag_ct, vorsteuer });
       datumPruefen(datum ?? d.datum);
       // Far more than this sender ever charged: a misread amount (a comma lost) or a wrong invoice.
@@ -1108,7 +1116,8 @@ function api(db) {
         text: (text ?? [d.absender, d.titel].filter(Boolean).join(' – ')).slice(0, 120), einheit_id: einheit_id ?? d.einheit_id ?? null,
         positionen: pos.map((p) => (gutschrift ? { soll_id: geld_konto_id, haben_id: p.konto, betrag_ct: p.ct, p35a_ct: p.p35a_ct }
           : { soll_id: p.konto, haben_id: geld_konto_id, betrag_ct: p.ct, p35a_ct: p.p35a_ct })) });
-      db.prepare(`UPDATE dokumente SET buchung_id = ?, status = 'abgelegt' WHERE id = ?`).run(id, dokId);
+      bh.rechnungGebucht(id, datum ?? d.datum ?? ortszeit.heute(), { dokument_id: dokId });
+      db.prepare(`UPDATE dokumente SET status = 'abgelegt' WHERE id = ?`).run(dokId);
       ar.kontaktSicherstellen(dokId);
       return id;
     }),
@@ -1161,7 +1170,13 @@ function api(db) {
     bankBuchen: (objektId, geldKontoId, zeilen, lernen) => {
       // A matched invoice or project invoice only from the house's own world (F-060).
       for (const z of zeilen ?? []) wl.gleich(['objekt', objektId], ['dokument', z?.dokument_id], ['projektposten', z?.projektposten_id]);
-      const istDarlehen = (z) => z.konto_id && z.betrag_ct < 0 && dl.darlehenZuKonto(z.konto_id);
+      // One cost account for a recognised invoice: split as when it is booked from the invoice (F-115).
+      zeilen = (zeilen ?? []).map((z) => {
+        if (!z.dokument_id || z.bestaetigt_id || z.betrag_ct >= 0 || z.teile?.length > 1 || get('SELECT klasse FROM konten WHERE id = ?', z.konto_id)?.klasse !== 'kosten') return { ...z, beleg: null };
+        const d = ar.dokument(z.dokument_id), a = alles.belegAufteilung(z.dokument_id, { kosten_konto_id: z.konto_id, betrag_ct: -z.betrag_ct });
+        return { ...z, beleg: { nr: d.rechnungsnr, einheit_id: d.einheit_id, positionen: [{ konto_id: z.konto_id, betrag_ct: a.kosten_ct, p35a_ct: a.p35a_ct }, ...a.vorsteuer.map((v) => ({ konto_id: v.konto_id, betrag_ct: v.ct }))] } };
+      });
+      const istDarlehen = (z) => !z.bestaetigt_id && z.konto_id && z.betrag_ct < 0 && dl.darlehenZuKonto(z.konto_id);
       let n = 0;
       for (const z of zeilen.filter(istDarlehen)) {
         if (bh.schonGebucht(z.ref)) continue;

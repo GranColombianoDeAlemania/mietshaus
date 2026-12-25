@@ -2,6 +2,7 @@ const ortszeit = require('./zeit.cjs');
 const belege = require('./belege.cjs');
 const brief = require('./briefart.cjs');
 const { fundstellen } = require('./fundstellen.cjs');
+const { ZAHLWEG, AUSZUG_AM, UEBERWEISUNG_AM } = require('./zahlweg.cjs');
 const { KW, objektSql, zeileSql, dokumentOhne, weltVonArt } = require('./welt.cjs');
 // Documents of the world being worked in (electron/welt.cjs): by project, else house, else the world they were sorted to.
 const IN_WELT = (a) => zeileSql(a, dokumentOhne(a));
@@ -572,7 +573,8 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     },
 
     dokument: (id) => wl.zugriff('dokument', id) ?? mitDuplikat(mitJson(get(`SELECT d.*, o.bezeichnung AS objekt, e.bezeichnung AS einheit, ${PERSON_NAME} AS person,
-        (SELECT b.soll_id FROM buchungen b WHERE b.id = d.buchung_id) AS buchung_konto_id, (SELECT b.datum FROM buchungen b WHERE b.id = d.buchung_id) AS buchung_datum
+        (SELECT b.soll_id FROM buchungen b WHERE b.id = d.buchung_id) AS buchung_konto_id, (SELECT b.datum FROM buchungen b WHERE b.id = d.buchung_id) AS buchung_datum,
+        EXISTS (SELECT 1 FROM buchungen b WHERE b.storno_von = d.buchung_id) AS buchung_storniert, ${ZAHLWEG('d.buchung_id')} AS zahlweg, ${AUSZUG_AM('d.buchung_id')} AS auszug_am
       FROM dokumente d LEFT JOIN objekte o ON o.id = d.objekt_id LEFT JOIN einheiten e ON e.id = d.einheit_id
       LEFT JOIN personen p ON p.id = d.person_id WHERE d.id = ?`, id))),
 
@@ -665,7 +667,7 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     // Photos and documents linked to an object, a unit or a project (for the galleries).
     galerie: ({ objekt_id = null, einheit_id = null, projekt_id = null, person_id = null, vorgang_id = null, nur_bilder = false } = {}) => all(`SELECT d.id, d.titel, d.typ, d.datum, d.erfasst,
         d.datei, d.name, d.einheit_id, d.status, e.bezeichnung AS einheit FROM dokumente d LEFT JOIN einheiten e ON e.id = d.einheit_id
-      WHERE d.status = 'abgelegt' AND ${IN_WELT('d')} AND (?1 IS NULL OR d.objekt_id = ?1) AND (?2 IS NULL OR d.einheit_id = ?2) AND (?3 IS NULL OR d.projekt_id = ?3)
+      WHERE (d.status = 'abgelegt' OR (?6 IS NOT NULL AND d.status = 'postfach')) AND ${IN_WELT('d')} AND (?1 IS NULL OR d.objekt_id = ?1) AND (?2 IS NULL OR d.einheit_id = ?2) AND (?3 IS NULL OR d.projekt_id = ?3)
         AND (?5 IS NULL OR d.person_id = ?5) AND (?6 IS NULL OR d.vorgang_id = ?6)
         AND (?4 = 0 OR lower(d.datei) GLOB '*.png' OR lower(d.datei) GLOB '*.jp*g' OR lower(d.datei) GLOB '*.webp' OR lower(d.datei) GLOB '*.gif'
           OR lower(d.datei) GLOB '*.mp4' OR lower(d.datei) GLOB '*.m4v' OR lower(d.datei) GLOB '*.mov' OR lower(d.datei) GLOB '*.webm')
@@ -686,9 +688,14 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
 
     kontoVorschlag,
 
-    // Invoices with their booking and payment state.
+    // Invoices with their booking and payment state. ueberweisbar: money we owe by it – never a credit note, and a reminder only when
+    // its invoice is not here itself; else both would go into the transfer file (F-117).
     rechnungen: ({ objekt_id = null, jahr = null } = {}) => all(`SELECT d.id, d.titel, d.datum, d.faellig, d.betrag_ct, d.absender, d.rechnungsnr,
-        d.iban, d.buchung_id, d.datei, d.status, d.objekt_id, o.bezeichnung AS objekt, b.datum AS gebucht_am, k.id AS konto_id, k.bezeichnung AS konto, g.klasse AS gegen_klasse,
+        d.iban, d.buchung_id, d.datei, d.status, d.objekt_id, d.typ, d.vorgang_id, ${ZAHLWEG('d.buchung_id')} AS zahlweg, ${AUSZUG_AM('d.buchung_id')} AS auszug_am, ${UEBERWEISUNG_AM('d.id')} AS ueberweisung_am,
+        d.typ = 'Rechnung' OR (d.typ = 'Mahnung' AND NOT EXISTS (SELECT 1 FROM dokumente x WHERE x.typ = 'Rechnung' AND x.status <> 'papierkorb'
+          AND ((x.rechnungsnr IS NOT NULL AND lower(replace(x.rechnungsnr, ' ', '')) = lower(replace(d.rechnungsnr, ' ', '')))
+            OR (x.betrag_ct = d.betrag_ct AND (x.absender = d.absender OR x.person_id = d.person_id))))) AS ueberweisbar,
+        o.bezeichnung AS objekt, b.datum AS gebucht_am, k.id AS konto_id, k.bezeichnung AS konto, g.klasse AS gegen_klasse,
         (SELECT min(x.id) FROM dokumente x WHERE ${GLEICHE_RECHNUNG('x', 'd')}) AS duplikat_von,
         (SELECT min(x.id) FROM dokumente x WHERE ${AEHNLICHE_RECHNUNG('x', 'd')}) AS aehnlich_wie
       FROM dokumente d LEFT JOIN objekte o ON o.id = d.objekt_id LEFT JOIN buchungen b ON b.id = d.buchung_id

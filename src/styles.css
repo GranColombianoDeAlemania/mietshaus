@@ -949,6 +949,26 @@ ul.maengel li { display: flex; align-items: center; gap: 6px; color: var(--rot);
 .beleg-pos input.num, .beleg-pos .num { text-align: right; }
 .beleg-teil p.buttons { margin: 4px 0 8px; gap: 10px; align-items: center; flex-wrap: wrap; }
 .hinweisbox.fehler { background: var(--rot-bg); }
+/* A repair on its task (E-28): the strip of steps, then quotes, order, invoices as rows. */
+.warntext { color: var(--gelb); }
+.schaden-band { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.schaden-band li { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; position: relative; font-size: var(--klein-2); color: var(--muted); }
+.schaden-band li + li::before { content: ''; position: absolute; top: 11px; right: calc(50% + 14px); left: calc(-50% + 14px); border-top: 1.5px solid var(--line-stark); }
+.schaden-band .punkt { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line-stark); display: flex; align-items: center; justify-content: center; }
+.schaden-band .fertig, .schaden-band .hand, .schaden-band .jetzt { color: var(--ink); }
+.schaden-band .fertig .punkt { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--auf-farbe); }
+.schaden-band .hand .punkt { background: var(--gelb-bg); border-color: transparent; color: var(--gelb); }
+.schaden-band .jetzt { font-weight: 600; }
+.schaden-band .jetzt .punkt { border-color: var(--accent); border-width: 2px; }
+.schaden-liste { list-style: none; margin: 0 0 10px; padding: 0; }
+.schaden-liste li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.schaden-liste li > :first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.schaden-liste .buttons { margin: 0; }
+.schaden-zahlung { display: block; color: var(--muted); }
+.schaden-zahlung.konto { color: var(--gruen); }
+.schaden-zahlung.hand { color: var(--gelb); }
+.schaden-knoepfe { margin: 8px 0 12px; }
+.schaden-versicherung { margin: 4px 0 10px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ---------- shared table (Tabelle.tsx) ---------- */

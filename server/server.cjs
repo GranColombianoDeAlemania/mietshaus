@@ -814,7 +814,7 @@ async function starten(o) {
         kontext(req, w);
         const [r] = ana.importieren([t.p], { objekt_id: meta.objekt_id ?? null, einheit_id: meta.einheit_id ?? null, projekt_id: meta.projekt_id ?? null,
           typ: meta.typ ?? null, status: 'abgelegt', quelle: 'programm', alsBenutzer: roh });
-        roh.dokumentSpeichern({ id: r.id, titel: meta.titel ?? name.replace(/\.(pdf|html?)$/i, ''), person_id: meta.person_id ?? null, datum: meta.datum ?? null });
+        roh.dokumentSpeichern({ id: r.id, titel: meta.titel ?? name.replace(/\.(pdf|html?)$/i, ''), person_id: meta.person_id ?? null, datum: meta.datum ?? null, ...(meta.vorgang_id ? { vorgang_id: meta.vorgang_id } : {}) });
         senden('aktualisiert');
         return json(res, 200, { id: r.id, datei: roh.dokument(r.id).datei });
       } finally { t.weg(); }

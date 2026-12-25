@@ -1,11 +1,11 @@
 // Document inbox, archive with full-text search and the invoice overview.
 import { useEffect, useState, type ReactNode } from 'react';
-import { betrag, call, datum, diesesJahr, euro, fehler, heute, inTagen, parseCent, personName, zahl, type Row, objekteDerWelt } from '../api';
+import { betrag, call, datum, diesesJahr, euro, fehler, heute, parseCent, personName, zahl, type Row, objekteDerWelt } from '../api';
 import { useLoad } from '../useLoad';
 import { Dialog, Fenster, FensterTitel, KontoSelect, Leer } from '../ui';
 import { L, useNavi } from '../navi';
 import { WELT_NAME, type Welt } from '../welt';
-import { painUeberweisung } from '../bankformate';
+import { istGebucht, rechnungenUeberweisen, zahlText } from '../ueberweisen';
 import { bestaetigen, hinweis } from '../frage';
 import { emailSchreiben } from '../Mail';
 import { BelegFoto } from '../Foto';
@@ -108,6 +108,8 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
     if (d) setW(belegWerte(d));
   }, [d?.id, d?.analyse, d?.person_id]);
   const [einheiten] = useLoad<Row[]>(async () => (f?.objekt_id ? call('einheiten', f.objekt_id) : []), [f?.objekt_id]);
+  // Open repairs of the house; the one this contractor works for is proposed, not chosen (E-28).
+  const [aufgaben] = useLoad<Row[]>(async () => (f?.objekt_id ? call('schadenFuerDokument', props.id, f.objekt_id) : []), [props.id, f?.objekt_id, d?.vorgang_id]);
   if (!d || !f || !w) return null;
 
   const objektListe = [...new Map((objekte ?? []).map((o) => [o.id, o])).values()];
@@ -117,7 +119,7 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
   async function speichern(status?: string, schliessen = true) {
     try {
       await call('dokumentSpeichern', {
-        id: d!.id, titel: f!.titel, typ: f!.typ, objekt_id: f!.objekt_id || null, projekt_id: f!.projekt_id || null, einheit_id: f!.einheit_id || null, person_id: f!.person_id || null,
+        id: d!.id, titel: f!.titel, typ: f!.typ, objekt_id: f!.objekt_id || null, projekt_id: f!.projekt_id || null, einheit_id: f!.einheit_id || null, person_id: f!.person_id || null, vorgang_id: f!.vorgang_id || null,
         datum: f!.datum, faellig: f!.faellig, betrag_ct: f!.betrag ? parseCent(f!.betrag) : null, absender: f!.absender || w!.steller.name || null, rechnungsnr: f!.rechnungsnr,
         iban: f!.iban, notiz: f!.notiz, zusammenfassung: f!.zusammenfassung, ...belegDaten(w!), ...(status ? { status } : {}),
       });
@@ -203,7 +205,7 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
         </label>
         {text('datum', 'Datum', 'date')}
         <label {...feld('objekt_id')}>Objekt
-          <select value={f.objekt_id ?? ''} onChange={(e) => setF({ ...f, objekt_id: Number(e.target.value) || null, einheit_id: null })}>
+          <select value={f.objekt_id ?? ''} onChange={(e) => setF({ ...f, objekt_id: Number(e.target.value) || null, einheit_id: null, vorgang_id: null })}>
             <option value="">– keinem Objekt –</option>{objektListe.map((o) => <option key={o.id} value={o.id}>{o.bezeichnung}</option>)}
           </select>
           {pruefen('objekt_id')}
@@ -218,6 +220,16 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
             <option value="">– keinem Projekt –</option>{projekte?.map((p) => <option key={p.id} value={p.id}>{p.titel}</option>)}
           </select>
         </label>
+        {(!!aufgaben?.length || !!f.vorgang_id) && (
+          <label className="breit">Aufgabe
+            <select value={f.vorgang_id ?? ''} onChange={(e) => set('vorgang_id', Number(e.target.value) || null)}>
+              <option value="">– keiner Aufgabe –</option>
+              {!!f.vorgang_id && !aufgaben?.some((a) => a.id === f.vorgang_id) && <option value={f.vorgang_id}>zugeordnete Aufgabe</option>}
+              {aufgaben?.map((a) => <option key={a.id} value={a.id}>{a.titel}</option>)}
+            </select>
+            {!f.vorgang_id && aufgaben?.[0]?.passt && <span className="stelle-grund">Diese Firma arbeitet an „{aufgaben[0].titel}“. <button type="button" className="link" onClick={() => set('vorgang_id', aufgaben[0].id)}>Zuordnen</button></span>}
+          </label>
+        )}
         <label {...feld('person_id', true)}>Person
           <select value={f.person_id ?? ''} onChange={(e) => set('person_id', Number(e.target.value) || null)}>
             <option value="">–</option>{personen?.map((p) => <option key={p.id} value={p.id}>{personName(p)}</option>)}
@@ -246,7 +258,7 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
       {d.erechnung && <p className="hinweisbox klein">E-Rechnung erkannt: Betrag, Netto/Umsatzsteuer, Rechnungsnummer, Fälligkeit und IBAN wurden exakt aus den Rechnungsdaten übernommen.</p>}
       <p className="klein hinweis">
         {d.analyse !== 'fertig' ? analyseText(d.analyse) : `${d.seiten ?? '?'} Seite(n)${d.ocr ? ', Text per Texterkennung gelesen' : ''} · ${d.name}`}
-        {d.buchung_id && <> · <b>gebucht</b></>}
+        {istGebucht(d) && <> · <b>gebucht</b>{zahlText({ ...d, gebucht_am: d.buchung_datum }) && ` (${zahlText({ ...d, gebucht_am: d.buchung_datum })})`}</>}
       </p>
       {(d.objekt_id || d.einheit_id || d.person_id || d.buchung_id) && (
         <p className="chips">
@@ -264,7 +276,7 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
           emailSchreiben({ an: p?.email ?? '', betreff: d.titel ?? '', dokumente: [{ id: d.id, titel: d.titel ?? d.name }], ablage: { objekt_id: d.objekt_id, person_id: d.person_id, einheit_id: d.einheit_id } });
         }}>Per E-Mail…</button>
         <span className="spacer" />
-        {['Rechnung', 'Gutschrift'].includes(f.typ) && !d.buchung_id && (
+        {['Rechnung', 'Gutschrift'].includes(f.typ) && !istGebucht(d) && (
           <button disabled={!f.objekt_id || !parseCent(f.betrag) || !!kopie} title={kopie ? 'Duplikat – wird nicht doppelt gebucht' : !f.objekt_id ? 'Bitte zuerst ein Objekt wählen' : ''} onClick={async () => { if (await speichern(undefined, false)) setBuchen(true); }}>Buchen…</button>
         )}
         <button className="primary" disabled={!!kopie && props.postfach} title={kopie && props.postfach ? 'Duplikat – wird nicht doppelt abgelegt' : ''}
@@ -276,7 +288,8 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
 
 // Books an invoice: expense account against the bank (paid) – the document is linked to the posting (db: belegBuchen).
 // Input tax per VAT rate only in houses with VAT-able letting and only with a known VAT; the labour share goes along for § 35a.
-function Belegbuchung(props: { dok: Row; onFertig: (buchungId: number) => void; onAbbruch: () => void }) {
+// kategorie: the kind of cost proposed when nothing is known about the sender (a repair: maintenance).
+export function Belegbuchung(props: { dok: Row; kategorie?: string; onFertig: (buchungId: number) => void; onAbbruch: () => void }) {
   const d = props.dok;
   const [konten] = useLoad<Row[]>(() => call('konten', d.objekt_id), [d.objekt_id]);
   const [vorschlag] = useLoad<number | null>(() => call('kontoVorschlag', d.objekt_id, d.absender, d.person_id ?? null), [d.objekt_id, d.absender, d.person_id]);
@@ -284,7 +297,10 @@ function Belegbuchung(props: { dok: Row; onFertig: (buchungId: number) => void; 
   const [geld, setGeld] = useState<number | ''>('');
   const [datumB, setDatumB] = useState(d.datum ?? heute());
   const [mitVst, setMitVst] = useState(true);
-  useEffect(() => { if (vorschlag) setKosten(vorschlag); }, [vorschlag]);
+  useEffect(() => {
+    if (vorschlag) setKosten(vorschlag);
+    else if (vorschlag === null && props.kategorie && konten) setKosten((k) => k || (konten.find((x) => x.klasse === 'kosten' && x.kategorie === props.kategorie && !x.inaktiv)?.id ?? ''));
+  }, [vorschlag, konten]);
   useEffect(() => { if (konten && !geld) setGeld(konten.find((k) => k.klasse === 'geld')?.id ?? ''); }, [konten]);
   const [t] = useLoad<Row>(() => call('belegAufteilung', d.id, { kosten_konto_id: kosten || null, vorsteuer: mitVst }), [d.id, kosten, mitVst]);
   const gutschrift = d.typ === 'Gutschrift';
@@ -612,23 +628,13 @@ export function Rechnungen(props: { objekte: Row[] }) {
   const [liste, reload] = useLoad<Row[]>(() => call('rechnungen', { objekt_id: haus || null, jahr: jahr || null }), [jahr, haus]);
   const [offen, setOffen] = useState<Row | null>(null);
   const [auswahl, setAuswahl] = useState<Record<number, boolean>>({});
-  const status = (r: Row) => (r.buchung_id ? (r.gegen_klasse === 'geld' ? 'bezahlt' : 'gebucht') : r.faellig && r.faellig < heute() ? 'überfällig' : 'offen');
-  const summe = (s: string) => (liste ?? []).filter((r) => status(r) === s).reduce((a, r) => a + (r.betrag_ct ?? 0), 0);
-  const fuerSepa = (liste ?? []).filter((r) => auswahl[r.id] && !r.buchung_id && r.iban && r.betrag_ct);
+  const status = (r: Row) => (istGebucht(r) ? (r.gegen_klasse === 'geld' ? 'bezahlt' : 'gebucht') : r.faellig && r.faellig < heute() ? 'überfällig' : 'offen');
+  // A credit note lowers the sum; the reminder of an invoice in this list is not a second debt.
+  const wert = (r: Row) => (r.typ === 'Gutschrift' ? -(r.betrag_ct ?? 0) : r.typ === 'Mahnung' && !r.ueberweisbar ? 0 : r.betrag_ct ?? 0);
+  const summe = (s: string) => (liste ?? []).filter((r) => status(r) === s).reduce((a, r) => a + wert(r), 0);
+  const fuerSepa = (liste ?? []).filter((r) => auswahl[r.id] && r.ueberweisbar && !istGebucht(r) && r.iban && r.betrag_ct);
 
-  async function sepa() {
-    const o = objekt;
-    if (!o) return hinweis('Bitte zuerst oben das Haus wählen, von dessen Konto überwiesen wird.');
-    if (!o.iban) return hinweis('Für Überweisungen bitte im Objekt die IBAN des Objektkontos hinterlegen.');
-    // An invoice already in a transfer file (not booked as paid yet) would be paid twice.
-    const vermerke: Record<string, Row> = await call('sepaVermerke', o.id, 'ueberweisung', inTagen(-60));
-    const schon = fuerSepa.filter((r) => vermerke[`dokument:${r.id}`]);
-    if (schon.length && !await bestaetigen(`${schon.length === 1 ? `„${schon[0].titel}“ ist` : `${schon.length} Rechnungen sind`} schon in einer Überweisungsdatei (${schon.map((r) => datum(vermerke[`dokument:${r.id}`].erstellt.slice(0, 10))).join(', ')}). Trotzdem noch einmal überweisen?`)) return;
-    const xml = painUeberweisung({ auftraggeber: o.bezeichnung, iban: o.iban, bic: o.bic, ausfuehrung: heute(),
-      posten: fuerSepa.map((r) => ({ name: r.absender ?? 'Empfänger', iban: r.iban, betrag_ct: r.betrag_ct, zweck: `Rechnung ${r.rechnungsnr ?? r.titel}`, e2e: `RE-${r.id}` })) });
-    if (!await window.hv.speichern(xml, `Ueberweisungen ${o.bezeichnung} ${heute()}.xml`, { name: 'SEPA-XML', extensions: ['xml'] })) return;
-    await call('sepaVermerken', o.id, 'ueberweisung', heute(), fuerSepa.map((r) => ({ schluessel: `dokument:${r.id}`, betrag_ct: r.betrag_ct })));
-  }
+  const sepa = async () => { if (await rechnungenUeberweisen(objekt, fuerSepa)) { setAuswahl({}); reload(); } };
 
   return (
     <section>
@@ -652,13 +658,13 @@ export function Rechnungen(props: { objekte: Row[] }) {
             const s = status(r);
             return (
               <tr key={r.id} onDoubleClick={() => setOffen(r)}>
-                <td>{!r.buchung_id && <input type="checkbox" checked={!!auswahl[r.id]} onChange={(e) => setAuswahl({ ...auswahl, [r.id]: e.target.checked })} />}</td>
+                <td>{!istGebucht(r) && !!r.ueberweisbar && <input type="checkbox" aria-label={`${r.titel} überweisen`} checked={!!auswahl[r.id]} onChange={(e) => setAuswahl({ ...auswahl, [r.id]: e.target.checked })} />}</td>
                 <td>{datum(r.datum)}</td><td>{r.absender}</td>
-                <td>{r.titel}{r.duplikat_von && <span className="tag fehlertext" title="Gleiche Rechnungsnummer, gleicher Betrag und Absender wie ein anderes Dokument">Duplikat?</span>}
+                <td>{r.titel}{r.typ !== 'Rechnung' && <span className="tag">{r.typ}</span>}{r.duplikat_von && <span className="tag fehlertext" title="Gleiche Rechnungsnummer, gleicher Betrag und Absender wie ein anderes Dokument">Duplikat?</span>}
                   {!r.duplikat_von && r.aehnlich_wie && <span className="tag" title="Gleicher Absender und Betrag innerhalb einer Woche – ohne oder mit abweichend gelesener Rechnungsnummer">vermutlich doppelt</span>}<div className="klein">{r.rechnungsnr}</div></td><td>{r.objekt_id ? <L zu={{ objekt: r.objekt_id }}>{r.objekt}</L> : ''}</td>
                 <td className={s === 'überfällig' ? 'fehlertext' : ''}>{datum(r.faellig)}</td>
                 <td className="num">{betrag(r.betrag_ct)}</td>
-                <td><span className={`tag ${s === 'überfällig' ? 'fehlertext' : s === 'offen' ? '' : 'art-weg'}`}>{s}</span>{r.konto && <div className="klein"><L zu={{ konto: r.konto_id }}>{r.konto}</L></div>}</td>
+                <td><span className={`tag ${s === 'überfällig' ? 'fehlertext' : s === 'offen' ? '' : 'art-weg'}`}>{s}</span>{zahlText(r) && <div className={`klein ${r.zahlweg === 'hand' ? 'warntext' : 'hinweis'}`}>{zahlText(r)}</div>}{r.konto && <div className="klein"><L zu={{ konto: r.konto_id }}>{r.konto}</L></div>}</td>
                 <td className="aktionen"><button onClick={() => setOffen(r)}>Öffnen</button></td>
               </tr>
             );

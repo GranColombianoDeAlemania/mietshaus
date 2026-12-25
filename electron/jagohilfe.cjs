@@ -231,6 +231,10 @@ module.exports = [
   T('Mangel festhalten', 'mangel schaden defekt begehung vorgang', 'begehungen', 'In der Begehung „Mangel“: wird ein Vorgang mit Foto, optional mit dem Ablauf „Schadensfall“.'),
   T('Versicherungen', 'versicherung gebäudeversicherung haftpflicht police', 'versicherungen', 'Unter Versicherungen stehen Policen mit Beitrag, Fälligkeit, „kündbar bis“ und Ablauf.'),
   T('Schaden melden', 'schaden versicherung melden wasserschaden', 'vorgaenge', 'Einen Vorgang anlegen; der Ablauf „Schadensfall“ führt durch Schaden begrenzen, Meldung an den Versicherer, Freigabe vor dem Handwerker, Mieter informieren, Rechnungen, Abschlag und Regress.'),
+  T('Reparatur abwickeln', 'reparatur angebot auftrag handwerker rechnung ablauf streifen', 'vorgaenge', 'In einer Aufgabe der Art „Reparatur“ zeigt ein Streifen: gemeldet, Angebot, Auftrag, erledigt, Rechnung, bezahlt. Angebote sind freiwillig; Schreiben an Mieter und Firma sind dort vorausgefüllt.'),
+  T('Rechnung über dem Auftrag', 'rechnung höher auftrag kostenvoranschlag abweichung', 'vorgaenge', 'Gehört die Rechnung zu einer Reparatur und liegt über dem Auftrag, fragt Mietshaus vor dem Buchen und vor der Überweisungsdatei einmal nach.'),
+  T('Wirklich bezahlt?', 'bezahlt kontoauszug abgebucht von hand gebucht rechnung', 'rechnungen', 'Unter Rechnungen steht „vom Konto abgebucht am …“, sobald die Zahlung auf dem Kontoauszug war; sonst „von Hand gebucht“. Der Auszug bestätigt die Buchung und bucht sie nicht noch einmal.'),
+  T('Versicherungsfall', 'versicherungsfall schadennummer erstattung einreichen', 'vorgaenge', 'In der Reparatur „Versicherungsfall“ ankreuzen: Police, Schadennummer, eingereichte Rechnungen und Erstattung; die Schadensmeldung ist vorausgefüllt.'),
 
   // ---------- communication, tasks ----------
   T('Brief schreiben', 'brief schreiben vorlage serienbrief anschreiben', 'briefe', 'Unter Briefe eine Vorlage wählen oder frei schreiben; Platzhalter füllt Mietshaus mit den Daten der Empfänger.'),

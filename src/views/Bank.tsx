@@ -7,7 +7,7 @@ import { Dialog, KontoSelect, Tabs } from '../ui';
 import { ibanGueltig, leseKontoauszug, painLastschrift, type Umsatz } from '../bankformate';
 import { BankAbruf } from './Bankzugang';
 
-type Zeile = Umsatz & { objekt_id: number; hand?: boolean; verworfen?: boolean; ruecklast?: boolean; gebuehr_ct?: number; gebuehr_an?: boolean; konto_id: number | '' | null; doppelt: boolean; vermutlich_doppelt?: string | null; an: boolean; lernen: boolean; ampel?: string; grund?: string; zuordnung?: { posten_id: number; betrag_ct: number }[]; dauerausgabe_id?: number; teile?: { konto_id: number; betrag_ct: number }[] };
+type Zeile = Umsatz & { objekt_id: number; hand?: boolean; verworfen?: boolean; ruecklast?: boolean; gebuehr_ct?: number; gebuehr_an?: boolean; konto_id: number | '' | null; doppelt: boolean; bestaetigt_id?: number; vermutlich_doppelt?: string | null; an: boolean; lernen: boolean; ampel?: string; grund?: string; zuordnung?: { posten_id: number; betrag_ct: number }[]; dauerausgabe_id?: number; teile?: { konto_id: number; betrag_ct: number }[] };
 const AMPEL_LABEL: Record<string, string> = { gruen: 'sicher', gelb: 'prüfen', rot: 'offen', grau: 'gebucht' };
 
 export function Bank(props: { objekt: Row; modus: Modus }) {
@@ -93,7 +93,7 @@ function Import(props: { objekt: Row }) {
   // Another house for one line: proposals of that house.
   const hausWaehlen = async (i: number, id: number) => {
     const [v]: Row[] = await call('bankVorschlaege', id, [zeilen[i]]);
-    set(i, { ...alsZeile(v), objekt_id: id, an: !!v.konto_id });
+    set(i, { bestaetigt_id: undefined, ...alsZeile(v), objekt_id: id, an: !!v.konto_id });
   };
   const verwerfen = async (i: number, ja: boolean) => {
     try { await call('bankVerwerfen', props.objekt.id, zeilen[i].ref, ja); set(i, { verworfen: ja, an: false }); } catch (e) { fehler(e); }
@@ -138,11 +138,14 @@ function Import(props: { objekt: Row }) {
                 {alle && <td><select aria-label="Haus" disabled={z.doppelt} value={z.objekt_id} onChange={(e) => hausWaehlen(i, Number(e.target.value)).catch(fehler)}>
                   {[props.objekt, ...(haeuser ?? [])].map((h) => <option key={h.id} value={h.id}>{h.bezeichnung}</option>)}</select></td>}
                 <td>
-                  <KontoSelect konten={kontenVon(z)} klassen={z.betrag_ct > 0 ? ['person', 'einnahme', 'geld', 'kosten', 'darlehen'] : ['kosten', 'darlehen', 'person', 'geld', 'ruecklage']}
-                    value={z.konto_id ?? ''} onChange={(id) => set(i, { konto_id: id, an: !!id, ...(id !== z.konto_id ? { zuordnung: undefined, dauerausgabe_id: undefined, teile: undefined, ...(z.teile ? { gebuehr_ct: undefined } : {}), gebuehr_an: false } as Partial<Zeile> : {}), ...(z.ampel === 'rot' && !z.vermutlich_doppelt && id ? { ampel: 'gelb', grund: 'Von Hand zugeordnet' } : {}) })} leer="– nicht buchen –" />
+                  {/* Booked by hand before: the line only confirms that booking – another account would book it a second time. */}
+                  {z.bestaetigt_id && !z.doppelt ? <div>{kontenVon(z).find((k) => k.id === z.konto_id)?.bezeichnung} <button className="link klein" title="Nur, wenn es wirklich eine zweite Zahlung ist"
+                    onClick={() => set(i, { bestaetigt_id: undefined, konto_id: null, an: false, ampel: 'gelb', grund: 'Wird neu gebucht – Gegenkonto wählen', hinweis: undefined } as Partial<Zeile>)}>Doch neu buchen</button></div>
+                  : <KontoSelect konten={kontenVon(z)} klassen={z.betrag_ct > 0 ? ['person', 'einnahme', 'geld', 'kosten', 'darlehen'] : ['kosten', 'darlehen', 'person', 'geld', 'ruecklage']}
+                    value={z.konto_id ?? ''} onChange={(id) => set(i, { konto_id: id, an: !!id, ...(id !== z.konto_id ? { zuordnung: undefined, dauerausgabe_id: undefined, teile: undefined, ...(z.teile ? { gebuehr_ct: undefined } : {}), gebuehr_an: false } as Partial<Zeile> : {}), ...(z.ampel === 'rot' && !z.vermutlich_doppelt && id ? { ampel: 'gelb', grund: 'Von Hand zugeordnet' } : {}) })} leer="– nicht buchen –" />}
                   {z.teile && z.teile.length > 1 && <div className="klein">aufgeteilt: {z.teile.map((t) => `${kontenVon(z).find((k) => k.id === t.konto_id)?.bezeichnung ?? '?'} ${betrag(t.betrag_ct)}`).join(' · ')}</div>}
                   {z.ruecklast && !!z.gebuehr_ct && !z.doppelt && kontenVon(z).find((k) => k.id === z.konto_id)?.klasse === 'person' && <label className="check klein"><input type="checkbox" checked={!!z.gebuehr_an} onChange={(e) => set(i, { gebuehr_an: e.target.checked })} /> Bankgebühr {betrag(z.gebuehr_ct)} weiterberechnen</label>}
-                  {!z.doppelt && !z.verworfen && <button className="link klein" onClick={() => setAufteilen(i)}>{z.teile && z.teile.length > 1 ? 'Aufteilung ändern…' : 'Aufteilen…'}</button>}
+                  {!z.doppelt && !z.verworfen && !z.bestaetigt_id && <button className="link klein" onClick={() => setAufteilen(i)}>{z.teile && z.teile.length > 1 ? 'Aufteilung ändern…' : 'Aufteilen…'}</button>}
                   {!z.doppelt && <button className="link klein" onClick={() => verwerfen(i, !z.verworfen)}>{z.verworfen ? 'Doch buchen' : 'Nicht buchen'}</button>}
                 </td>
                 <td><input type="checkbox" checked={z.lernen} onChange={(e) => set(i, { lernen: e.target.checked })} /></td>

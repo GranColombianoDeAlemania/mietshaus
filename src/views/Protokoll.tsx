@@ -28,6 +28,7 @@ const TABELLEN: Record<string, string> = {
   dokumente: 'Dokumente', darlehen: 'Darlehen', beschluesse: 'Beschlüsse', projekte: 'Projekte', projektposten: 'Projektposten',
   zaehlerstaende: 'Zählerstände', mahnungen: 'Mahnungen', abrechnungen: 'Abrechnungen',
   pflichten: 'Pflichten', pflicht_erledigt: 'Erledigte Pflichten', inventar: 'Inventar', begehungen: 'Begehungen',
+  vorgangsposten: 'Angebote und Aufträge', schadenfaelle: 'Versicherungsfälle', bankbelege: 'Vom Kontoauszug bestätigt',
 };
 
 function unterschiede(alt: Row | null, neu: Row | null) {

@@ -9,7 +9,7 @@ import { FormDialog, type Field } from '../Form';
 import { absaetze, alsPdf, alsPdfAblegen, brief, briefAbsender, esc, empfaengerVon, zahlungsAbsender } from '../dokument';
 import { auswahlVorlagen, fuellen, GRUPPEN, luecken, STANDARDVORLAGEN } from '../briefvorlagen';
 import { girocode } from '../girocode';
-import { L } from '../navi';
+import { L, useNavi } from '../navi';
 import { bestaetigen, hinweis } from '../frage';
 import { Aufgabenblatt } from './Aufgabenblatt';
 
@@ -129,7 +129,6 @@ function Schreiben(props: { objekt: Row; modus: Modus }) {
   const [auswahl, setAuswahl] = useState<Record<string, boolean>>(() => {
     try {
       const an = JSON.parse(sessionStorage.getItem('briefAn') ?? '[]');
-      sessionStorage.removeItem('briefAn');
       return Object.fromEntries(an.map((k: string) => [k, true]));
     } catch { return {}; }
   });
@@ -143,16 +142,36 @@ function Schreiben(props: { objekt: Row; modus: Modus }) {
   const gruppen = auswahlVorlagen((vorlagen ?? []) as Parameters<typeof auswahlVorlagen>[0], props.objekt.art);
   const felder = luecken(betreff, text);
   // Opened from a letter in the inbox: the fitting template, with the date of that letter in its gaps.
-  const [vorwahl, setVorwahl] = useState<{ titel: string; datum: string | null } | null>(() => {
-    try { const v = JSON.parse(sessionStorage.getItem('briefVorlage') ?? 'null'); sessionStorage.removeItem('briefVorlage'); return v; } catch { return null; }
+  const [vorwahl, setVorwahl] = useState<{ titel: string; datum: string | null; werte?: Record<string, string>; vorgang?: Row } | null>(() => {
+    try { const v = JSON.parse(sessionStorage.getItem('briefVorlage') ?? 'null'); return v; } catch { return null; }
   });
   useEffect(() => {
     const v = vorwahl && vorlagen && gruppen.flatMap((g) => g.vorlagen).find((x) => x.titel === vorwahl.titel);
     if (!v) return;
     waehle(v.titel);
     if (vorwahl.datum) setEingaben(Object.fromEntries(luecken(v.betreff, v.text).filter((f) => ['Datum des Schreibens', 'Datum der Meldung'].includes(f.name)).map((f) => [f.schluessel, vorwahl.datum!])));
+    // From a repair: its gaps by the beginning of their name; the letter is filed with that task (E-28).
+    if (vorwahl.werte) setEingaben(Object.fromEntries(luecken(v.betreff, v.text).map((f) => [f.schluessel, Object.entries(vorwahl.werte!).find(([k]) => f.name.startsWith(k))?.[1] ?? '']).filter(([, w]) => w)));
+    if (vorwahl.vorgang) setVorgang(vorwahl.vorgang);
     setVorwahl(null);
   }, [vorwahl, vorlagen]);
+  // Taken over once the page stands: a render that React throws away must not use the presets up.
+  useEffect(() => { sessionStorage.removeItem('briefAn'); sessionStorage.removeItem('briefVorlage'); }, []);
+  const navi = useNavi();
+  const [vorgang, setVorgang] = useState<Row | null>(null);
+  // A person ticked by its number (p…): as a contact of the house when it is one, else added from the address book.
+  useEffect(() => {
+    if (!adressbuch || !kontakte) return;
+    const offen = Object.keys(auswahl).filter((k) => /^p\d+$/.test(k) && auswahl[k] && !weitere.some((p) => `p${p.id}` === k));
+    if (!offen.length) return;
+    const neu = { ...auswahl };
+    for (const k of offen) {
+      const id = Number(k.slice(1)), kontakt = kontakte.find((x) => x.person_id === id);
+      if (kontakt) { delete neu[k]; neu[`r${kontakt.id}`] = true; }
+    }
+    setWeitere((w) => [...w, ...adressbuch.filter((p) => neu[`p${p.id}`] && !w.some((x) => x.id === p.id))]);
+    setAuswahl(neu);
+  }, [adressbuch, kontakte]);
   const waehle = (t: string) => {
     const v = gruppen.flatMap((g) => g.vorlagen).find((x) => x.titel === t);
     setTitel(t); setEingaben({}); setKategorie(v?.kategorie ?? null);
@@ -168,7 +187,8 @@ function Schreiben(props: { objekt: Row; modus: Modus }) {
   const gewaehlt = empfaenger.filter((e) => auswahl[e.key]);
   const gruppeWaehlen = (g: string, an: boolean) => setAuswahl({ ...auswahl, ...Object.fromEntries(empfaenger.filter((e) => e.gruppe === g).map((e) => [e.key, an])) });
 
-  async function erstellen() {
+  // ablegen: with the task the letter was opened from, instead of asking where to save it.
+  async function erstellen(ablegen = false) {
     try {
       // Nothing goes out with a [gap] in it by accident.
       const leer = felder.filter((f) => !eingaben[f.schluessel]?.trim());
@@ -188,7 +208,11 @@ function Schreiben(props: { objekt: Row; modus: Modus }) {
       }
       if (!seiten.length) return;
       const name = (titel || betreff).replace(/\{\w+\}|\[[^\]]*\]/g, '').replace(/[\s,–-]+$/, '').replace(/\s+[–-]\s*(,\s*)?$/, '').trim() || 'Brief';
-      await alsPdf(seiten, `${name} ${props.objekt.bezeichnung}`);
+      if (!ablegen || !vorgang) return await alsPdf(seiten, `${name} ${props.objekt.bezeichnung}`);
+      const an = gewaehlt.map((e) => e.label.replace(/ – .*$/, '')).join(', ');
+      await alsPdfAblegen(seiten, `${name} ${an}`, { vorgang_id: vorgang.id, objekt_id: props.objekt.id, einheit_id: vorgang.einheit_id ?? null, person_id: gewaehlt.length === 1 ? gewaehlt[0].person_id : null, typ: 'Brief', titel: `${name} – ${an}` });
+      await call('save', 'vorgangseintraege', { vorgang_id: vorgang.id, datum: heute(), art: 'brief', text: `${name} an ${an} erstellt` });
+      navi.zu({ vorgang: vorgang.id, objektId: props.objekt.id });
     } catch (e) {
       fehler(e);
     }
@@ -260,8 +284,10 @@ function Schreiben(props: { objekt: Row; modus: Modus }) {
         <div className="buttons">
           <button disabled={!gewaehlt.length} onClick={email}>Als E-Mail…</button>
           <span className="spacer" />
-          <button className="primary" disabled={!gewaehlt.length || !text.trim()} onClick={erstellen}>{gewaehlt.length > 1 ? `${gewaehlt.length} Briefe` : 'Brief'} als PDF</button>
+          <button className={vorgang ? undefined : 'primary'} disabled={!gewaehlt.length || !text.trim()} onClick={() => erstellen()}>{gewaehlt.length > 1 ? `${gewaehlt.length} Briefe` : 'Brief'} als PDF</button>
+          {vorgang && <button className="primary" disabled={!gewaehlt.length || !text.trim()} onClick={() => erstellen(true)}>Bei der Aufgabe ablegen</button>}
         </div>
+        {vorgang && <p className="klein hinweis">Gehört zur Aufgabe „{vorgang.titel}“. Abgelegt heißt nicht verschickt: Drucken oder senden kannst du den Brief dort.</p>}
       </div>
       {speichernOffen && <FormDialog title="Als eigene Vorlage speichern" row={{ titel, kategorie: GRUPPEN.includes(kategorie ?? '') ? kategorie : 'Allgemein' }}
         fields={[{ key: 'titel', label: 'Name der Vorlage', required: true, wide: true }, { key: 'kategorie', label: 'Gruppe in der Auswahl', type: 'select', required: true, options: GRUPPEN.map((g) => [g, g]) }]}

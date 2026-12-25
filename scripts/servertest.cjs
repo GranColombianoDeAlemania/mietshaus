@@ -857,6 +857,13 @@ function client(adresse) {
     pruefe('Neue Version nur einmal gemeldet', !(await s.serverWarnungen({ frei: 500 * 1024 ** 3, gesamt: 1000 * 1024 ** 3 })).some((w) => w.art === 'version'));
   }
 
+  // E-28: a letter written from a task is filed with that task.
+  {
+    const aufgabe = await anna.call('save', 'vorgaenge', { titel: 'Rohr', kategorie: 'Schaden / Reparatur', objekt_id: o, status: 'offen', prioritaet: 2 });
+    const a = await anna.anfrage(`/api/ablegen?name=brief.html&meta=${encodeURIComponent(JSON.stringify({ objekt_id: o, vorgang_id: aufgabe, typ: 'Brief', titel: 'Auftrag' }))}`, { methode: 'POST', roh: '<p>x</p>' });
+    pruefe('E-28 Brief liegt bei der Aufgabe', a.status === 200 && (await anna.call('schadensakte', aufgabe))?.briefe?.[0]?.titel === 'Auftrag');
+  }
+
   // ---------- 5b. status page ----------
   pruefe('Jetzt sichern', (await anna.anfrage('/api/jetzt-sichern', { methode: 'POST', json: {} })).ok);
   const test = await (await anna.anfrage('/api/sicherungstest', { methode: 'POST', json: {} })).json();

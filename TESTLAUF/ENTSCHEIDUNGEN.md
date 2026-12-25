@@ -229,3 +229,25 @@ Von mir festgelegt:
 Offen, nicht geändert:
 - **Rechtsfrage:** Der Hinweis zur Verjährung von Schäden nennt nicht, dass der Vermieter unter Umständen auch danach noch mit der Kaution aufrechnen kann, BGH VIII ZR 184/23 ([Haufe](https://www.haufe.de/recht/weitere-rechtsgebiete/miet-immobilienrecht/bgh-verrechnung-verjaehrter-schadensersatzansprueche-mit-kaution_214_628250.html)).
 - **Steuerberater:** Verrechnete Schäden stehen in der Anlage V bei den sonstigen Einnahmen.
+
+## E-28 · Schaden: Meldung, Angebot, Auftrag, Rechnung, Zahlung (2026-12-25)
+Entschieden vom Eigentümer im Katalog:
+- **Ort:** in der Aufgabe. Jede Aufgabe der Art „Reparatur“ zeigt den Streifen gemeldet, Angebot, Auftrag, erledigt, Rechnung, bezahlt. Angebote sind freiwillig.
+- **Rechnung über dem Auftrag:** einmal nachfragen, vor dem Buchen und vor der Überweisungsdatei. Entschieden wird vom Benutzer.
+- **Zahlung (eigene Antwort):** „Weiter sofort buchen, aber irgendwie darstellen dass es im Konto wegging oder nur händisch gebucht worden ist“.
+- **Dazu:** Mieter informieren, Versicherungsfall, Wertgrenze der WEG, Hinweis zur Bauabzugsteuer. Nichts wird von selbst verschickt, gebucht oder bezahlt.
+
+Von mir festgelegt:
+- Der Kontoauszug bestätigt eine Handbuchung von 10 Tagen vor bis 60 Tage nach dem Buchen, ohne Rechnung 10 Tage davor und danach. In einem anderen Jahr oder nur nach Namen erkannt: gelb, also erst ansehen.
+- Skonto gilt bis 5 % und nur mit Rechnungsnummer als erkannt.
+- Beim Buchen über den Auszug kommt keine Rückfrage zur höheren Rechnung: Das Geld ist schon weg. Der Hinweis bleibt an der Aufgabe.
+- Hat eine kleine Reparatur nur eine Rechnung, gelten Angebot und Auftrag als „ohne“.
+- Als Kostenart schlägt die Aufgabe „Instandhaltung“ vor, wenn die Firma noch unbekannt ist.
+- Erstattungen der Versicherung werden nur vermerkt; gebucht wird über den Kontoauszug.
+- Für eine WEG gilt beim Hinweis zur Bauabzugsteuer vorsichtig die Grenze von 5.000 €.
+- Neue Briefvorlage „Handwerkertermin ankündigen“: Die vorhandene Vorlage zur Besichtigung passte nicht auf einen Handwerkertermin.
+
+Quellen (abgerufen 2026-12-25): [§ 649 BGB](https://www.gesetze-im-internet.de/bgb/__649.html), [§ 27 WEG](https://www.gesetze-im-internet.de/woeigg/__27.html), [§ 48 EStG](https://www.gesetze-im-internet.de/estg/__48.html), [Finanzamt NRW](https://www.finanzamt.nrw.de/steuerinfos/unternehmen/bauabzugsteuer), [§ 30 VVG](https://www.gesetze-im-internet.de/vvg_2008/__30.html); BGH V ZR 7/25: keine Pflicht zu drei Angeboten ([VDIV](https://vdiv.de/aktuelles/urteile/details/bgh-klipp-und-klar-es-gibt-keine-drei-angebote-regel)).
+
+Offen, nicht geändert:
+- **Steuerberater:** Welche Freigrenze der Bauabzugsteuer gilt für eine WEG? Wie wird die Erstattung der Versicherung in der Anlage V angesetzt?

@@ -1197,3 +1197,59 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ort:** src/styles.css, Fenster bei eingeschaltetem Glas.
 - **Ablauf:** Der dunkle Hintergrund scheint durch. Gerechnet am Kautionsfenster: Kontrast 3,72 (klassisch) und ab 3,93 (warm), nötig sind 4,5. Ohne Glas, dunkel und im Stil Mosaik keine Abweichung.
 - **Status:** offen. Der Stil der Fenster war schon vorher so; eine Änderung betrifft das Aussehen aller Fenster.
+
+## F-113 · Von Hand gebuchte Zahlung wurde über den Kontoauszug ein zweites Mal gebucht
+- **Schwere:** hoch · **Typ:** BUG.
+- **Ort:** electron/buchhaltung.cjs, Vorschläge zum Kontoauszug.
+- **Ablauf:** Rechnung am Beleg gebucht, danach dieselbe Abbuchung aus dem Auszug: Die Kosten standen doppelt (952 € statt 476 €).
+- **Fix:** Der Auszug erkennt die vorhandene Buchung und bestätigt sie nur (Tabelle bankbelege). In einem anderen Jahr oder nur nach Namen erkannt: gelb.
+- **Beleg:** Test vor der Änderung rot, danach grün; im Browser eine Buchung statt zwei.
+- **Status:** behoben.
+
+## F-114 · Projektrechnung ließ sich am Beleg und im Projekt je einmal buchen
+- **Schwere:** hoch · **Typ:** BUG.
+- **Ort:** electron/projekte.cjs, electron/db.cjs.
+- **Ablauf:** Beide Wege kannten die Buchung des anderen nicht.
+- **Fix:** Beleg und Projektposten werden gemeinsam verknüpft; der zweite Weg wird abgelehnt.
+- **Beleg:** Test vor der Änderung rot, danach grün.
+- **Status:** behoben.
+
+## F-115 · Rechnung über den Kontoauszug bezahlt verlor Angaben
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** electron/buchhaltung.cjs, bankBuchen.
+- **Ablauf:** Belegnummer, Wohnung, Arbeitsanteil nach § 35a und Vorsteuer fehlten, wenn statt am Beleg über den Auszug gebucht wurde.
+- **Fix:** Der Auszug bucht mit denselben Angaben wie der Beleg.
+- **Beleg:** Test vor der Änderung rot, danach grün.
+- **Status:** behoben.
+
+## F-116 · Zahlung mit Skonto wurde nicht als Rechnung erkannt
+- **Schwere:** niedrig · **Typ:** VERBESSERUNG.
+- **Ort:** electron/buchhaltung.cjs.
+- **Ablauf:** Nur der genaue Betrag zählte.
+- **Fix:** Bis 5 % weniger zusammen mit der Rechnungsnummer: Vorschlag in Gelb.
+- **Beleg:** Test.
+- **Status:** behoben.
+
+## F-117 · Gutschrift und Mahnung konnten in die Überweisungsdatei geraten
+- **Schwere:** hoch · **Typ:** BUG.
+- **Ort:** src/views/Archiv.tsx, Seite Rechnungen.
+- **Ablauf:** Jede Zeile mit IBAN und Betrag war ankreuzbar, auch eine Gutschrift und die Mahnung zu einer schon erfassten Rechnung. In der Summe der offenen Beträge zählten sie mit.
+- **Fix:** Überweisbar sind nur Rechnungen und Mahnungen, deren Rechnung fehlt. Die Art steht an der Zeile, Gutschriften mindern die Summe.
+- **Beleg:** Test für die Auswahl; Seite im Browser geöffnet.
+- **Status:** behoben.
+
+## F-118 · Dokument aus dem Postfach fehlte an seiner Aufgabe
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** electron/archiv.cjs, galerie.
+- **Ablauf:** Einer Aufgabe zugeordnet, aber noch im Postfach: In der Aufgabe war es nicht zu sehen.
+- **Fix:** Bei der Aufgabe steht es jetzt, in der Galerie des Hauses weiter erst nach dem Ablegen.
+- **Beleg:** Test.
+- **Status:** behoben.
+
+## F-119 · Vorausgefüllter Brief öffnete leer
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** src/views/Kommunikation.tsx.
+- **Ablauf:** Vorlage und Empfänger wurden beim ersten Aufbau der Seite gelesen und sofort gelöscht. Baute React die Seite ein zweites Mal auf, waren sie weg. Der Weg wird auch vom Mieterwechsel und den Akten benutzt; dort nicht nachgestellt.
+- **Fix:** Gelöscht wird erst, wenn die Seite steht.
+- **Beleg:** Im Browser vorher leer, danach ausgefüllt.
+- **Status:** behoben.
