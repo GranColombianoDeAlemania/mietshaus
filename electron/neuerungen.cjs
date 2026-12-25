@@ -3,6 +3,21 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.39.0',
+    punkte: [
+      'Sicherheit: Wer nur für Privat oder nur für WEG freigegeben ist, kommt jetzt auch auf Umwegen nicht mehr an Daten der anderen Welt.',
+      'Postfach: Die App erkennt Kündigung, Mängelanzeige, Widerspruch, Anwaltspost und mehr, nennt die Frist und schlägt die nächsten Schritte vor. Das Original steht daneben und lässt sich vergrößern.',
+      'Kontoauszug: Ein Auszug reicht für mehrere Miethäuser, und je Mieter sind weitere Zahler möglich. Von Hand gebuchte Rechnungen werden bestätigt statt doppelt gebucht.',
+      'Mahnungen: Ein Lauf geht über alle Häuser, jedes Schreiben liegt danach beim Mieter. Die Mahngebühren stellst du unter Einstellungen ein.',
+      'Mieterwechsel: Eine Schrittliste mit Fristen hakt sich selbst ab. Durch die Kautionsabrechnung führt ein Fenster bis zur Überweisungsdatei.',
+      'Reparaturen: Die Aufgabe zeigt den Weg von der Meldung über Angebot, Auftrag und Rechnung bis zur Zahlung, mit vorausgefüllten Schreiben.',
+      'Betriebskosten: Gebucht wird erst mit der Freigabe. Danach hältst du fest, wann die Abrechnung bei wem ankam, korrigierst sie in einem Schritt und gibst Belege als Mappe aus.',
+      'WEG: Eine Leiste zeigt, wo das Jahr steht. Abrechnung und Wirtschaftsplan kommen mit fertigem Beschlussvorschlag auf die Tagesordnung oder in einen Umlaufbeschluss.',
+      'WEG: Abrechnungsspitzen und neues Hausgeld lassen sich erst buchen, wenn der Beschluss eingetragen ist. Jeder Eigentümer bekommt seine Unterlagen als ein PDF.',
+      'WEG-Versammlung: Ist die Anwesenheit erfasst, stimmen nur Anwesende und Vertretene ab. Stimmverbote stehen im Protokoll, und Online-Versammlungen verlangen nicht mehr für jeden Punkt drei Viertel.',
+    ],
+  },
+  {
     version: '0.38.0',
     punkte: [
       'Offene Posten zeigen, wann ein Rückstand frühestens verjährt. Ab Oktober warnt die Übersicht vor allem, was am Jahresende verjährt.',
