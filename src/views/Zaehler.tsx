@@ -147,16 +147,16 @@ function Ablesung(props: { zaehler: Row[]; onClose: () => void }) {
         props.onClose();
       }}>Speichern</button>}>
       <div className="toolbar"><label>Ablesedatum <input type="date" value={tag} onChange={(e) => setTag(e.target.value)} /></label></div>
-      <table>
+      <table className="karten">
         <thead><tr><th>Einheit</th><th>Zähler</th><th className="num">Letzter Stand</th><th className="num">Neuer Stand</th><th>Foto</th></tr></thead>
         <tbody>
           {props.zaehler.map((z) => (
             <tr key={z.id}>
-              <td>{z.einheit_id ? `${z.einheit_nr} – ${z.einheit_bez}` : 'Hauptzähler'}</td>
+              <td className="karten-titel">{z.einheit_id ? `${z.einheit_nr} – ${z.einheit_bez}` : 'Hauptzähler'}</td>
               <td>{artName(z.art)} {z.nummer}</td>
-              <td className="num">{zahl(z.letzter_stand)} <span className="klein">{datum(z.letztes_datum)}</span></td>
-              <td><input className="num zelle" value={werte[z.id] ?? ''} onChange={(e) => setWerte({ ...werte, [z.id]: e.target.value })} /></td>
-              <td><ZaehlerFoto zaehlerId={z.id} foto={fotos[z.id]} onFoto={(f) => setFotos({ ...fotos, [z.id]: f })} onWert={(v) => setWerte({ ...werte, [z.id]: v })} /></td>
+              <td className="num" data-titel="Letzter Stand">{zahl(z.letzter_stand)} <span className="klein">{datum(z.letztes_datum)}</span></td>
+              <td data-titel="Neuer Stand"><input className="num zelle" inputMode="decimal" aria-label={`Neuer Stand ${artName(z.art)} ${z.nummer ?? ''}`} value={werte[z.id] ?? ''} onChange={(e) => setWerte({ ...werte, [z.id]: e.target.value })} /></td>
+              <td data-titel="Foto"><ZaehlerFoto zaehlerId={z.id} foto={fotos[z.id]} onFoto={(f) => setFotos({ ...fotos, [z.id]: f })} onWert={(v) => setWerte({ ...werte, [z.id]: v })} /></td>
             </tr>
           ))}
         </tbody>

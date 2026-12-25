@@ -37,15 +37,15 @@ const verjaehrungsTage = (offen: Row[], stichtag: string): string[] => {
 
 const ZWEI_MIETEN = 'Kann für eine fristlose Kündigung reichen (§ 543 Abs. 2 Nr. 3 BGB) – vorher rechtlich prüfen lassen.';
 
-export function OffenePosten(props: { objekt: Row; modus: Modus; haeuser: number }) {
-  // One list and one run over all houses of this area, or only the chosen one.
-  const [alle, setAlle] = useState(false);
+// One list and one run over all houses of this area (without objekt), or only the chosen one.
+export function OffenePosten(props: { objekt?: Row; modus: Modus }) {
+  const haus = props.objekt;
   const [stichtag, setStichtag] = useState(heute());
   const [rows, reload] = useLoad<Row[]>(async () => {
-    if (alle) return call('offenePostenAlle', props.modus, stichtag);
-    const [liste, bank] = await Promise.all([call<Row[]>('offenePosten', props.objekt.id, stichtag, props.modus), call('bankStand', props.objekt.id, stichtag)]);
-    return liste.map((r) => ({ ...r, objekt: { ...props.objekt, bank } }));
-  }, [props.objekt.id, stichtag, props.modus, alle]);
+    if (!haus) return call('offenePostenAlle', props.modus, stichtag);
+    const [liste, bank] = await Promise.all([call<Row[]>('offenePosten', haus.id, stichtag, props.modus), call('bankStand', haus.id, stichtag)]);
+    return liste.map((r) => ({ ...r, objekt: { ...haus, bank } }));
+  }, [haus?.id, stichtag, props.modus]);
   const [detail, setDetail] = useState<Row | null>(null);
   const [mahnen, setMahnen] = useState<Row[] | null>(null);
   const [minVerzug, setMinVerzug] = useState(14);
@@ -64,7 +64,6 @@ export function OffenePosten(props: { objekt: Row; modus: Modus; haeuser: number
       <div className="toolbar">
         <h1>Offene Posten & Mahnwesen</h1>
         <span className="spacer" />
-        {props.haeuser > 1 && <label className="check"><input type="checkbox" checked={alle} onChange={(e) => { setAlle(e.target.checked); setGruppe(null); }} /> Alle Häuser</label>}
         <label>Stichtag <input type="date" value={stichtag} onChange={(e) => setStichtag(e.target.value)} /></label>
       </div>
       <div className="kacheln">
@@ -86,11 +85,11 @@ export function OffenePosten(props: { objekt: Row; modus: Modus; haeuser: number
         </div>
       )}
       <div className="scroll-x"><table className="op-tabelle">
-        <thead><tr>{alle && <th>Haus</th>}<th>Konto</th><th>Name</th><th>Offene Monate</th><th className="num">Ältester Verzug</th><th>Verjährt am</th><th>Letzte Mahnung</th><th>Stand</th><th className="num">Rückstand</th><th /></tr></thead>
+        <thead><tr>{!haus && <th>Haus</th>}<th>Konto</th><th>Name</th><th>Offene Monate</th><th className="num">Ältester Verzug</th><th>Verjährt am</th><th>Letzte Mahnung</th><th>Stand</th><th className="num">Rückstand</th><th /></tr></thead>
         <tbody>
           {sichtbar.map((r) => (
             <tr key={r.konto.id} onDoubleClick={() => setDetail(r)} data-ziel={r.konto.vertrag_id ? `vertrag:${r.konto.vertrag_typ}:${r.konto.vertrag_id}` : `konto:${r.konto.id}`}>
-              {alle && <td>{r.objekt.bezeichnung}</td>}
+              {!haus && <td>{r.objekt.bezeichnung}</td>}
               <td className="num"><L zu={{ konto: r.konto.id }}>{r.konto.nr}</L></td>
               <td>{r.konto.vertrag_id ? <L zu={{ vertrag: r.konto.vertrag_id, typ: r.konto.vertrag_typ }}>{r.konto.bezeichnung}</L> : r.konto.bezeichnung}</td>
               <td className="klein">{r.offen.map((o: Row) => (o.monat ? `${o.monat.slice(5)}/${o.monat.slice(2, 4)}${o.status === 'teilweise bezahlt' ? ' (teilw.)' : ''}` : o.text)).join(', ')}</td>
@@ -109,7 +108,7 @@ export function OffenePosten(props: { objekt: Row; modus: Modus; haeuser: number
               </td>
             </tr>
           ))}
-          {!rueckstand.length && <tr><td colSpan={alle ? 10 : 9} className="hinweis">Keine Rückstände.</td></tr>}
+          {!rueckstand.length && <tr><td colSpan={!haus ? 10 : 9} className="hinweis">Keine Rückstände.</td></tr>}
         </tbody>
       </table></div>
       {guthaben.length > 0 && (

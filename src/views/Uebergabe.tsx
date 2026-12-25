@@ -215,7 +215,7 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
             {r.fotos?.length > 0 && <div className="galerie" style={{ marginTop: 8 }}>{r.fotos.map((f: Row) => (
               <div key={f.id} className="kachelbild"><div className="bild" style={{ backgroundImage: `url("${f.datei ? dokUrl(f.datei) : f.vorschau ?? ''}")`, height: 90 }} /></div>))}</div>}
             <div onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); window.dispatchEvent(new Event('hv-ziehen-aus')); }}
-              onDrop={(e) => { e.preventDefault(); e.stopPropagation(); fotoHinzu(i, e.dataTransfer.files); }} className="klein hinweis" style={{ marginTop: 4 }}>
+              onDrop={(e) => { e.preventDefault(); e.stopPropagation(); fotoHinzu(i, e.dataTransfer.files); }} className="klein hinweis nur-maus" style={{ marginTop: 4 }}>
               Fotos auch hierher ziehen.
             </div>
           </div>
@@ -223,18 +223,18 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
         <button onClick={() => aendern({ raeume: [...u.raeume, { name: 'Weiterer Raum', zustand: '', bemerkung: '', fotos: [] }] })}>+ Raum</button>
         <h3>Zählerstände</h3>
         {u.zaehler.length ? (
-          <table><thead><tr><th>Zähler</th><th>Nummer</th><th className="num">Letzter Stand</th><th className="num">Stand heute</th></tr></thead>
+          <table className="karten"><thead><tr><th>Zähler</th><th>Nummer</th><th className="num">Letzter Stand</th><th className="num">Stand heute</th></tr></thead>
             <tbody>{u.zaehler.map((z: Row, i: number) => (
-              <tr key={z.zaehler_id}><td>{ZAEHLER_ARTEN.find(([k]) => k === z.art)?.[1] ?? z.art}</td><td>{z.nummer}</td><td className="num">{zahl(z.letzter)}</td>
-                <td className="num"><input className="num zelle" value={z.stand ?? ''} onChange={(e) => aendern({ zaehler: u.zaehler.map((x: Row, j: number) => (j === i ? { ...x, stand: parseZahl(e.target.value) ?? e.target.value } : x)) })} /> {z.masseinheit}</td></tr>
+              <tr key={z.zaehler_id}><td className="karten-titel">{ZAEHLER_ARTEN.find(([k]) => k === z.art)?.[1] ?? z.art}</td><td data-titel="Nummer">{z.nummer}</td><td className="num" data-titel="Letzter Stand">{zahl(z.letzter)}</td>
+                <td className="num" data-titel="Stand heute"><input className="num zelle" inputMode="decimal" value={z.stand ?? ''} onChange={(e) => aendern({ zaehler: u.zaehler.map((x: Row, j: number) => (j === i ? { ...x, stand: parseZahl(e.target.value) ?? e.target.value } : x)) })} /> {z.masseinheit}</td></tr>
             ))}</tbody></table>
         ) : <p className="hinweis">Für diese Einheit sind keine Zähler erfasst.</p>}
         <h3>Schlüssel</h3>
         {u.schluessel.length ? (
-          <table><thead><tr><th>Schlüssel</th><th>Nummer</th><th className="num">{u.art === 'einzug' ? 'übergeben' : 'zurückgegeben'}</th></tr></thead>
+          <table className="karten"><thead><tr><th>Schlüssel</th><th>Nummer</th><th className="num">{u.art === 'einzug' ? 'übergeben' : 'zurückgegeben'}</th></tr></thead>
             <tbody>{u.schluessel.map((s: Row, i: number) => (
-              <tr key={s.schluessel_id}><td>{s.bezeichnung}{fehlen(u, s) > 0 && <span className="fehlertext klein"> · {fehlen(u, s) === 1 ? 'einer fehlt' : `${fehlen(u, s)} fehlen`} von {s.bei_mieter}</span>}</td><td>{s.nummer}</td>
-                <td className="num"><input className="num zelle" style={{ width: 60 }} value={s.anzahl ?? 0} onChange={(e) => aendern({ schluessel: u.schluessel.map((x: Row, j: number) => (j === i ? { ...x, anzahl: Number(e.target.value) || 0 } : x)) })} /></td></tr>
+              <tr key={s.schluessel_id}><td className="karten-titel">{s.bezeichnung}{fehlen(u, s) > 0 && <span className="fehlertext klein"> · {fehlen(u, s) === 1 ? 'einer fehlt' : `${fehlen(u, s)} fehlen`} von {s.bei_mieter}</span>}</td><td data-titel="Nummer">{s.nummer}</td>
+                <td className="num" data-titel={u.art === 'einzug' ? 'übergeben' : 'zurückgegeben'}><input className="num zelle" inputMode="numeric" style={{ width: 60 }} value={s.anzahl ?? 0} onChange={(e) => aendern({ schluessel: u.schluessel.map((x: Row, j: number) => (j === i ? { ...x, anzahl: Number(e.target.value) || 0 } : x)) })} /></td></tr>
             ))}</tbody></table>
         ) : <p className="hinweis">{u.schluessel_weitere?.length ? 'Für diesen Mieter sind keine Schlüssel als ausgegeben erfasst.' : 'Keine Schlüssel im Objekt erfasst (Verwaltung → Schlüssel).'}</p>}
         {u.schluessel_weitere?.some((x: Row) => !u.schluessel.some((s: Row) => s.schluessel_id === x.schluessel_id)) && (

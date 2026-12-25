@@ -393,7 +393,7 @@ export function Postfach() {
         <div className="leerseite ablagezone alles-erledigt">
           <Bild name="postfach" groesse={96} className="leer-bild" />
           <p><b>Alles erledigt – das Postfach ist leer.</b></p>
-          <p className="hinweis">Rechnungen, Bescheide und Scans einfach hierher ziehen – oder einen Eingangsordner bzw. ein E-Mail-Postfach
+          <p className="hinweis"><span className="nur-maus">Rechnungen, Bescheide und Scans einfach hierher ziehen – oder einen</span><span className="nur-finger">Rechnung oder Beleg fotografieren – oder einen</span> Eingangsordner bzw. ein E-Mail-Postfach
             unter Einstellungen → Dokumenteneingang verbinden, dann landen neue Dokumente von selbst hier.</p>
         </div>
       ) : (

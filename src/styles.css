@@ -157,6 +157,15 @@ button.rund.ring { border: 1.5px solid var(--ink); width: 34px; height: 34px; }
 button.rund.ring:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-text); background: transparent; }
 /* The house of the page (in Projekte: the project), right above the page's heading (App.tsx, hauswahl). */
 .seiten-hauswahl { display: flex; align-items: center; gap: 7px; margin: -6px 0 10px; color: var(--muted); }
+/* Hints for a mouse (dragging files) make no sense for a finger, and the other way round. */
+.nur-finger { display: none; }
+@media (pointer: coarse) { .nur-maus { display: none; } .nur-finger { display: inline; } }
+/* A page for all houses: each house under its name; the page's own heading stands once above them. */
+.hausblock { margin-top: 22px; }
+.hausblock + .hausblock { margin-top: 34px; }
+.hausblock-name { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--line); font-size: 1.15rem; }
+.hausblock h1 { display: none; }
+.alle-haeuser > h1 { font-size: 26px; font-weight: 300; letter-spacing: -0.01em; margin: 0; line-height: 1.2; }
 .seiten-hauswahl .kontowahl { width: min(300px, 100%); }
 .seiten-hauswahl input { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--feld); color: var(--ink); font-weight: 600; font-size: var(--klein-1); text-overflow: ellipsis; }
 .seiten-hauswahl .kontowahl-liste { z-index: 45; }
@@ -1696,7 +1705,7 @@ dl.kv dd { margin: 0; }
 :root[data-stil='warm'][data-thema='dunkel'][data-modus='projekt'] { --accent: #8fb5dc; --accent-fill: #3f6e9e; --accent-text: #a9c6e6; --accent-soft: #2a3440; }
 :root[data-stil='warm'][data-thema='dunkel'][data-modus='finanz'] { --accent: #d98aa5; --accent-fill: #9c4766; --accent-text: #e3a6bb; --accent-soft: #42283a; }
 /* Titles in the serif, a touch heavier than the thin sans titles; sub-entries in the light sidebar need a dark grey. */
-:root[data-stil='warm'] :is(.toolbar h1, .detailtext h1, .dialog h2, .erechnung h2, .vorgang-eingebettet h2, .einst-inhalt > h2) {
+:root[data-stil='warm'] :is(.toolbar h1, .alle-haeuser > h1, .detailtext h1, .dialog h2, .erechnung h2, .vorgang-eingebettet h2, .einst-inhalt > h2) {
   font-family: var(--schrift-titel); font-weight: 400; letter-spacing: 0;
 }
 :root[data-stil='warm'] :is(.kachel .wert, .kz-wert) { font-weight: 400; letter-spacing: 0; font-variant-numeric: lining-nums tabular-nums; }
@@ -1762,10 +1771,10 @@ dl.kv dd { margin: 0; }
 }
 :root[data-stil='mosaik'][data-thema='dunkel'][data-welt='weg'] { --welt-farbe: #a1bd8a; --auf-welt: #1b2216; --andere-welt: #ee8450; --auf-andere-welt: #1b2216; }
 /* Titles and single large figures: narrow and strong. Never columns of figures – this face has no equal-width digits. */
-:root[data-stil='mosaik'] :is(.toolbar h1, .detailtext h1, .detailtext h1 button.ln, .dialog h2, .erechnung h2, .vorgang-eingebettet h2, .einst-inhalt > h2, .anmelden h2) {
+:root[data-stil='mosaik'] :is(.toolbar h1, .alle-haeuser > h1, .detailtext h1, .detailtext h1 button.ln, .dialog h2, .erechnung h2, .vorgang-eingebettet h2, .einst-inhalt > h2, .anmelden h2) {
   font-family: var(--schrift-titel); font-weight: 800; letter-spacing: 0.01em; line-height: 1.1;
 }
-:root[data-stil='mosaik'] :is(.toolbar h1, .detailtext h1) { font-size: 34px; }
+:root[data-stil='mosaik'] :is(.toolbar h1, .alle-haeuser > h1, .detailtext h1) { font-size: 34px; }
 :root[data-stil='mosaik'] :is(.dialog h2, .erechnung h2, .vorgang-eingebettet h2, .einst-inhalt > h2, .anmelden h2) { font-size: 28px; font-weight: 700; }
 :root[data-stil='mosaik'] :is(.kachel .wert, .kz-wert) { font-size: 30px; font-weight: 800; letter-spacing: 0; line-height: 1.1; }
 :root[data-stil='mosaik'] .ring-text { font-family: var(--schrift); font-weight: 600; }
@@ -1867,3 +1876,35 @@ tr.gewaehlt > td:first-child { font-weight: 600; box-shadow: inset 3px 0 var(--a
 @media (max-width: 900px) { .wegblick ol { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .wegblick ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 details.block > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+
+/* Fingers (E-35): the small buttons of lists, tables and tabs were 24–31 px high. */
+@media (pointer: coarse) {
+  main button:not(.link, .ln, .kal-e, .karte-inhalt, .haken), .dialog button:not(.link, .ln, .haken), .chip[role='button'], button.chip { min-height: 40px; }
+  main button.icon, main button.nur-symbol { min-width: 40px; }
+  main .ln, .dialog .ln, main button.link, .dialog button.link { padding-block: 6px; }
+  .seiten-hauswahl input { min-height: 42px; }
+  .seiten-hauswahl .kontowahl { width: 100%; }
+}
+/* A dialog uses the whole width of a phone instead of standing inside two margins. */
+@media (max-width: 760px) {
+  .overlay { padding: calc(8px + env(safe-area-inset-top)) 6px 96px; }
+  .dialog { padding: 16px 14px; }
+  .dialog h2 { font-size: 19px; overflow-wrap: anywhere; }
+}
+@media (max-width: 760px) {
+  /* Head of a house, unit, person or contract: the name takes the width, its buttons stand in a row below. */
+  .detailkopf { flex-wrap: wrap; gap: 12px; }
+  .detailtext { flex: 1 1 60%; }
+  .detailtext h1 { font-size: 24px; }
+  .detailaktionen { flex: 1 1 100%; max-width: none; justify-content: flex-start; }
+  /* A table to fill in (meter readings): one card per row, the heading beside each value, so that no field is out of sight. */
+  table.karten { overflow: visible; border: 0; background: transparent; }
+  table.karten thead { display: none; }
+  table.karten tbody { display: grid; gap: 10px; }
+  table.karten tr { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+  table.karten td { display: block; padding: 0; border: 0; text-align: left; }
+  table.karten td.karten-titel { font-weight: 600; }
+  table.karten td[data-titel] { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  table.karten td[data-titel]::before { content: attr(data-titel); color: var(--muted); flex-shrink: 0; }
+  table.karten td[data-titel] input:not([type='checkbox'], [type='file']) { width: 100% !important; max-width: 190px; min-height: 44px; font-size: 16px; border: 1px solid var(--line-stark); background: var(--feld); }
+}

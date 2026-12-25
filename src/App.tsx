@@ -11,7 +11,7 @@ import { Suche, type Befehl } from './Suche';
 import { Jago, jagoOeffnen } from './Jago';
 import { seiteMerken } from './diagnose';
 import { Vorschaukarte } from './Vorschaukarte';
-import { FrageHost } from './frage';
+import { frage, FrageHost } from './frage';
 import { DokAnsichtHost } from './DokAnsicht';
 import { SeitenHost } from './Seiten';
 import { kontextmenue, zielZuordnung } from './kontext';
@@ -159,7 +159,8 @@ type Seite = {
   id: string;
   label: string | ((m: Modus) => string);
   gruppe: string;
-  objekt?: boolean; // needs a selected object
+  objekt?: boolean; // shows one house or project; without one chosen: every house, one below the other
+  alleHaeuser?: (c: Ctx) => ReactNode; // its own list over all houses instead
   modi?: Modus[]; // default: rental and WEG mode
   alle?: boolean; // shown in every mode, including projects
   imMenue?: false; // reached from another page only (the profile from the list of houses)
@@ -198,7 +199,8 @@ const SEITEN: Seite[] = [
   { id: 'buchen', label: 'Buchungen', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Buchen key={c.objekt.id} objekt={c.objekt} /> },
   { id: 'konten', label: 'Konten', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Konten key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} /> },
   { id: 'soll', label: 'Sollstellung', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Sollstellung key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} /> },
-  { id: 'op', label: 'Offene Posten', gruppe: 'Buchhaltung', objekt: true, render: (c) => <OffenePosten key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} haeuser={c.objekte.length} /> },
+  { id: 'op', label: 'Offene Posten', gruppe: 'Buchhaltung', objekt: true, render: (c) => <OffenePosten key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} />,
+    alleHaeuser: (c) => <OffenePosten key={`alle${c.modus}`} modus={c.modus} /> },
   { id: 'dauerausgaben', label: 'Wiederkehrende Ausgaben', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Dauerausgaben key={c.objekt.id} objekt={c.objekt} /> },
   { id: 'darlehen', label: 'Darlehen', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Darlehen key={c.objekt.id} objekt={c.objekt} /> },
   { id: 'bank', label: 'Bank & SEPA', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Bank key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} /> },
@@ -257,6 +259,9 @@ const gueltigerModus = (m: string | null, w: Welt): Modus =>
 const sichtbarIn = (s: Seite, m: Modus) => s.alle || (s.modi ? s.modi.includes(m) : !ohneHaus(m));
 const labelVon = (s: Seite, m: Modus) => (typeof s.label === 'function' ? s.label(m) : s.label);
 
+const gemerktesProjekt = (k: string, m: Modus) => (m === 'projekt' ? Number(lesen(`objekt_${k}`)) || null : null);
+const ohneSteckbrief = (seite: string | null) => (seite === 'steckbrief' ? 'objekte' : seite);
+
 function startOrt(): Ort {
   // Before the worlds (0.28) the last mode said it: WEG or the rest.
   const w: Welt = lesen('welt') === 'weg' || (!lesen('welt') && lesen('modus') === 'weg') ? 'weg' : 'privat';
@@ -264,9 +269,28 @@ function startOrt(): Ort {
   const k = platz(w, modus);
   const seite = lesen(`seite_${k}`) ?? (ohneHaus(modus) ? null : lesen('seite')) ?? startSeite(modus);
   // "Termine" became the calendar (0.13).
-  return { welt: w, modus, seite: seite === 'termine' ? 'kalender' : seite, objektId: Number(lesen(`objekt_${k}`)) || null };
+  // The fact sheet is one house's; pages of houses start with all of them (E-35).
+  return { welt: w, modus, seite: seite === 'termine' ? 'kalender' : seite === 'steckbrief' ? 'objekte' : seite, objektId: gemerktesProjekt(k, modus) };
 }
 const gleich = (a: Ort, b: Ort) => a.welt === b.welt && a.modus === b.modus && a.seite === b.seite && a.objektId === b.objektId && (a.param ?? '') === (b.param ?? '');
+
+// Something new that belongs to one house.
+const JE_HAUS = new Set(['neue-buchung', 'neuer-vorgang']);
+
+// A page made for one house, for all of them: one below the other, each under its name (E-35).
+function AlleHaeuser(props: { titel: string; haeuser: Row[]; seite: (haus: Row) => ReactNode }) {
+  return (
+    <div className="alle-haeuser">
+      <h1>{props.titel}</h1>
+      {props.haeuser.map((o) => (
+        <section key={o.id} className="hausblock" aria-label={o.bezeichnung}>
+          <h2 className="hausblock-name"><I.Building2 size={17} aria-hidden="true" /> {o.bezeichnung}</h2>
+          {props.seite(o)}
+        </section>
+      ))}
+    </div>
+  );
+}
 
 export default function App(props: { benutzer?: Row | null }) {
   const [nav, setNav] = useState<{ verlauf: Ort[]; pos: number }>(() => ({ verlauf: [startOrt()], pos: 0 }));
@@ -332,22 +356,31 @@ export default function App(props: { benutzer?: Row | null }) {
     if ('projekt' in z) return gehe({ welt: z.welt ?? welt, modus: 'projekt', seite: 'zeitplan', objektId: z.projekt });
     if ('vorgang' in z) {
       aktionSetzen(`vorgang:${z.vorgang}`);
-      const oid = z.objektId ?? objektId;
-      return gehe({ seite: 'vorgaenge', objektId: oid, modus: modusFuer(oid, neutral) });
+      const auf = (oid: number | null) => gehe({ seite: 'vorgaenge', objektId: oid, modus: modusFuer(oid, neutral) });
+      if (z.objektId) auf(z.objektId); else call('get', 'vorgaenge', z.vorgang).then((v: Row | null) => auf(v?.objekt_id ?? null), () => auf(null));
+      return;
     }
-    if (z.aktion) aktionSetzen(z.aktion);
     const s = SEITEN.find((x) => x.id === z.seite);
     // Another world asked for: its house mode (or the asked one, if it is of that world).
     const w = z.welt ?? welt;
     let m = z.modus ?? (w === welt ? modus : hausModus(w));
     if (weltVonModus(m, w) !== w) m = hausModus(w);
     if (s && !sichtbarIn(s, m)) m = s.modi?.[0] ?? hausModus(w);
-    const oid = z.objektId !== undefined ? z.objektId : objektId;
+    // Without a house named, a page shows all of them; only something new (a booking, a case) belongs to the one just
+    // looked at – or the user is asked (E-35). A project stays chosen.
+    const oid = z.objektId !== undefined ? z.objektId : z.aktion && JE_HAUS.has(z.aktion) && !ohneHaus(modus) ? objektId : null;
     if (s?.objekt && !ohneHaus(m) && oid) m = modusFuer(oid, m);
     const zw = weltVonModus(m, w);
-    // In another world the house or project of this one does not count: the one last used there.
-    const gemerkt = Number(lesen(`objekt_${platz(zw, m)}`)) || null;
-    gehe({ welt: zw, seite: z.seite, objektId: zw !== welt ? (z.objektId ?? gemerkt) : m === modus || m === 'projekt' ? oid : (oid ?? gemerkt), modus: m });
+    const projekt = m === 'projekt' ? z.objektId ?? (modus === 'projekt' && zw === welt ? objektId : gemerktesProjekt(platz(zw, m), m)) : null;
+    if (z.aktion && JE_HAUS.has(z.aktion) && !oid && !ohneHaus(m)) {
+      const haeuser = (alleObjekte ?? []).filter((o, i, a) => (o.art === m || o.art === 'gemischt') && a.findIndex((x) => x.id === o.id) === i);
+      if (haeuser.length > 1) {
+        void frage({ titel: 'Für welches Haus?', text: null, optionen: haeuser.map((o) => ({ id: String(o.id), label: o.bezeichnung })) }).then((id) => { if (id) zu({ ...z, modus: m, objektId: Number(id) }); });
+        return;
+      }
+    }
+    if (z.aktion) aktionSetzen(z.aktion);
+    gehe({ welt: zw, seite: z.seite, objektId: m === 'projekt' ? projekt : oid, modus: m });
   }, [gehe, welt, modus, objektId, alleObjekte]);
 
   const setzeObjekt = useCallback((id: number) => {
@@ -372,29 +405,31 @@ export default function App(props: { benutzer?: Row | null }) {
     schreiben('modus', modus);
     schreiben(`modus_${welt}`, modus);
     if (!DETAILSEITEN.includes(seite)) schreiben(`seite_${platz(welt, modus)}`, seite);
-    if (objektId) schreiben(`objekt_${platz(welt, modus)}`, String(objektId));
+    if (objektId && modus === 'projekt') schreiben(`objekt_${platz(welt, modus)}`, String(objektId));
     window.dispatchEvent(new Event('hv-navigiert'));
     document.querySelector('main')?.scrollTo(0, 0);
   }, [welt, modus, seite, objektId, ort.param]);
 
-  // Keep a valid object selected for the current mode.
+  // Keep a valid project selected; a house only if it is the only one, else null stands for all houses.
   useEffect(() => {
     if (!objekte || DETAILSEITEN.includes(seite)) return;
-    if (!objekte.some((o) => o.id === objektId)) gehe({ objektId: objekte[0]?.id ?? null, param: ort.param }, true);
+    if (objekte.some((o) => o.id === objektId)) return;
+    const id = modus === 'projekt' || objekte.length === 1 ? objekte[0]?.id ?? null : null;
+    if (id !== objektId) gehe({ objektId: id, param: ort.param }, true);
   }, [objekte, objektId, seite]);
 
   // A tab of the world being worked in.
   function wechsle(m: Modus) {
     if (m === modus || !modusErlaubt(m)) return;
     const k = platz(welt, m);
-    gehe({ welt, modus: m, seite: lesen(`seite_${k}`) ?? startSeite(m), objektId: Number(lesen(`objekt_${k}`)) || null, param: undefined });
+    gehe({ welt, modus: m, seite: ohneSteckbrief(lesen(`seite_${k}`)) ?? startSeite(m), objektId: gemerktesProjekt(k, m), param: undefined });
   }
   // The other world: back to where it was left (tab, page, house).
   function wechsleWelt(w: Welt) {
     if (w === welt || (nurWelt && w !== nurWelt)) return;
     const m = gueltigerModus(lesen(`modus_${w}`), w);
     const k = platz(w, m);
-    gehe({ welt: w, modus: m, seite: lesen(`seite_${k}`) ?? startSeite(m), objektId: Number(lesen(`objekt_${k}`)) || null, param: undefined });
+    gehe({ welt: w, modus: m, seite: ohneSteckbrief(lesen(`seite_${k}`)) ?? startSeite(m), objektId: gemerktesProjekt(k, m), param: undefined });
   }
   // A world or tab the role does not allow (remembered from before, or a link): back to the house mode of the allowed world.
   useEffect(() => {
@@ -660,9 +695,9 @@ export default function App(props: { benutzer?: Row | null }) {
   const hauswahl = mitHauswahl && (
     <div className="seiten-hauswahl" role="group" aria-label={modus === 'projekt' ? 'Projekt wählen' : 'Haus wählen'}>
       {modus === 'projekt' ? <I.Hammer size={15} aria-hidden="true" /> : <I.Building2 size={15} aria-hidden="true" />}
-      <Auswahl pflicht value={objektId ?? ''} label={modus === 'projekt' ? 'Projekt' : 'Haus'}
-        options={(objekte ?? []).map((o): [number, string] => [o.id, `${o.bezeichnung ?? o.titel}${o.art === 'gemischt' ? ' (gemischt)' : ''}`])}
-        onChange={(v) => { const id = Number(v); if (id) gehe({ objektId: id, param: undefined }); }} />
+      <Auswahl pflicht value={objektId ?? 'alle'} label={modus === 'projekt' ? 'Projekt' : 'Haus'}
+        options={[...(modus !== 'projekt' && objekte!.length > 1 && seite !== 'steckbrief' ? [['alle', 'Alle Häuser'] as [string, string]] : []), ...(objekte ?? []).map((o): [number, string] => [o.id, `${o.bezeichnung ?? o.titel}${o.art === 'gemischt' ? ' (gemischt)' : ''}`])]}
+        onChange={(v) => gehe({ objektId: Number(v) || null, param: undefined })} />
     </div>
   );
 
@@ -676,6 +711,11 @@ export default function App(props: { benutzer?: Row | null }) {
       return <VertragSeite key={ort.param} typ={typ === 'weg' ? 'weg' : 'miete'} id={Number(id)} />;
     }
     if (!aktiv) return null;
+    if (aktiv.objekt && !objekt && objekte!.length > 1 && modus !== 'projekt') {
+      const alle = aktiv.alleHaeuser ? aktiv.alleHaeuser(ctx) : <AlleHaeuser titel={labelVon(aktiv, modus)} haeuser={objekte!}
+        seite={(o) => aktiv.render({ ...ctx, objekt: o, oeffne: (s, id) => zu({ seite: s, objektId: id ?? o.id }) })} />;
+      return NUR_LESEN_HANDY.has(aktiv.id) ? <NurLesen key={aktiv.id}>{alle}</NurLesen> : alle;
+    }
     if (aktiv.objekt && !objekt) {
       return (
         <div className="leerzustand gross">

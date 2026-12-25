@@ -325,3 +325,11 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - 36 neue Prüfungen, vor der Änderung rot: Schritte, Termin im Kalender, Arbeitszeit ohne Buchung, Wechsel hin und zurück, Fotos, WEG und gemischtes Haus, Trennung der Welten, Umstellung einer Datenbank mit Schema 70.
 - Im echten Fenster durchgeklickt (1300 und 390 Pixel breit): Termin, Fotos umlegen, Rückfrage, Firma und zurück, erledigt.
 - Nicht geprüft: Kamera am echten iPhone.
+
+## Übergaben, Handy, alle Häuser (E-34, E-35, 2026-12-26, noch nicht veröffentlicht)
+- **Übergaben** lassen sich löschen und wieder öffnen; 18 neue Prüfungen, vor der Änderung rot. Auf dem Weg gefunden und behoben: Vom Handy wurden Protokolle als HTML ohne Fotos abgelegt.
+- **Alle Häuser zuerst:** in Miete und WEG mit je zwei erfundenen Häusern alle Seiten geöffnet, keine Fehlermeldung. Auswahl, Seitenwechsel, Neustart, Links und die Frage nach dem Haus geprüft.
+- **Handy (390 Pixel):** Seiten aus Miete, WEG und Projekten auf Breite und Knopfgröße gemessen, die wichtigsten Seiten und Dialoge im Bild angesehen. Behoben: Name des Hauses stand Buchstabe für Buchstabe untereinander; das Feld für den neuen Zählerstand lag außerhalb des Bildes; Knöpfe waren nur 24 bis 31 Pixel hoch, jetzt 40; Dialoge nutzen die ganze Breite; Hinweise zum Ziehen mit der Maus erscheinen dort nicht mehr.
+- **Offen:** Breite Listen muss man am Handy weiter seitlich schieben. Das ist Teil des Umbaus, der dem Eigentümer als Katalog vorliegt.
+- **Nicht geprüft:** echtes iPhone mit Safari (Teilen, Kamera).
+- **Tests:** Testlauf 931, Rechentest 816, Server 304, Sicherung 31, Claude 37, FinTS 23, alle grün. Klicktest in Auswahl: 149 Seiten, 271 Knöpfe, 72 Dialoge, 0 Fehler. Ein neuer Prüfschritt war im ersten Lauf selbst falsch (kein Fokus im verdeckten Fenster), berichtigt und dieser Teil wiederholt.

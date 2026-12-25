@@ -434,6 +434,44 @@ app.whenReady().then(async () => {
     erwarte(/Wohnungsgeber/i, [/§ 19/, /Einzug/, /50\.000/], 'Wohnungsgeberbestätigung');
     erwarte(/^Betriebskostenabrechnung/i, [/Grundsteuer/, /CO₂|CO2/], 'Betriebskostenabrechnung');
   }
+  // ---------- All houses first (E-35), and the phone (E-35): with a second house, so at the very end ----------
+  if (!TEIL) {
+    const h2 = db.neuesObjekt({ bezeichnung: 'Zweithaus Birkenweg', art: 'miete', strasse: 'Birkenweg 2', plz: '10115', ort: 'Berlin' });
+    const v1 = db.save('vorgaenge', { titel: 'Licht im ersten Haus', objekt_id: o, status: 'offen', prioritaet: 2 });
+    const v2 = db.save('vorgaenge', { titel: 'Licht im zweiten Haus', objekt_id: h2, status: 'offen', prioritaet: 2 });
+    void v1;
+    await win.reload(); await wait(1200); await js(stubs);
+    await zu({ seite: 'uebersicht', modus: 'miete', welt: 'privat' });
+    const menue = async (id) => { await js(`document.querySelector('nav .eintrag[data-seite="${id}"]').click()`); await wait(700); };
+    const stand = () => js(`({ wahl: document.querySelector('.seiten-hauswahl input')?.value, haeuser: document.querySelectorAll('.hausblock').length, text: document.querySelector('main').innerText })`);
+    const pruefe = (name, ok, x) => { if (!ok) meldeFehler(`Alle Häuser: ${name}`, JSON.stringify(x)?.slice(0, 200)); };
+    await menue('vorgaenge');
+    let st = await stand();
+    pruefe('Menü zeigt nicht alle', st.wahl === 'Alle Häuser' && st.haeuser === 2 && /ersten Haus/.test(st.text) && /zweiten Haus/.test(st.text), st);
+    // A hidden window gets no focus event of its own.
+    await js(`(() => { const i = document.querySelector('.seiten-hauswahl input'); i.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); i.focus(); })()`); await wait(300);
+    await js(`[...document.querySelectorAll('.seiten-hauswahl .option')].find((x) => /Zweithaus/.test(x.textContent))?.click()`); await wait(700);
+    st = await stand();
+    pruefe('Auswahl filtert nicht', st.haeuser === 0 && !/ersten Haus/.test(st.text) && /zweiten Haus/.test(st.text), st);
+    await menue('einheiten');
+    pruefe('nächste Seite behält das Haus', (await stand()).wahl === 'Alle Häuser', await stand());
+    await zu({ vorgang: v2 }); await wait(900);
+    pruefe('Link auf einen Vorgang landet im falschen Haus', /Zweithaus/.test((await stand()).wahl), await stand());
+    await dialogZu(); await zu({ seite: 'uebersicht' }); await zu({ seite: 'buchen', aktion: 'neue-buchung' });
+    pruefe('Neue Buchung fragt nicht nach dem Haus', await js(`/Für welches Haus/.test(document.body.innerText)`), '');
+    await js(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /Zweithaus/.test(b.textContent))?.click()`); await wait(700);
+    pruefe('Neue Buchung im falschen Haus', /Zweithaus/.test((await stand()).wahl), await stand());
+    const [breit, hoch] = win.getContentSize();
+    win.setContentSize(375, 812); await wait(400);
+    await zu({ objekt: o }); await wait(500);
+    const kopf = await js(`document.querySelector('.detailtext h1').getBoundingClientRect().height`);
+    if (kopf > 100) meldeFehler(`Handy: Name des Hauses läuft über ${Math.round(kopf)} px Höhe`);
+    await zu({ seite: 'zaehler', objektId: o }); await klick('Ablesung erfassen'); await wait(500);
+    const feld = await js(`(() => { const r = document.querySelector('.overlay input.zelle')?.getBoundingClientRect(); return r ? Math.round(innerWidth - r.right) : null; })()`);
+    if (feld == null || feld < 0) meldeFehler(`Handy: Feld für den neuen Zählerstand außerhalb des Bildes (${feld})`);
+    await shot('handy-ablesung'); await dialogZu();
+    win.setContentSize(breit, hoch); await wait(300);
+  }
   // SEPA XML against the ISO 20022 schema.
   for (const f of dateien.filter((x) => x.endsWith('.xml'))) {
     const art = /<Document xmlns="urn:iso:std:iso:20022:tech:xsd:(pain\.\d{3}\.\d{3}\.\d{2})"/.exec(fs.readFileSync(path.join(DATEIEN, f), 'utf8'))?.[1];

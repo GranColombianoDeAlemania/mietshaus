@@ -337,3 +337,21 @@ Von mir festgelegt:
 - „Erledigt“ folgt dem Status der Aufgabe. Ein zugeordneter Beleg für Material bleibt sichtbar und buchbar, ändert den Ablauf aber nicht.
 - Umstellung der Datenbank (Schema 71): Reparaturen mit Angebot, Auftrag, Rechnung oder einem Schreiben an eine Firma behalten den vollen Ablauf.
 - Die Prüfungen zu E-28 und E-31 stellen ihre Aufgaben ausdrücklich auf „Firma“; ihre Erwartungswerte sind unverändert.
+
+## E-34 · Übergaben löschen und ändern, Dokumente am Handy (2026-12-25)
+Anlass: „den moechte ich jetzt loeschen, sollte natuerlich moeglich sein falls man was aendern muss“ und „keine moeglichkeit es weiterzuleiten oder abzulegen und zurueck auf die app zu kommen“.
+
+Von mir festgelegt:
+- **Löschen** nimmt übernommene Zählerstände und Schlüssel zurück. Was seitdem von Hand geändert wurde, bleibt stehen und wird gezählt. Die Papiere kommen in den Papierkorb.
+- **Ändern** öffnet ein abgeschlossenes Protokoll wieder. Die Unterschriften entfallen, weil sie für den alten Inhalt galten; das alte PDF bleibt als „ersetzt am“ im Archiv.
+- **Am Handy** öffnen Dokumente in Mietshaus mit „Zurück“ und „Teilen“. Protokolle werden auch dort als echtes PDF abgelegt.
+
+## E-35 · Seiten zeigen zuerst alle Häuser (2026-12-26)
+Anlass: „sollte standardmaessig alles angezeigt werden erst mit der auswahl des objektes soll sich die daten raus filtern“.
+
+Von mir festgelegt:
+- Jede Seite, die man über das Menü oder die Suche öffnet, beginnt mit „Alle Häuser“. Die Häuser stehen untereinander, jedes unter seinem Namen. Die Auswahl gilt nur für diese Seite.
+- Bei nur einem Haus bleibt alles wie bisher. Projekte behalten ihre Auswahl.
+- Links aus einem Haus, einer Wohnung oder einem Mieter führen weiter direkt zu diesem Haus.
+- „Neue Buchung“ und „Neuer Vorgang“ fragen bei mehreren Häusern, für welches Haus.
+- „Offene Posten“ behält seine gemeinsame Liste; das Häkchen „Alle Häuser“ dort ist durch die Auswahl oben ersetzt.

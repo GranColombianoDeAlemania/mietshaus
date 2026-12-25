@@ -72,7 +72,7 @@ export function Galerie(props: { filter: { objekt_id?: number; einheit_id?: numb
         </div>
       ) : <>
       <div className={`ablagezone${zone ? ' aktiv' : ''}`} {...ziehen}>
-        Fotos, Videos und Dateien hierher ziehen – sie werden direkt hier abgelegt{props.hinweis ? ` (${props.hinweis})` : ''}. &nbsp;
+        <span className="nur-maus">Fotos, Videos und Dateien hierher ziehen – sie werden direkt hier abgelegt{props.hinweis ? ` (${props.hinweis})` : ''}. &nbsp;</span>
         <button onClick={() => hinzufuegen()}>Dateien wählen…</button> <FotoKnopf opt={props.ablage ?? props.filter} onFertig={fertig} video />
         <label className="check" style={{ display: 'inline-flex', marginLeft: 12 }}><input type="checkbox" checked={nurBilder} onChange={(e) => setNurBilder(e.target.checked)} /> nur Fotos und Videos</label>
       </div>
