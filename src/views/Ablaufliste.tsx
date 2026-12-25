@@ -41,7 +41,7 @@ export function Ablaufliste(props: { modus: Modus }) {
           return (
             <li key={i}>
               <button onClick={() => oeffnen(navi, x.ziel)}>
-                <span className="was"><b>{x.text}</b><span className="klein hinweis">{[ART[x.art], x.art === 'post' ? null : x.name, x.objekt].filter(Boolean).join(' · ')}</span><Grund s={x} /></span>
+                <span className="was"><b>{x.text}</b><span className="klein hinweis">{[x.name.startsWith(ART[x.art]) ? null : ART[x.art], x.art === 'post' ? null : x.name, x.objekt].filter(Boolean).join(' · ')}</span><Grund s={x} /></span>
                 <span className="wann"><Wer s={x} />{zeit && <span className={`klein ${x.wer !== 'wartet' && x.faellig < heute() ? 'fehlertext' : 'hinweis'}`}>{zeit}</span>}</span>
               </button>
             </li>

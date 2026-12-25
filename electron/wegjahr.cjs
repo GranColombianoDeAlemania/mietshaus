@@ -172,8 +172,10 @@ module.exports = function wegjahr({ db, all, get, tx, wl, bh, ab, vw, PERSON_NAM
     const briefe = all(`SELECT dokument_id, versandt_am FROM wegversand WHERE art = 'umlauf' AND umlauf_id = ?`, u.id);
     const vorbei = u.frist && u.frist < ortszeit.heute();
     if (!offen || vorbei) return { wer: 'du', faellig: u.frist, text: 'Ergebnis festhalten', grund: offen ? `Die Frist bis ${tag(u.frist)} ist vorbei` : 'Alle Antworten sind da', danach: 'Mietshaus trägt den Beschluss in die Beschluss-Sammlung ein.' };
-    if (briefe.some((b) => b.dokument_id) && !briefe.some((b) => b.versandt_am)) return { wer: 'draussen', faellig: u.frist, text: 'Briefe verschicken und eintragen' };
-    return { wer: 'wartet', auf: 'Eigentümer', seit: u.gestartet_am, faellig: u.frist, text: `${offen} ${offen === 1 ? 'Antwort fehlt' : 'Antworten fehlen'}` };
+    // Waiting starts with a sign that they know: a dispatch entered or a first answer.
+    const versandt = briefe.map((b) => b.versandt_am).filter(Boolean).sort()[0];
+    if (!versandt && !get('SELECT 1 FROM umlauf_stimmen WHERE umlauf_id = ?', u.id)) return { wer: 'draussen', faellig: u.frist, text: 'Antrag an die Eigentümer schicken und Versand eintragen' };
+    return { wer: 'wartet', auf: 'Eigentümer', seit: versandt ?? u.gestartet_am, faellig: u.frist, text: `${offen} ${offen === 1 ? 'Antwort fehlt' : 'Antworten fehlen'}` };
   }
   const zulassung = (objektId, id) => (id ? get(`SELECT id, nr, datum, titel FROM beschluesse WHERE id = ? AND objekt_id = ? AND ${GEFASST}`, id, objektId) ?? null : null);
 

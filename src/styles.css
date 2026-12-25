@@ -196,6 +196,8 @@ details code { background: var(--hover); padding: 0 4px; border-radius: 3px; }
 button { border: 1px solid var(--line-stark); background: transparent; color: var(--ink); padding: 6px 13px; border-radius: 6px; cursor: pointer; font-size: var(--klein-1); font-weight: 500; }
 button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-text); }
 button:disabled { opacity: 0.45; cursor: default; }
+/* On the phone the year is only looked at: a tile that opens nothing still has to be read. */
+.wegblick button:disabled { opacity: 1; }
 button.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--auf-farbe); font-weight: 600; }
 button.primary:hover:not(:disabled) { filter: brightness(1.08); color: var(--auf-farbe); border-color: var(--accent-fill); }
 button.danger { color: var(--rot); border-color: color-mix(in srgb, var(--rot) 45%, transparent); }
@@ -951,7 +953,7 @@ ol.schritte li.jetzt { background: var(--accent-soft); border-radius: var(--radi
 /* A repair on its task (E-28): the strip of steps, then quotes, order, invoices as rows. */
 .warntext { color: var(--gelb); }
 /* One set of signs for every flow (E-31): the dot of a step, who has it, and the chain. */
-.schrittpunkt { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line-stark); display: inline-flex; align-items: center; justify-content: center; flex: none; vertical-align: middle; color: var(--muted); font-size: var(--klein-3); font-weight: 600; background: var(--panel); }
+.schrittpunkt { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--muted); display: inline-flex; align-items: center; justify-content: center; flex: none; vertical-align: middle; color: var(--muted); font-size: var(--klein-3); font-weight: 600; background: var(--panel); }
 .sp-fertig { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--auf-farbe); }
 .sp-hand, .sp-teil { background: var(--gelb-bg); border-color: transparent; color: var(--gelb); }
 .sp-jetzt { border: 2px solid var(--accent); }
@@ -962,16 +964,22 @@ ol.schritte li.jetzt { background: var(--accent-soft); border-radius: var(--radi
 .ablauf { container-type: inline-size; margin: 0 0 12px; }
 .kette { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 .kette li { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; position: relative; font-size: var(--klein-2); color: var(--muted); }
-.kette li + li::before { content: ''; position: absolute; top: 11px; right: calc(50% + 14px); left: calc(-50% + 14px); border-top: 1.5px solid var(--line-stark); }
+.kette li + li::before { content: ''; position: absolute; top: 11px; right: calc(50% + 14px); left: calc(-50% + 14px); border-top: 1.5px solid var(--muted); }
 .kette-text { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .kette .stand-fertig, .kette .stand-hand, .kette .stand-teil, .kette .jetzt { color: var(--ink); }
 .kette .jetzt .kette-titel { font-weight: 600; }
 @container (max-width: 560px) {
   .kette { grid-auto-flow: row; gap: 8px; }
   .kette li { flex-direction: row; text-align: left; gap: 10px; }
-  .kette li + li::before { top: -9px; left: 10px; right: auto; height: 10px; border-top: 0; border-left: 1.5px solid var(--line-stark); }
+  .kette li + li::before { top: -9px; left: 10px; right: auto; height: 10px; border-top: 0; border-left: 1.5px solid var(--muted); }
   .kette-text { flex-direction: row; flex-wrap: wrap; gap: 2px 8px; }
 }
+.kette.kompakt { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.kette.kompakt li { flex-direction: row; gap: 5px; text-align: left; }
+.kette.kompakt li::before { display: none; }
+.kette.kompakt .kette-text { flex-direction: row; gap: 5px; }
+.kette.kompakt .kette-text > .klein { display: none; }
+.kette.kompakt .schrittpunkt { width: 18px; height: 18px; }
 .als-naechstes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 10px 0 0; }
 .als-naechstes .danach { flex-basis: 100%; color: var(--muted); }
 .ablaufgruppen { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 4px 24px; align-items: start; }

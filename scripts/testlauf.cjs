@@ -3682,6 +3682,8 @@ async function belegeingang() {
   const eig = p('Eigen');
   t.save('eigentum', { einheit_id: we, person_id: eig, beginn: '2024-01-01', hausgeld_ct: 1000 });
   const um = t.umlaufSpeichern(weg, { titel: 'Fahrradständer', antrag: 'Fahrradständer werden aufgestellt.', gestartet_am: tag(-5), frist: tag(10) });
+  gleich('E-31 Umlauf ohne eingetragenen Versand: du verschickst ihn', laufend().fuer_dich.filter((x) => x.art === 'umlauf').map((x) => [x.wer, x.text]), [['draussen', 'Antrag an die Eigentümer schicken und Versand eintragen']]);
+  t.wegVersandEintragen('umlauf', um, [eig], { am: tag(-5), weg: 'post' });
   gleich('E-31 Umlauf: wartet auf die Eigentümer', laufend().wartet.filter((x) => x.art === 'umlauf').map((x) => [x.auf, x.tage, x.faellig]), [['Eigentümer', 5, tag(10)]]);
   t.umlaufStimme(um, eig, { wahl: 'ja', am: heute });
   gleich('E-31 alle haben geantwortet: Ergebnis festhalten', laufend().fuer_dich.filter((x) => x.art === 'umlauf').map((x) => x.wer), ['du']);

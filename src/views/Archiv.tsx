@@ -194,7 +194,7 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
           <pre>{d.mail.text}</pre>
         </details>
       )}
-      {(props.postfach || f.typ === 'Rechnung' || f.typ === 'Gutschrift') && <Kette name="Weg des Schreibens" {...postKette(d, f.typ)} ohneText={!!props.postfach && d.analyse === 'fertig'} />}
+      {(props.postfach || f.typ === 'Rechnung' || f.typ === 'Gutschrift') && <Kette kompakt name="Weg des Schreibens" {...postKette(d, f.typ)} ohneText={!!props.postfach && d.analyse === 'fertig'} />}
       {props.postfach && <Schritte dok={d} werte={f} sichern={() => speichern(undefined, false)} onGeaendert={ladeD} />}
       {artOffen && <p className="hinweisbox klein">Die Art dieses Schreibens ist nicht eindeutig. Bitte oben auswählen – oder in Claude Desktop, falls verbunden: „Lies das Dokument „{d.titel}“ im Mietshaus-Postfach und schlage Art und nächsten Schritt vor“. Erst dann geht der Text an Claude.</p>}
       <div className="maske zwei">

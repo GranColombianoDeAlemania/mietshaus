@@ -44,18 +44,18 @@ export function AlsNaechstes({ s, text }: { s: KettenSchritt; text?: string }) {
   );
 }
 
-export function Kette(props: { schritte: KettenSchritt[]; naechster: string | null; name: string; ohneText?: boolean }) {
+export function Kette(props: { schritte: KettenSchritt[]; naechster: string | null; name: string; ohneText?: boolean; kompakt?: boolean }) {
   const dran = props.schritte.find((s) => s.key === props.naechster);
   const pruefen = props.schritte.filter((s) => s.pruefen && s !== dran);
   return (
     <div className="ablauf">
-      <ol className="kette" aria-label={props.name}>
+      <ol className={`kette${props.kompakt ? ' kompakt' : ''}`} aria-label={props.name}>
         {props.schritte.map((s) => (
           <li key={s.key} className={`stand-${s.stand === 'entfällt' ? 'ohne' : s.stand}${s === dran ? ' jetzt' : ''}`} aria-current={s === dran ? 'step' : undefined} title={s.grund ?? undefined}>
             <Punkt stand={s.stand} jetzt={s === dran} />
             <span className="kette-text"><span className="kette-titel">{s.titel}</span><span className="sr-only">, {STAND_WORT[s.stand]}</span>
               {s.text && <span className="klein hinweis">{s.text}</span>}
-              {(s.stand === 'offen' || s.stand === 'teil') && <Wer s={s} kurz />}</span>
+              {(s.stand === 'offen' || s.stand === 'teil') && (!props.kompakt || s === dran) && <Wer s={s} kurz />}</span>
           </li>
         ))}
       </ol>
