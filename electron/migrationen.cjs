@@ -1474,6 +1474,17 @@ const MIGRATIONS = [
    CREATE INDEX wegversand_versammlung ON wegversand (versammlung_id, art);
    CREATE INDEX wegversand_abrechnung ON wegversand (abrechnung_id);
    CREATE INDEX wegversand_umlauf ON wegversand (umlauf_id);`,
+  // Repairs the owners do themselves (E-33). selbst: null follows the house (a rented one: yes), 1 themselves, 0 a firm. Repairs
+  // already under way with a firm keep every step. bildphase: a photo of the task before or after the work.
+  `ALTER TABLE vorgaenge ADD COLUMN selbst INTEGER;
+   ALTER TABLE vorgaenge ADD COLUMN selbst_wer TEXT;
+   ALTER TABLE vorgaenge ADD COLUMN selbst_min INTEGER;
+   ALTER TABLE vorgaenge ADD COLUMN selbst_termin_id INTEGER REFERENCES termine(id) ON DELETE SET NULL;
+   ALTER TABLE dokumente ADD COLUMN bildphase TEXT CHECK (bildphase IN ('vorher', 'nachher'));
+   UPDATE vorgaenge SET selbst = 0 WHERE kategorie IN ('Schaden / Reparatur', 'mangel') AND (
+     EXISTS (SELECT 1 FROM vorgangsposten p WHERE p.vorgang_id = vorgaenge.id)
+     OR EXISTS (SELECT 1 FROM dokumente d WHERE d.vorgang_id = vorgaenge.id AND d.status <> 'papierkorb'
+       AND (d.typ IN ('Rechnung', 'Gutschrift', 'Angebot') OR (d.typ = 'Brief' AND (d.titel LIKE 'Angebot anfordern%' OR d.titel LIKE 'Auftrag%')))));`,
 ];
 
 module.exports = { MIGRATIONS };

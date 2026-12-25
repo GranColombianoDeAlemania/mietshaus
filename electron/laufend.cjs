@@ -17,7 +17,7 @@ module.exports = function laufend({ all, get, mw, sch, nv, wj }) {
     for (const { vorgang: v, naechster } of sch.offeneSchaeden(o.id)) {
       const s = naechster ?? { schluessel: 'fertig', wer: v.status === 'wartet' ? 'wartet' : 'du', auf: v.wartet_auf, seit: v.wartet_seit };
       const faellig = s.faellig ?? (s.wer === 'wartet' ? null : v.faellig ?? null);
-      add('schaden', v.titel, { ...s, faellig }, { text: tun('schaden', s), ziel: { vorgang: v.id, objektId: o.id } });
+      add('schaden', v.titel, { ...s, faellig }, { text: s.tun ?? tun('schaden', s), ziel: { vorgang: v.id, objektId: o.id } });
     }
     const nk = new Set([...nkOhneZugang(all, o.id).map((a) => a.id), ...all(`SELECT DISTINCT a.id FROM vorgaenge v JOIN abrechnungen a ON a.id = v.abrechnung_id
       WHERE a.objekt_id = ? AND a.typ = 'nk' AND v.einwand_am IS NOT NULL AND v.status <> 'erledigt'`, o.id).map((a) => a.id)]);

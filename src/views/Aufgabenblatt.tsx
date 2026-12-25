@@ -185,6 +185,7 @@ export function Aufgabenblatt(props: {
   const [projekt] = useLoad<Row | null>(() => (einkauf && d.projekt_id ? call('projekt', Number(d.projekt_id)) : Promise.resolve(null)), [einkauf, d.projekt_id]);
   const [geraete] = useLoad<Row[]>(() => (d.einheit_id ? call('inventarGarantie', Number(d.einheit_id)) : Promise.resolve([])), [d.einheit_id]);
   const [schritte, ladeSchritte] = useLoad<Row[]>(() => (d.id && !einkauf ? call('ablaufSchritte', d.id) : Promise.resolve([])), [d.id, einkauf]);
+  const [selbst, setSelbst] = useState(false); // a repair done by the owners themselves: its photos before and after stand with it (E-33)
   const [eintraege, ladeEintraege] = useLoad<Row[]>(() => (d.id ? call('liste', 'vorgangseintraege', { vorgang_id: d.id }, 'datum, id') : Promise.resolve([])), [d.id]);
 
   // Rows shown: what has a value, what is mostly needed, and what was asked for with „+ …“.
@@ -451,8 +452,8 @@ export function Aufgabenblatt(props: {
   const schritteKopf = <h4>Schritte{!!schritte?.length && <span className="hinweis"> {schritte.filter((s) => s.status === 'erledigt').length}/{schritte.length}</span>}</h4>;
   const fotos = !neu && (
     <section className="blatt-abschnitt" aria-label="Fotos und Dateien">
-      <h4>{einkauf ? 'Fotos (Etikett, altes Teil)' : 'Fotos und Dateien'}</h4>
-      <Galerie kompakt filter={{ vorgang_id: d.id }} onGeaendert={geaendert}
+      <h4>{einkauf ? 'Fotos (Etikett, altes Teil)' : selbst ? 'Weitere Fotos und Dateien' : 'Fotos und Dateien'}</h4>
+      <Galerie kompakt filter={{ vorgang_id: d.id, ...(selbst ? { bildphase: 'ohne' } : {}) }} umlegen={selbst ? [['Als „Vorher“', 'vorher'], ['Als „Nachher“', 'nachher']] : undefined} onGeaendert={geaendert}
         ablage={{ vorgang_id: d.id, ...(d.objekt_id ? { objekt_id: d.objekt_id } : {}), ...(d.einheit_id ? { einheit_id: d.einheit_id } : {}), ...(d.projekt_id ? { projekt_id: d.projekt_id } : {}) }} />
     </section>
   );
@@ -548,7 +549,7 @@ export function Aufgabenblatt(props: {
           {hinweise}
           {d.beschreibung && <p className="blatt-lesetext">{d.beschreibung}</p>}
           {wechsel && <p><L zu={{ seite: 'uebergabe', objektId: wechsel.objekt_id, modus: 'miete', aktion: `mieterwechsel:${wechsel.vertrag_id}` }}>Schritte des Mieterwechsels öffnen →</L></p>}
-          {(d.kategorie === ARTEN[0].k || d.kategorie === 'mangel') && <Schadensakte aufgabe={d} onGeaendert={() => { ladeEintraege(); geaendert(); }} onErledigen={() => status('erledigt')} onNavigiert={props.onClose} />}
+          {(d.kategorie === ARTEN[0].k || d.kategorie === 'mangel') && <Schadensakte aufgabe={d} onSelbst={setSelbst} onGeaendert={() => { ladeEintraege(); geaendert(); }} onErledigen={() => status('erledigt')} onNavigiert={props.onClose} />}
           {(d.kategorie === 'Mieteranfrage' || d.abrechnung_id) && <Einwand aufgabe={d} onGeaendert={() => { ladeEintraege(); geaendert(); }} onNavigiert={props.onClose} />}
           {!einkauf && !!schritte?.length && <section className="blatt-abschnitt" aria-label="Schritte">{schritteKopf}{schritteListe}</section>}
           {fotos}

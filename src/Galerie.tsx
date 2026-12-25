@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as RD from '@radix-ui/react-dialog';
 import { ChevronLeft, ChevronRight, Paperclip, Play, X } from 'lucide-react';
-import { call, datum, type Row } from './api';
+import { call, datum, fehler, type Row } from './api';
 import { useLoad } from './useLoad';
 import { DokumentDialog, dokUrl } from './views/Archiv';
 import { FotoKnopf } from './Foto';
@@ -25,8 +25,9 @@ function Vorschau(props: { datei: string }) {
 }
 const hintergrund = (datei: string) => (istBild(datei) ? { backgroundImage: `url("${dokUrl(datei)}")` } : undefined);
 
-export function Galerie(props: { filter: { objekt_id?: number; einheit_id?: number; projekt_id?: number; person_id?: number; vorgang_id?: number };
-  hinweis?: string; ablage?: Record<string, unknown>; kompakt?: boolean; onGeaendert?: () => void }) {
+export function Galerie(props: { filter: { objekt_id?: number; einheit_id?: number; projekt_id?: number; person_id?: number; vorgang_id?: number; bildphase?: 'vorher' | 'nachher' | 'ohne' };
+  hinweis?: string; ablage?: Record<string, unknown>; kompakt?: boolean; onGeaendert?: () => void;
+  umlegen?: [string, 'vorher' | 'nachher' | null][] }) { // moves a photo before/after the work (E-33)
   const [nurBilder, setNurBilder] = useState(false);
   const [liste, reload] = useLoad<Row[]>(() => call('galerie', { ...props.filter, nur_bilder: nurBilder }), [JSON.stringify(props.filter), nurBilder]);
   const [zone, setZone] = useState(false);
@@ -44,6 +45,10 @@ export function Galerie(props: { filter: { objekt_id?: number; einheit_id?: numb
     for (const x of r) if (/\.(png|jpe?g|gif|webp|heic|heif|mp4|m4v|mov|webm)$/i.test(x.name)) await call('dokumentSpeichern', { id: x.id, typ: 'Foto', ...ziel });
     fertig();
   }
+
+  const umlegen = async (d: Row, bildphase: string | null) => {
+    try { await call('dokumentSpeichern', { id: d.id, bildphase }); setGross(null); window.dispatchEvent(new Event('hv-daten')); } catch (e) { fehler(e); }
+  };
 
   const ziehen = {
     onDragOver: (e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); setZone(true); window.dispatchEvent(new Event('hv-ziehen-aus')); },
@@ -63,7 +68,7 @@ export function Galerie(props: { filter: { objekt_id?: number; einheit_id?: numb
               style={hintergrund(d.datei)} onClick={() => oeffnen(d)}><Vorschau datei={d.datei} /></button>
           ))}
           <FotoKnopf opt={props.ablage ?? props.filter} onFertig={fertig} klein video />
-          <button type="button" className="icon" title="Datei anhängen" aria-label="Datei anhängen" onClick={() => hinzufuegen()}><Paperclip size={15} /></button>
+          {!props.ablage?.bildphase && <button type="button" className="icon" title="Datei anhängen" aria-label="Datei anhängen" onClick={() => hinzufuegen()}><Paperclip size={15} /></button>}
         </div>
       ) : <>
       <div className={`ablagezone${zone ? ' aktiv' : ''}`} {...ziehen}>
@@ -85,7 +90,7 @@ export function Galerie(props: { filter: { objekt_id?: number; einheit_id?: numb
       </>}
       {gross != null && medien[gross] && (
         <Medienansicht medien={medien} index={gross} onIndex={setGross} onClose={() => setGross(null)}
-          onAngaben={(d) => { setMeta(d); setGross(null); }} onTitelbild={titelbild} />
+          onAngaben={(d) => { setMeta(d); setGross(null); }} onTitelbild={titelbild} umlegen={props.umlegen} onUmlegen={umlegen} />
       )}
       {meta && <DokumentDialog id={meta.id} datei={meta.datei} onClose={() => { setMeta(null); fertig(); }} />}
     </div>
@@ -94,7 +99,7 @@ export function Galerie(props: { filter: { objekt_id?: number; einheit_id?: numb
 
 // Full-screen viewer for photos and videos: arrows at the sides, swipe on the phone, arrow keys, thumbnails below.
 export function Medienansicht(props: { medien: Row[]; index: number; onIndex: (i: number) => void; onClose: () => void;
-  onAngaben?: (d: Row) => void; onTitelbild?: (d: Row) => void }) {
+  onAngaben?: (d: Row) => void; onTitelbild?: (d: Row) => void; umlegen?: [string, string | null][]; onUmlegen?: (d: Row, bildphase: string | null) => void }) {
   const { medien, index } = props;
   const n = medien.length;
   const d = medien[index];
@@ -142,6 +147,7 @@ export function Medienansicht(props: { medien: Row[]; index: number; onIndex: (i
       <div className="lightbox-kopf">
         <RD.Title asChild><span className="lightbox-titel"><b>{index + 1} / {n}</b> {d.titel}</span></RD.Title>
         <span className="lightbox-aktionen">
+          {props.umlegen?.map(([l, phase]) => <button key={l} type="button" onClick={() => props.onUmlegen!(d, phase)}>{l}</button>)}
           {props.onAngaben && <button type="button" onClick={() => props.onAngaben!(d)}>Angaben</button>}
           {props.onTitelbild && istBild(d.datei) && (
             <button type="button" onClick={async () => { await props.onTitelbild!(d); setTitelGesetzt(d.id); }}>{titelGesetzt === d.id ? 'Ist Titelbild ✓' : 'Als Titelbild'}</button>

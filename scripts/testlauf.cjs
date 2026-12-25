@@ -3171,7 +3171,8 @@ async function belegeingang() {
     t.dokumentSpeichern({ id, absender: 'Rohr GmbH', datum: heute, status: 'abgelegt', ...x });
     return id;
   };
-  const aufgabe = (titel, x = {}) => t.save('vorgaenge', { titel, kategorie: 'Schaden / Reparatur', objekt_id: ob, einheit_id: eh[0], status: 'offen', prioritaet: 2, ...x });
+  // Done by a firm (E-33: in a rented house a repair starts as the owners' own work).
+  const aufgabe = (titel, x = {}) => { const id = t.save('vorgaenge', { titel, kategorie: 'Schaden / Reparatur', objekt_id: ob, einheit_id: eh[0], status: 'offen', prioritaet: 2, ...x }); t.schadenSelbst(id, false); return id; };
   const v = aufgabe('Rohr undicht', { beschreibung: 'Unter der Spüle tropft es.' });
   const akte = (id = v) => t.schadensakte(id);
   const stand = (id = v) => akte(id).schritte.map((s) => s.stand);
@@ -3584,6 +3585,112 @@ async function belegeingang() {
   gleich('E-30 Fremdschlüssel in Ordnung', r.prepare('PRAGMA foreign_key_check').all().length, 0);
 }
 
+// ---------- E-33: repairs the owners do themselves ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const zeit = require('../electron/zeit.cjs');
+  const heute = zeit.heute(), tag = (n) => zeit.inTagen(n);
+  const { ob } = mietshaus(t, { bezeichnung: 'Eigenes Haus' });
+  const aufgabe = (titel, x = {}) => t.save('vorgaenge', { titel, kategorie: 'Schaden / Reparatur', objekt_id: ob, status: 'offen', prioritaet: 2, ...x });
+  const v = aufgabe('Wasserhahn tropft');
+  const akte = (id = v) => t.schadensakte(id);
+  const kette = (id = v) => akte(id).schritte.map((s) => [s.schluessel, s.stand]);
+  const selbst = (...stand) => ['gemeldet', 'geplant', 'erledigt'].map((k, i) => [k, stand[i]]);
+  const termine = (id = v) => t.liste('termine').filter((x) => x.vorgang_id === id).map((x) => [x.titel, x.datum, x.uhrzeit]);
+  const imCockpit = (name) => { const l = t.laufendeAblaeufe(); return [...l.fuer_dich, ...l.wartet].find((x) => x.name === name); };
+
+  gleich('E-33 Mietshaus: drei Schritte, kein Angebot', [akte().selbst, kette(), akte().naechster], [true, selbst('fertig', 'offen', 'offen'), 'geplant']);
+  gleich('E-33 Mangel aus der Begehung: auch selbst', akte(aufgabe('Riss', { kategorie: 'mangel' })).selbst, true);
+  gleich('E-33 das Cockpit sagt dasselbe', [imCockpit('Wasserhahn tropft').text, imCockpit('Wasserhahn tropft').wer], [akte().schritte[1].tun, 'du']);
+  gleich('E-33 Text ohne Angebot', /Angebot|Auftrag/.test(akte().schritte[1].tun), false);
+
+  t.schadenPlanung(v, { termin_datum: tag(3), termin_uhrzeit: '17:00', wer: ' Jo Muster ' });
+  gleich('E-33 geplant: Termin steht einmal im Kalender', [termine(), kette(), akte().planung], [[['Jo Muster: Wasserhahn tropft', tag(3), '17:00']], selbst('fertig', 'fertig', 'offen'), { termin_datum: tag(3), termin_uhrzeit: '17:00', wer: 'Jo Muster', minuten: null }]);
+  gleich('E-33 Frist im Cockpit ist der Termin', imCockpit('Wasserhahn tropft').faellig, tag(3));
+  t.schadenPlanung(v, { termin_datum: tag(5), termin_uhrzeit: '' });
+  gleich('E-33 verschoben: derselbe Termin, Name bleibt', [termine(), akte().planung.wer], [[['Jo Muster: Wasserhahn tropft', tag(5), null]], 'Jo Muster']);
+  t.schadenPlanung(v, { minuten: 90 });
+  gleich('E-33 Arbeitszeit eintragen ändert den Termin nicht', [akte().planung.minuten, termine().length], [90, 1]);
+  gleich('E-33 Arbeitszeit bucht nichts', r.prepare('SELECT count(*) AS n FROM buchungen').get().n, 0);
+  for (const m of [-1, 1.5, '90', 60001]) gleich(`E-33 Arbeitszeit ${JSON.stringify(m)} abgelehnt`, fehlerVon(() => t.schadenPlanung(v, { minuten: m })), 'Bitte die Stunden als Zahl von 0 bis 1.000 angeben.');
+  gleich('E-33 unmögliches Datum abgelehnt', fehlerVon(() => t.schadenPlanung(v, { termin_datum: '2027-02-30' })) !== 'kein Fehler', true);
+  gleich('E-33 nach den Fehlern unverändert', [termine().length, akte().planung.minuten], [1, 90]);
+  t.schadenPlanung(v, { termin_datum: null });
+  gleich('E-33 Termin gelöscht: wieder offen', [termine(), akte().naechster], [[], 'geplant']);
+  t.schadenPlanung(v, { termin_datum: tag(1) });
+  t.remove('termine', t.liste('termine').find((x) => x.vorgang_id === v).id);
+  gleich('E-33 Termin im Kalender gelöscht: wieder offen', [akte().planung.termin_datum, akte().naechster], [null, 'geplant']);
+
+  // Done without a date: the step is skipped, nothing is left open.
+  t.vorgangStatus(null, v, 'erledigt');
+  gleich('E-33 erledigt ohne Termin', [kette(), akte().naechster, akte().schritte[2].am, imCockpit('Wasserhahn tropft') ?? null], [selbst('fertig', 'entfaellt', 'fertig'), null, heute, null]);
+  t.vorgangStatus(null, v, 'wartet', 'Ersatzteil');
+  gleich('E-33 wartet auf das Ersatzteil', [akte().schritte[1].wer, akte().schritte[1].auf], ['wartet', 'Ersatzteil']);
+  t.vorgangStatus(null, v, 'offen');
+
+  // To a firm and back. The own date leaves the calendar; an order cannot be hidden.
+  t.schadenPlanung(v, { termin_datum: tag(2) });
+  t.schadenSelbst(v, false);
+  gleich('E-33 doch eine Firma: voller Ablauf, eigener Termin weg', [akte().selbst, akte().schritte.length, akte().naechster, termine()], [false, 6, 'angebot', []]);
+  gleich('E-33 bei einer Firma keine eigene Planung', fehlerVon(() => t.schadenPlanung(v, { termin_datum: tag(2) })), 'Diese Reparatur macht eine Firma. Stelle sie zuerst auf „Wir machen es selbst“.');
+  t.schadenSelbst(v, true);
+  gleich('E-33 zurück: Name und Stunden sind noch da', [akte().selbst, akte().planung.wer, akte().planung.minuten], [true, 'Jo Muster', 90]);
+  t.schadenPlanung(v, { termin_datum: tag(2) });
+  const auftrag = t.schadenPosten(v, { art: 'auftrag', firma: 'Rohr GmbH', betrag_ct: 10000, termin_datum: tag(4) });
+  gleich('E-33 Auftrag eingetragen: von selbst zur Firma, nur ihr Termin', [akte().selbst, akte().naechster, termine()], [false, 'erledigt', [['Rohr GmbH: Wasserhahn tropft', tag(4), null]]]);
+  gleich('E-33 mit Auftrag nicht auf selbst', fehlerVon(() => t.schadenSelbst(v, true)), 'Hier gibt es schon ein Angebot oder einen Auftrag. Lösche das zuerst.');
+  t.schadenPostenLoeschen(auftrag);
+  t.schadenSelbst(v, true);
+  gleich('E-33 Verlauf nennt den Wechsel', t.liste('vorgangseintraege', { vorgang_id: v }).filter((x) => /selbst|Firma/.test(x.text)).length, 3);
+
+  // An invoice for material does not turn it into work of a firm, and stays visible.
+  const bon = t.dokumentNeu({ titel: 'Dichtung', datei: 'e33-1.pdf', name: 'e33-1.pdf', groesse: 1, sha256: 'e33-1', typ: 'Rechnung', objekt_id: ob }).id;
+  t.schadenBeleg(v, bon);
+  gleich('E-33 Beleg für Material: bleibt selbst, Beleg steht da', [akte().selbst, akte().rechnungen.map((x) => x.id), akte().schritte.length], [true, [bon], 3]);
+
+  // Photos before and after.
+  const foto = (n) => { const id = t.dokumentNeu({ titel: `Foto ${n}`, datei: `e33-f${n}.jpg`, name: `f${n}.jpg`, groesse: 1, sha256: `e33-f${n}`, typ: 'Foto', objekt_id: ob, vorgang_id: v, status: 'abgelegt' }).id; return id; };
+  const [f1, f2, f3] = [foto(1), foto(2), foto(3)];
+  t.dokumentSpeichern({ id: f1, bildphase: 'vorher' });
+  t.dokumentSpeichern({ id: f2, bildphase: 'nachher' });
+  const bilder = (bildphase) => t.galerie({ vorgang_id: v, ...(bildphase ? { bildphase } : {}) }).map((x) => x.id).sort((a, b) => a - b);
+  gleich('E-33 Fotos vorher, nachher, übrige, alle', [bilder('vorher'), bilder('nachher'), bilder('ohne'), bilder()], [[f1], [f2], [bon, f3], [bon, f1, f2, f3]]);
+  gleich('E-33 andere Angabe zum Foto abgelehnt', fehlerVon(() => t.dokumentSpeichern({ id: f3, bildphase: 'mittendrin' })) !== 'kein Fehler', true);
+  t.dokumentSpeichern({ id: f1, bildphase: null });
+  gleich('E-33 Foto zurück zu den übrigen', [bilder('vorher'), bilder('ohne')], [[], [bon, f1, f3]]);
+
+  // Owners' associations and mixed houses stay with firms until somebody says otherwise.
+  const wegHaus = mietshaus(t, { bezeichnung: 'Eigene WEG', art: 'weg' });
+  const vw = t.save('vorgaenge', { titel: 'Haustür', kategorie: 'Schaden / Reparatur', objekt_id: wegHaus.ob, status: 'offen', prioritaet: 2 });
+  const misch = t.save('objekte', { bezeichnung: 'Gemischt', art: 'gemischt' });
+  const vm = t.save('vorgaenge', { titel: 'Zaun', kategorie: 'Schaden / Reparatur', objekt_id: misch, status: 'offen', prioritaet: 2 });
+  gleich('E-33 WEG und gemischtes Haus: Firma', [akte(vw).selbst, akte(vw).naechster, akte(vm).selbst], [false, 'angebot', false]);
+  t.schadenSelbst(vw, true);
+  gleich('E-33 auch in der WEG umschaltbar', [akte(vw).selbst, akte(vw).naechster], [true, 'geplant']);
+  gleich('E-33 nur für Reparaturen', fehlerVon(() => t.schadenSelbst(t.save('vorgaenge', { titel: 'Anruf', kategorie: 'Mieteranfrage', objekt_id: ob, status: 'offen', prioritaet: 2 }), true)), 'Das gibt es nur bei Aufgaben der Art „Reparatur“.');
+  kontextSetzen(r, { welt: 'weg' });
+  gleich('E-33 aus der Welt WEG kein Zugriff', [() => t.schadenSelbst(v, false), () => t.schadenPlanung(v, { wer: 'X' })].map((f) => /gehört zur Welt/.test(fehlerVon(f))), [true, true]);
+  kontextSetzen(r, { welt: null });
+  gleich('E-33 Fremdschlüssel in Ordnung', r.prepare('PRAGMA foreign_key_check').all().length, 0);
+
+  // Update of an existing database: repairs already with a firm keep every step.
+  const fs = require('node:fs'), pfad = require('node:path').join(fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'e33-')), 'alt.sqlite');
+  const { MIGRATIONS } = require('../electron/migrationen.cjs');
+  const alt = new (require('node:sqlite').DatabaseSync)(pfad);
+  for (const m of MIGRATIONS.slice(0, 70)) typeof m === 'function' ? m(alt) : alt.exec(m);
+  alt.exec(`PRAGMA user_version = 70;
+    INSERT INTO objekte (id, bezeichnung, art) VALUES (1, 'Alt', 'miete');
+    INSERT INTO vorgaenge (id, objekt_id, titel, kategorie) VALUES (1, 1, 'Mit Auftrag', 'Schaden / Reparatur'), (2, 1, 'Mit Rechnung', 'mangel'), (3, 1, 'Angefragt', 'Schaden / Reparatur'), (4, 1, 'Frisch', 'Schaden / Reparatur'), (5, 1, 'Anruf', 'Mieteranfrage');
+    INSERT INTO vorgangsposten (vorgang_id, art, datum, firma, titel) VALUES (1, 'auftrag', '2026-12-01', 'X', 'x');
+    INSERT INTO dokumente (vorgang_id, objekt_id, typ, titel, datei, name, groesse) VALUES (2, 1, 'Rechnung', 'R', 'r.pdf', 'r.pdf', 1), (3, 1, 'Brief', 'Angebot anfordern', 'b.pdf', 'b.pdf', 1), (4, 1, 'Foto', 'F', 'f.jpg', 'f.jpg', 1), (5, 1, 'Rechnung', 'R2', 'r2.pdf', 'r2.pdf', 1);`);
+  alt.close();
+  const neu = open(pfad), tn = api(neu);
+  gleich('E-33 Umstellung: laufende Firmenarbeiten bleiben bei der Firma', [1, 2, 3, 4].map((id) => tn.schadensakte(id).selbst), [false, false, false, true]);
+  gleich('E-33 Umstellung: andere Aufgaben unberührt, Datenbank heil', [neu.prepare('SELECT selbst FROM vorgaenge WHERE id = 5').get().selbst, neu.prepare('PRAGMA integrity_check').get().integrity_check], [null, 'ok']);
+  neu.close();
+}
+
 // ---------- E-31: who has the next step, what runs where, and payments booked twice before 0.39 ----------
 {
   const r = open(':memory:');
@@ -3620,6 +3727,7 @@ async function belegeingang() {
   // Damage: from the user to the firm, the bank and back.
   const firma = t.save('personen', { firma: 'Rohr GmbH' });
   const v = t.save('vorgaenge', { titel: 'Rohr undicht', kategorie: 'Schaden / Reparatur', objekt_id: ob, einheit_id: e[1], status: 'offen', prioritaet: 2 });
+  t.schadenSelbst(v, false); // by a firm (E-33)
   const dran = () => { const a = t.schadensakte(v); const s = a.schritte.find((x) => x.schluessel === a.naechster); return s && [s.schluessel, s.wer, s.auf ?? null, s.seit ?? null, !!s.pruefen]; };
   gleich('E-31 Schaden neu: du bist dran', dran(), ['angebot', 'du', null, null, false]);
   let n = 0;

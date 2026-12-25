@@ -323,3 +323,17 @@ Von mir festgelegt:
 - Unverändert nach Prüfung: Freigrenze der Bauabzugsteuer für die WEG 5.000 €; einbehaltene Kaution als „Sonstige Einnahmen“.
 
 Grundlagen (abgerufen 2026-12-25): [§ 215 BGB](https://www.gesetze-im-internet.de/bgb/__215.html), [BGH VIII ZR 184/23](https://rewis.io/urteile/urteil/yuc-10-07-2024-viii-zr-18423/), [§ 48 EStG](https://www.gesetze-im-internet.de/estg/__48.html), [Haufe: Versicherungsleistungen](https://www.haufe.de/id/beitrag/mieteinnahmen-abc-versicherungsleistungen-HI8698822.html) (nur der freie Teil gelesen). Keine neue Abhängigkeit; die Testserver für Mail sind eigene Skripte.
+
+## E-33 · Reparaturen selbst machen (2026-12-25)
+Anlass: „wir machen aber bei der mietverwaltung von unseren eigenen sachen viel selbst und somit brauchen wir das nicht“. Entschieden vom Eigentümer im Katalog:
+- **Erkennung:** Im Mietshaus startet eine Reparatur als „Wir machen es selbst“, in der WEG mit einer Firma. Umschalten geht an der Aufgabe mit einem Klick.
+- **Schritte:** gemeldet, geplant, erledigt. „Geplant“ ist mit einem Termin fertig und lässt sich überspringen.
+- **Dazu:** wer es macht und wie lange (nur Notiz), Fotos vorher und nachher. Nicht gewählt: Summe der Materialkosten, Brief „Wir kommen selbst“.
+
+Von mir festgelegt:
+- Ein gemischtes Haus (Miete und WEG) bleibt bei „Firma“, bis jemand umschaltet.
+- Ein eingetragenes Angebot oder ein Auftrag schaltet auf „Firma“. Solange es sie gibt, geht es nicht zurück, sonst wäre der Auftrag unsichtbar.
+- Beim Wechsel zur Firma verschwindet der eigene Termin aus dem Kalender (mit Rückfrage). Name, Stunden und Fotos bleiben.
+- „Erledigt“ folgt dem Status der Aufgabe. Ein zugeordneter Beleg für Material bleibt sichtbar und buchbar, ändert den Ablauf aber nicht.
+- Umstellung der Datenbank (Schema 71): Reparaturen mit Angebot, Auftrag, Rechnung oder einem Schreiben an eine Firma behalten den vollen Ablauf.
+- Die Prüfungen zu E-28 und E-31 stellen ihre Aufgaben ausdrücklich auf „Firma“; ihre Erwartungswerte sind unverändert.

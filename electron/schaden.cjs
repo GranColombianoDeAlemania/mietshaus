@@ -1,6 +1,7 @@
 // A repair as one run on its task (E-28): reported, quote, order, done, invoice, paid. Stored are only quotes, orders and
 // the insurance side; invoices are documents of the task, payments their bookings – so every step follows from the data
 // and none is ticked by hand twice. Nothing is booked, paid or sent here.
+// In a rented house the owners do most of it themselves (E-33): then only reported, planned, done.
 const ortszeit = require('./zeit.cjs');
 const { tun } = require('./tun.cjs');
 const { datumDe } = require('./zeit.cjs');
@@ -12,6 +13,9 @@ const ARTEN = ['Schaden / Reparatur', 'mangel'];
 // for those who do nothing but let tax-free (§ 4 Nr. 12 Satz 1 UStG).
 const BAUABZUG_VERMIETER = 1500000, BAUABZUG_SONST = 500000;
 const euro = (ct) => `${(ct / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+const du = (danach = null, x = {}) => ({ wer: 'du', danach, ...x });
+const wartet = (auf, seit, x = {}) => ({ wer: 'wartet', auf, seit: seit || null, ...x });
+const STUNDEN_MAX = 1000;
 const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9äöüß]/g, '');
 
 module.exports = function schaden({ db, all, get, tx, wl, PERSON_NAME }) {
@@ -88,8 +92,6 @@ module.exports = function schaden({ db, all, get, tx, wl, PERSON_NAME }) {
     // stand: fertig, hand (booked, not seen on a statement), offen, entfaellt (skipped: straight to the order, or an invoice without one).
     // The open one of several firms; two at once are „Firmen“.
     const firmaVon = (xs) => { const f = [...new Set(xs.map((x) => x.firma_name).filter(Boolean))]; return f.length === 1 ? f[0] : f.length ? 'Firmen' : 'Firma'; };
-    const du = (danach = null, x = {}) => ({ wer: 'du', danach, ...x });
-    const wartet = (auf, seit, x = {}) => ({ wer: 'wartet', auf, seit: seit || null, ...x });
     const angefragt = briefe.filter((b) => /^Angebot anfordern/.test(b.titel ?? '')).at(-1);
     const laufend = auftraege.filter((a) => !a.erledigt_am);
     const termin = laufend.map((a) => a.termin_datum).filter(Boolean).sort();
@@ -125,6 +127,32 @@ module.exports = function schaden({ db, all, get, tx, wl, PERSON_NAME }) {
       schritt('bezahlt', 'bezahlt', nurHand ? 'hand' : alleBezahlt ? 'fertig' : 'offen', alleBezahlt ? rechnungen.map((r) => r.auszug_am ?? r.gebucht_am).sort().at(-1) : null),
     ];
   }
+  // Who does it: what was chosen at the task, else the house – in a rented one the owners themselves. A quote or an order
+  // means a firm.
+  const hatPosten = (vorgangId) => !!get('SELECT 1 FROM vorgangsposten WHERE vorgang_id = ?', vorgangId);
+  const machenSelbst = (v) => !hatPosten(v.id) && (v.selbst != null ? !!v.selbst : get('SELECT art FROM objekte WHERE id = ?', v.objekt_id)?.art === 'miete');
+  const eigenerTermin = (v) => get('SELECT id, datum, uhrzeit FROM termine WHERE id = ?', v.selbst_termin_id) ?? null;
+
+  // The short run of the owners' own work. Planning may be skipped.
+  function schritteSelbst(v) {
+    const zu = v.status === 'erledigt', termin = eigenerTermin(v);
+    const schritt = (schluessel, stand, am, x) => {
+      const wer = v.status === 'wartet' && stand === 'offen' ? wartet(v.wartet_auf || 'jemanden', v.wartet_seit, { faellig: x.faellig ?? null }) : x;
+      return { schluessel, name: schluessel, stand, am: am ?? null, ...wer, tun: tun('schadenSelbst', { schluessel, ...wer }) };
+    };
+    return [
+      schritt('gemeldet', 'fertig', String(v.erstellt ?? '').slice(0, 10) || null, du()),
+      schritt('geplant', termin ? 'fertig' : zu ? 'entfaellt' : 'offen', termin?.datum, du('Ein Termin steht dann auch im Kalender. Ohne Termin geht es auch.')),
+      schritt('erledigt', zu ? 'fertig' : 'offen', zu ? String(v.erledigt_am ?? '').slice(0, 10) || null : null, du(null, { faellig: termin?.datum ?? null })),
+    ];
+  }
+  const ablaufVon = (v, teile = null) => (machenSelbst(v) ? schritteSelbst(v) : schritteVon(v, teile ?? teileVon(v.id)));
+
+  // Over to a firm: the owners' own date leaves the calendar.
+  function zurFirma(v) {
+    if (v.selbst_termin_id) db.prepare('DELETE FROM termine WHERE id = ?').run(v.selbst_termin_id);
+    db.prepare('UPDATE vorgaenge SET selbst = 0, selbst_termin_id = NULL WHERE id = ?').run(v.id);
+  }
   const naechsterVon = (schritte) => schritte.find((s) => s.stand === 'offen')?.schluessel ?? null;
   const teileVon = (vorgangId) => ({ angebote: postenVon(vorgangId, 'angebot'), auftraege: postenVon(vorgangId, 'auftrag'), rechnungen: rechnungenVon(vorgangId), briefe: briefeVon(vorgangId) });
 
@@ -136,7 +164,7 @@ module.exports = function schaden({ db, all, get, tx, wl, PERSON_NAME }) {
     const { angebote, auftraege, rechnungen, briefe } = teile;
     const echte = rechnungen.filter((r) => r.typ === 'Rechnung');
     const zu = v.status === 'erledigt';
-    const schritte = schritteVon(v, teile);
+    const schritte = ablaufVon(v, teile), termin = eigenerTermin(v);
     const hinweise = [];
     const diff = abweichung(auftraege, rechnungen);
     if (diff?.differenz_ct > 0 && !zu) hinweise.push({ art: 'abweichung', text: abweichungText(diff) });
@@ -162,6 +190,7 @@ module.exports = function schaden({ db, all, get, tx, wl, PERSON_NAME }) {
     v.einheit_id, v.person_id, v.objekt_id, heute);
     return {
       vorgang_id: v.id, objekt, einheit: get('SELECT bezeichnung FROM einheiten WHERE id = ?', v.einheit_id)?.bezeichnung ?? null, beschreibung: v.beschreibung || v.titel, gemeldet: String(v.erstellt ?? '').slice(0, 10),
+      selbst: machenSelbst(v), planung: { termin_datum: termin?.datum ?? null, termin_uhrzeit: termin?.uhrzeit ?? null, wer: v.selbst_wer ?? null, minuten: v.selbst_min ?? null },
       schritte, naechster: naechsterVon(schritte), angebote, auftraege, rechnungen, abweichung: diff, hinweise, fall,
       policen: v.objekt_id ? all('SELECT id, art, gesellschaft, police, selbstbehalt_ct FROM versicherungen WHERE objekt_id = ? ORDER BY art', v.objekt_id) : [],
       mieter: bewohner('miete') ?? bewohner('weg') ?? null,
@@ -178,11 +207,39 @@ module.exports = function schaden({ db, all, get, tx, wl, PERSON_NAME }) {
 
   // The next step of every open repair of a house, for the list of running work (E-31).
   const offeneSchaeden = (objektId) => all(`SELECT * FROM vorgaenge WHERE objekt_id = ? AND kategorie IN (${ARTEN.map(() => '?').join(', ')}) AND status <> 'erledigt' ORDER BY id`, objektId, ...ARTEN)
-    .map((v) => { const schritte = schritteVon(v, teileVon(v.id)); return { vorgang: v, schritte, naechster: schritte.find((s) => s.schluessel === naechsterVon(schritte)) ?? null }; });
+    .map((v) => { const schritte = ablaufVon(v); return { vorgang: v, schritte, naechster: schritte.find((s) => s.schluessel === naechsterVon(schritte)) ?? null }; });
 
   return {
     offeneSchaeden,
     schadensakte: (vorgangId) => akte(vorgangId),
+
+    // The owners do it themselves, or a firm (E-33). With a quote or an order it stays with the firm.
+    schadenSelbst: (vorgangId, selbst) => tx(() => {
+      const v = vorgang(vorgangId);
+      if (!ARTEN.includes(v.kategorie)) throw new Error('Das gibt es nur bei Aufgaben der Art „Reparatur“.');
+      if (selbst && hatPosten(v.id)) throw new Error('Hier gibt es schon ein Angebot oder einen Auftrag. Lösche das zuerst.');
+      const vorher = machenSelbst(v);
+      if (selbst) db.prepare('UPDATE vorgaenge SET selbst = 1 WHERE id = ?').run(v.id); else zurFirma(v);
+      if (vorher !== !!selbst) eintrag(v.id, 'status', selbst ? 'Wir machen es selbst' : 'Eine Firma macht es');
+    }),
+
+    // Their own date, who does it and how long it took; only what is given changes. The time is a note, nothing is booked.
+    schadenPlanung: (vorgangId, x) => tx(() => {
+      const v = vorgang(vorgangId);
+      if (!ARTEN.includes(v.kategorie) || !machenSelbst(v)) throw new Error('Diese Reparatur macht eine Firma. Stelle sie zuerst auf „Wir machen es selbst“.');
+      if ('minuten' in x && x.minuten != null && !(Number.isInteger(x.minuten) && x.minuten >= 0 && x.minuten <= STUNDEN_MAX * 60)) throw new Error('Bitte die Stunden als Zahl von 0 bis 1.000 angeben.');
+      const wer = 'wer' in x ? String(x.wer ?? '').trim().slice(0, 200) || null : v.selbst_wer;
+      const alt = eigenerTermin(v);
+      const datum = 'termin_datum' in x ? x.termin_datum || null : alt?.datum ?? null, uhrzeit = 'termin_uhrzeit' in x ? x.termin_uhrzeit || null : alt?.uhrzeit ?? null;
+      const titel = `${wer ?? 'Reparatur'}: ${v.titel}`.slice(0, 200);
+      let termin = alt?.id ?? null;
+      if (datum) {
+        tagPruefen(datum, 'Termin');
+        if (termin) db.prepare('UPDATE termine SET datum = ?, uhrzeit = ?, titel = ? WHERE id = ?').run(datum, uhrzeit, titel, termin);
+        else termin = Number(db.prepare('INSERT INTO termine (objekt_id, projekt_id, vorgang_id, titel, datum, uhrzeit) VALUES (?, ?, ?, ?, ?, ?)').run(v.objekt_id, v.projekt_id, v.id, titel, datum, uhrzeit).lastInsertRowid);
+      } else if (termin) { db.prepare('DELETE FROM termine WHERE id = ?').run(termin); termin = null; }
+      db.prepare('UPDATE vorgaenge SET selbst_wer = ?, selbst_min = ?, selbst_termin_id = ? WHERE id = ?').run(wer, 'minuten' in x ? x.minuten : v.selbst_min, termin, v.id);
+    }),
 
     // More invoiced than ordered: the question before booking and before the transfer file; null when all is well.
     rechnungAbweichung: (dokumentId) => {
@@ -207,6 +264,7 @@ module.exports = function schaden({ db, all, get, tx, wl, PERSON_NAME }) {
       if (art === 'angebot' && x.betrag_ct == null) throw new Error('Bitte den Betrag des Angebots angeben.');
       const datum = x.datum || ortszeit.heute();
       tagPruefen(datum, 'Datum');
+      if (!alt) zurFirma(v);
       if (x.dokument_id) {
         wl.gleich(['vorgang', v.id], ['dokument', x.dokument_id]);
         db.prepare('UPDATE dokumente SET vorgang_id = ? WHERE id = ? AND vorgang_id IS NULL').run(v.id, x.dokument_id);

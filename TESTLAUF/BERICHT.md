@@ -319,3 +319,9 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Tests:** Testlauf 877, Rechentest 816, Server 304, Sicherung 31, Claude 37, FinTS 23, alle grün.
 - **Klicktest:** voll am Zwischenstand (vor den drei Neuerungen und der Linkfarbe) 149 Seiten, 1.156 Knöpfe, 219 Dialoge, 0 Fehler; danach in Auswahl 149 Seiten, 635 Knöpfe, 92 Dialoge, 0 Fehler. Jeder geöffnete Dialog wird jetzt auch bei 375 px gemessen.
 - **Nicht geprüft:** echtes iPhone mit Safari, echtes Postfach, echte Bankdateien, signierte Mac-App samt Update auf dem Gerät des Eigentümers.
+
+## Reparaturen selbst machen (E-33, 2026-12-25, noch nicht veröffentlicht)
+- Im Mietshaus zeigt eine Reparatur nur noch gemeldet, geplant, erledigt; „Doch eine Firma“ schaltet auf den vollen Ablauf. Cockpit und Aufgabe nennen denselben nächsten Schritt.
+- 36 neue Prüfungen, vor der Änderung rot: Schritte, Termin im Kalender, Arbeitszeit ohne Buchung, Wechsel hin und zurück, Fotos, WEG und gemischtes Haus, Trennung der Welten, Umstellung einer Datenbank mit Schema 70.
+- Im echten Fenster durchgeklickt (1300 und 390 Pixel breit): Termin, Fotos umlegen, Rückfrage, Firma und zurück, erledigt.
+- Nicht geprüft: Kamera am echten iPhone.

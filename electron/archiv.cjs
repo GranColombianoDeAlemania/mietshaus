@@ -531,9 +531,10 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     dokumentSpeichern: (row) => {
       const cols = ['objekt_id', 'projekt_id', 'person_id', 'einheit_id', 'titel', 'kategorie', 'datum', 'notiz', 'status', 'typ', 'betrag_ct',
         'absender', 'rechnungsnr', 'iban', 'faellig', 'zusammenfassung', 'buchung_id', 'netto_ct', 'ust_ct', 'vorgang_id',
-        'steller', 'steuer', 'positionen', 'lohn_ct', 'mail'];
+        'steller', 'steuer', 'positionen', 'lohn_ct', 'mail', 'bildphase'];
       // Sender, VAT and items come as objects/lists and are kept as JSON; the VAT sums follow the rates.
       weltPruefen(row.id, row);
+      if (row.bildphase && !['vorher', 'nachher'].includes(row.bildphase)) throw new Error('Ein Foto ist „vorher“ oder „nachher“.');
       const r = { ...row };
       // Filed means checked: the sender's name is no longer marked uncertain.
       if (row.status === 'abgelegt' && r.steller && typeof r.steller === 'object') { const { name_unsicher, ...rest } = r.steller; r.steller = rest; }
@@ -664,14 +665,15 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       return ids.length;
     }),
 
-    // Photos and documents linked to an object, a unit or a project (for the galleries).
-    galerie: ({ objekt_id = null, einheit_id = null, projekt_id = null, person_id = null, vorgang_id = null, nur_bilder = false } = {}) => all(`SELECT d.id, d.titel, d.typ, d.datum, d.erfasst,
-        d.datei, d.name, d.einheit_id, d.status, e.bezeichnung AS einheit FROM dokumente d LEFT JOIN einheiten e ON e.id = d.einheit_id
+    // Photos and documents linked to an object, a unit or a project (for the galleries). bildphase: only those before or after
+    // a repair, 'ohne' the others.
+    galerie: ({ objekt_id = null, einheit_id = null, projekt_id = null, person_id = null, vorgang_id = null, nur_bilder = false, bildphase = null } = {}) => all(`SELECT d.id, d.titel, d.typ, d.datum, d.erfasst,
+        d.datei, d.name, d.einheit_id, d.status, d.bildphase, e.bezeichnung AS einheit FROM dokumente d LEFT JOIN einheiten e ON e.id = d.einheit_id
       WHERE (d.status = 'abgelegt' OR (?6 IS NOT NULL AND d.status = 'postfach')) AND ${IN_WELT('d')} AND (?1 IS NULL OR d.objekt_id = ?1) AND (?2 IS NULL OR d.einheit_id = ?2) AND (?3 IS NULL OR d.projekt_id = ?3)
-        AND (?5 IS NULL OR d.person_id = ?5) AND (?6 IS NULL OR d.vorgang_id = ?6)
+        AND (?5 IS NULL OR d.person_id = ?5) AND (?6 IS NULL OR d.vorgang_id = ?6) AND (?7 IS NULL OR coalesce(d.bildphase, 'ohne') = ?7)
         AND (?4 = 0 OR lower(d.datei) GLOB '*.png' OR lower(d.datei) GLOB '*.jp*g' OR lower(d.datei) GLOB '*.webp' OR lower(d.datei) GLOB '*.gif'
           OR lower(d.datei) GLOB '*.mp4' OR lower(d.datei) GLOB '*.m4v' OR lower(d.datei) GLOB '*.mov' OR lower(d.datei) GLOB '*.webm')
-      ORDER BY coalesce(d.datum, d.erfasst) DESC, d.id DESC`, objekt_id, einheit_id, projekt_id, nur_bilder ? 1 : 0, person_id, vorgang_id),
+      ORDER BY coalesce(d.datum, d.erfasst) DESC, d.id DESC`, objekt_id, einheit_id, projekt_id, nur_bilder ? 1 : 0, person_id, vorgang_id, bildphase),
 
     postfachAnzahl: () => get(`SELECT count(*) AS n FROM dokumente d WHERE d.status = 'postfach' AND ${IN_WELT('d')}`).n,
     // Inbox documents waiting in the other world only (shown as a hint, so nothing is overlooked).

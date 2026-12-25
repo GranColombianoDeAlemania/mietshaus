@@ -1,11 +1,13 @@
 // The strip of a repair on its task (E-28): reported, quote, order, done, invoice, paid. Every step ticks itself from the
 // data (electron/schaden.cjs); below it what is known and the one next move. Nothing is booked, paid or sent without a click.
-import { useState } from 'react';
+// Done by the owners themselves (E-33) it is short: reported, planned, done, with photos before and after.
+import { useEffect, useState } from 'react';
 import * as I from 'lucide-react';
 import { betrag, call, datum, euro, fehler, heute, parseCent, personName, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { Dialog } from '../ui';
 import { Kette, type KettenSchritt } from '../Ablauf';
+import { Galerie } from '../Galerie';
 import { L, useNavi } from '../navi';
 import { bestaetigen } from '../frage';
 import { istGebucht, rechnungenUeberweisen, zahlText } from '../ueberweisen';
@@ -47,6 +49,37 @@ function PostenDialog(props: { vorgangId: number; art: 'angebot' | 'auftrag'; x:
   );
 }
 
+// 90 minutes are „1,5“ hours; null when nothing is entered, NaN when it is no number.
+const stundenText = (min: number | null | undefined) => (min == null ? '' : (min / 60).toLocaleString('de-DE', { maximumFractionDigits: 2 }));
+const minutenAus = (s: string) => { const t = s.trim().replace(',', '.'); return !t ? null : /^\d+(\.\d+)?$/.test(t) ? Math.round(Number(t) * 60) : NaN; };
+
+// The owners' own work: when, who, how long. Only a note – no amount is booked.
+function PlanDialog(props: { vorgangId: number; planung: Row; wer: string; onClose: () => void; onFertig: () => void }) {
+  const [benutzer] = useLoad<Row[]>(() => call<Row[]>('benutzerListe').catch(() => []), []);
+  const [f, setF] = useState<Row>({ ...props.planung, wer: props.planung.wer ?? props.wer, stunden: stundenText(props.planung.minuten) });
+  const set = (k: string, v: string) => setF((alt) => ({ ...alt, [k]: v }));
+  const minuten = minutenAus(String(f.stunden));
+  const speichern = async () => {
+    try {
+      await call('schadenPlanung', props.vorgangId, { termin_datum: f.termin_datum || null, termin_uhrzeit: (f.termin_datum && f.termin_uhrzeit) || null, wer: f.wer, minuten });
+      props.onFertig();
+    } catch (e) { fehler(e); }
+  };
+  return (
+    <Dialog titel="Eigene Arbeit" onClose={props.onClose} aktionen={<button className="primary" disabled={Number.isNaN(minuten)} onClick={speichern}>Speichern</button>}>
+      <div className="maske zwei">
+        <label>Termin<input type="date" autoFocus value={f.termin_datum ?? ''} onChange={(e) => set('termin_datum', e.target.value)} /></label>
+        <label>Uhrzeit<input type="time" disabled={!f.termin_datum} value={f.termin_uhrzeit ?? ''} onChange={(e) => set('termin_uhrzeit', e.target.value)} /></label>
+        <label>Wer macht es<input list="schaden-wer" value={f.wer ?? ''} onChange={(e) => set('wer', e.target.value)} />
+          <datalist id="schaden-wer">{benutzer?.map((b) => <option key={b.id} value={b.name} />)}</datalist></label>
+        <label>Stunden<input inputMode="decimal" placeholder="z. B. 1,5" value={f.stunden} aria-invalid={Number.isNaN(minuten)} onChange={(e) => set('stunden', e.target.value)} />
+          {Number.isNaN(minuten) && <span className="klein fehlertext">Bitte eine Zahl eingeben, zum Beispiel 1,5.</span>}</label>
+      </div>
+      <p className="klein hinweis">Der Termin steht auch im Kalender. Die Stunden sind nur eine Notiz für euch, gebucht wird nichts.</p>
+    </Dialog>
+  );
+}
+
 // What was handed in to the insurance; a credit note lowers it.
 const eingereichtCt = (akte: Row): number => akte.rechnungen.filter((r: Row) => akte.fall?.eingereicht.includes(r.id)).reduce((s: number, r: Row) => s + (r.typ === 'Gutschrift' ? -r.betrag_ct : r.betrag_ct), 0);
 
@@ -84,13 +117,16 @@ function Versicherung(props: { akte: Row; tun: (f: () => Promise<unknown>) => vo
   );
 }
 
-export function Schadensakte(props: { aufgabe: Row; onGeaendert: () => void; onErledigen: () => void; onNavigiert: () => void }) {
+export function Schadensakte(props: { aufgabe: Row; onSelbst: (selbst: boolean) => void; onGeaendert: () => void; onErledigen: () => void; onNavigiert: () => void }) {
   const navi = useNavi();
   const v = props.aufgabe;
   const [a, laden] = useLoad<Row | null>(() => call('schadensakte', v.id), [v.id, v.kategorie, v.status]);
   const [dialog, setDialog] = useState<{ art: 'angebot' | 'auftrag'; x: Row } | null>(null);
   const [dok, setDok] = useState<Row | null>(null);
   const [buchen, setBuchen] = useState<Row | null>(null);
+  const [planen, setPlanen] = useState(false);
+  const selbst = !!a?.selbst;
+  useEffect(() => { props.onSelbst(selbst); }, [selbst]);
   if (!a) return null;
   const neu = () => { laden(); props.onGeaendert(); window.dispatchEvent(new Event('hv-daten')); };
   const tun = async (f: () => Promise<unknown>) => { try { await f(); neu(); } catch (e) { fehler(e); laden(); } };
@@ -117,17 +153,34 @@ export function Schadensakte(props: { aufgabe: Row; onGeaendert: () => void; onE
       tun(() => call('schadenAngebotAnnehmen', x.id));
   };
   const loeschen = async (x: Row) => { if (await bestaetigen(`${x.art === 'auftrag' ? 'Auftrag' : 'Angebot'} von ${x.firma_name} löschen?${x.termin_datum ? ' Der Termin im Kalender geht mit.' : ''}`, { ja: 'Löschen' })) tun(() => call('schadenPostenLoeschen', x.id)); };
+  const plan: Row = a.planung;
+  const zurFirma = async () => {
+    if (!plan.termin_datum || await bestaetigen(`Soll eine Firma die Reparatur machen? Euer Termin am ${datum(plan.termin_datum)} wird aus dem Kalender gelöscht.`, { ja: 'Firma beauftragen' })) tun(() => call('schadenSelbst', v.id, false));
+  };
   const belegBuchen = async (r: Row) => { try { setBuchen(await call('dokument', r.id)); } catch (e) { fehler(e); } };
   const ueberweisen = async (r: Row) => { try { if (await rechnungenUeberweisen(await call('get', 'objekte', a.objekt.id), [r])) neu(); } catch (e) { fehler(e); } };
   const primaer = (k: string) => (a.naechster === k ? 'primary' : undefined);
   const angebotOffen = ['angebot', 'auftrag'].includes(a.naechster);
 
-  if (!a.objekt) return <section className="blatt-abschnitt schadensakte" aria-label="Ablauf der Reparatur"><p className="klein hinweis">Wähle unter „Bearbeiten“ das Haus. Dann stehen hier Angebot, Auftrag, Rechnung und Zahlung.</p></section>;
+  if (!a.objekt) return <section className="blatt-abschnitt schadensakte" aria-label="Ablauf der Reparatur"><p className="klein hinweis">Wähle unter „Bearbeiten“ das Haus. Dann steht hier der Ablauf der Reparatur.</p></section>;
   return (
     <section className="blatt-abschnitt schadensakte" aria-label="Ablauf der Reparatur">
       <Kette name="Ablauf der Reparatur" naechster={a.naechster} schritte={a.schritte.map((s: Row) => ({ ...s, key: s.schluessel, titel: s.name, stand: s.stand === 'entfaellt' ? 'entfällt' : s.stand,
         text: s.stand === 'hand' ? 'von Hand' : s.stand === 'entfaellt' ? 'ohne' : s.stand === 'offen' ? null : datum(s.am).replace(/\d\d(\d\d)$/, '$1') })) as KettenSchritt[]} />
       {a.hinweise.map((h: Row, i: number) => <p key={i} className="hinweisbox klein">{h.text}{h.art === 'bauabzug' && h.person_id && <> <L zu={{ person: h.person_id }}>Bescheinigung bei der Firma eintragen →</L></>}</p>)}
+
+      {selbst && <>
+        <p className="klein schaden-selbst"><b>Wir machen es selbst</b>
+          {!!(plan.wer || plan.termin_datum || plan.minuten != null) && <span className="hinweis">{[plan.wer, plan.termin_datum && `Termin ${datum(plan.termin_datum)}${plan.termin_uhrzeit ? `, ${plan.termin_uhrzeit} Uhr` : ''}`,
+            plan.minuten != null && `${stundenText(plan.minuten)} Std.`].filter(Boolean).join(' · ')}</span>}</p>
+        <div className="schaden-fotos">
+          {(['vorher', 'nachher'] as const).map((phase) => (
+            <div key={phase} role="group" aria-label={`Fotos ${phase}`}><h4>{phase === 'vorher' ? 'Vorher' : 'Nachher'}</h4>
+              <Galerie kompakt filter={{ vorgang_id: v.id, bildphase: phase }} onGeaendert={neu} umlegen={[[phase === 'vorher' ? 'Als „Nachher“' : 'Als „Vorher“', phase === 'vorher' ? 'nachher' : 'vorher'], ['Zu den übrigen', null]]}
+                ablage={{ vorgang_id: v.id, objekt_id: a.objekt.id, ...(v.einheit_id ? { einheit_id: v.einheit_id } : {}), ...(v.projekt_id ? { projekt_id: v.projekt_id } : {}), bildphase: phase }} /></div>
+          ))}
+        </div>
+      </>}
 
       {!!(a.angebote.length || a.angebotsbelege.length) && <><h4>Angebote</h4>
         <ul className="schaden-liste">
@@ -182,23 +235,27 @@ export function Schadensakte(props: { aufgabe: Row; onGeaendert: () => void; onE
         {a.abweichung && a.abweichung.differenz_ct < 0 && <p className="klein hinweis">Beauftragt {euro(a.abweichung.auftrag_ct)}, berechnet {euro(a.abweichung.rechnung_ct)}, Unterschied {euro(a.abweichung.differenz_ct)}.</p>}</>}
 
       <div className="chips schaden-knoepfe">
-        {!a.auftraege.length && <button className={angebotOffen && !a.angebote.length ? 'primary' : undefined} onClick={() => setDialog({ art: 'auftrag', x: {} })}>Auftrag erteilen…</button>}
-        {!a.auftraege.length && <button onClick={() => setDialog({ art: 'angebot', x: {} })}>Angebot eintragen…</button>}
+        {selbst && <button className={primaer('geplant')} onClick={() => setPlanen(true)}>{v.status === 'erledigt' ? 'Stunden eintragen…' : plan.termin_datum ? 'Termin und Stunden…' : 'Termin festlegen…'}</button>}
+        {selbst && v.status !== 'erledigt' && <button className={primaer('erledigt')} onClick={props.onErledigen}>Reparatur erledigt</button>}
+        {!selbst && !a.auftraege.length && <button className={angebotOffen && !a.angebote.length ? 'primary' : undefined} onClick={() => setDialog({ art: 'auftrag', x: {} })}>Auftrag erteilen…</button>}
+        {!selbst && !a.auftraege.length && <button onClick={() => setDialog({ art: 'angebot', x: {} })}>Angebot eintragen…</button>}
         {!!zuBelegen.length && (
           <select aria-label="Rechnung oder Angebot dieses Hauses zuordnen" className="chip-wahl" value="" onChange={(e) => tun(() => call('schadenBeleg', v.id, Number(e.target.value)))}>
             <option value="">Beleg zuordnen…</option>
             {zuBelegen.map((d) => <option key={d.id} value={d.id}>{d.passt ? '★ ' : ''}{[d.typ, d.absender, d.betrag_ct != null && euro(d.betrag_ct), datum(d.datum)].filter(Boolean).join(' · ')}</option>)}
           </select>
         )}
+        {selbst ? v.status !== 'erledigt' && <button onClick={zurFirma}>Doch eine Firma</button>
+          : !a.auftraege.length && !a.angebote.length && v.status !== 'erledigt' && <button onClick={() => tun(() => call('schadenSelbst', v.id, true))}>Wir machen es selbst</button>}
         {!a.naechster && v.status !== 'erledigt' && <button className="primary" onClick={props.onErledigen}>Aufgabe abschließen</button>}
       </div>
 
-      <h4>Schreiben</h4>
+      {(!selbst || (a.mieter?.typ === 'miete' && a.objekt.art !== 'weg') || !!a.briefe.length) && <h4>Schreiben</h4>}
       <div className="chips schaden-knoepfe">
         {a.mieter?.typ === 'miete' && a.objekt.art !== 'weg' && <button onClick={() => brief('Bestätigung einer Mängelanzeige', anMieter, { 'Datum der Meldung': datum(a.gemeldet), 'Beschreibung des Mangels': a.beschreibung,
           'nächster Schritt': wer ? `Die Firma ${wer} ist beauftragt${wann ? ` und kommt ${wann}` : ' und meldet sich bei Ihnen'}.` : null })}>Meldung bestätigen…</button>}
         {a.mieter && wer && <button onClick={() => brief('Handwerkertermin ankündigen', anMieter, { 'Beschreibung der Arbeiten': a.beschreibung, 'Datum des Termins': auftrag!.termin_datum ? datum(auftrag!.termin_datum) : null, Uhrzeit: auftrag!.termin_uhrzeit, Namen: wer })}>Termin ankündigen…</button>}
-        {!a.auftraege.length && <button onClick={() => brief('Angebot anfordern', null, { 'Beschreibung der Arbeiten': a.beschreibung })}>Angebot anfordern…</button>}
+        {!selbst && !a.auftraege.length && <button onClick={() => brief('Angebot anfordern', null, { 'Beschreibung der Arbeiten': a.beschreibung })}>Angebot anfordern…</button>}
         {auftrag && <button onClick={() => { const q = a.angebote.find((x: Row) => x.id === auftrag.angebot_id); brief('Auftrag an Handwerker', anFirma(auftrag), { 'Wohnung oder': ort, 'Beschreibung der Arbeiten': a.beschreibung,
           'Angebot vom': q ? `Ihr Angebot vom ${datum(q.datum)}` : auftrag.betrag_ct == null ? 'nach Aufwand' : null, Betrag: auftrag.betrag_ct != null ? betrag(auftrag.betrag_ct) : null }); }}>Auftrag schreiben…</button>}
       </div>
@@ -213,6 +270,7 @@ export function Schadensakte(props: { aufgabe: Row; onGeaendert: () => void; onE
         Anlagen: a.rechnungen.filter((r: Row) => a.fall.eingereicht.includes(r.id)).map((r: Row) => r.titel).join(', ') })} />}
 
       {dialog && <PostenDialog vorgangId={v.id} art={dialog.art} x={dialog.x} onClose={() => setDialog(null)} onFertig={() => { setDialog(null); neu(); }} />}
+      {planen && <PlanDialog vorgangId={v.id} planung={plan} wer={v.zustaendig_name ?? ''} onClose={() => setPlanen(false)} onFertig={() => { setPlanen(false); neu(); }} />}
       {dok && <DokumentDialog id={dok.id} datei={dok.datei} onClose={() => { setDok(null); neu(); }} />}
       {buchen && <Dialog titel="Rechnung buchen" onClose={() => setBuchen(null)}><Belegbuchung dok={buchen} kategorie="instandhaltung" onFertig={() => { setBuchen(null); neu(); }} onAbbruch={() => setBuchen(null)} /></Dialog>}
     </section>
