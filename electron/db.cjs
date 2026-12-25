@@ -397,7 +397,7 @@ function api(db) {
     zaehler: 'verbrauch zaehlerstaende', kautionen: 'kautionsbewegungen kautionZinsVorschlag', schluessel: 'schluesselausgabenListe',
     dokumente: 'bildStichworteSetzen dokumenteZusammenfuegbar dokumenteZusammengefuegt kontaktAusSteller kontaktSicherstellen dokumentDuplikat dokumentAehnlich analyseSpeichern analyseFehler analyseZuruecksetzen analyseBeginnen dokumentZuordnen belegAufteilung belegBuchen rechnungWieBisher bekannteBuchen',
     pflichten: 'pflichtErledigen pflichtVerlauf', vorgaenge: 'ablaufSchritte', begehungen: 'begehung begehungMangel',
-    uebergaben: 'uebergabe uebergabePruefen uebergabeBestaetigung', darlehen: 'tilgungsplan darlehenAuszahlungBuchen darlehenRateBuchen',
+    uebergaben: 'uebergabe uebergabePruefen uebergabeBestaetigung uebergabeLoeschen uebergabeOeffnen', darlehen: 'tilgungsplan darlehenAuszahlungBuchen darlehenRateBuchen',
     kautionsabrechnungen: 'kautionBrief kautionAusgezahlt kautionZuruecknehmen', interessenten: 'zusage', projektposten: 'einkaufGekauft angebotAnnehmen',
     vorgangsposten: 'schadenAngebotAnnehmen schadenErledigt schadenPostenLoeschen', umlageschluessel: 'setzeWerte werteAusStammdaten', objekte: 'objektArchivieren',
   }).flatMap(([t, namen]) => namen.split(' ').filter(Boolean).map((n) => [n, t])));
@@ -1026,6 +1026,12 @@ function api(db) {
       wl.gleich(...teile);
       return mw.uebergabeAbschliessen(id, dokumentId);
     },
+    // Its papers go to the trash, from where they can come back.
+    uebergabeLoeschen: (id) => tx(() => {
+      const { geblieben, dokumente } = mw.uebergabeLoeschen(id);
+      if (dokumente.length) ar.dokumentLoeschen(dokumente);
+      return { geblieben };
+    }),
     buchungStornieren: (id, datum) => {
       kautionsbuchungFragen(id);
       return bh.buchungStornieren(id, datum);

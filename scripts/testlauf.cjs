@@ -3691,6 +3691,85 @@ async function belegeingang() {
   neu.close();
 }
 
+// ---------- E-34: a hand-over protocol can be deleted or opened again ----------
+{
+  const r = open(':memory:');
+  const t = api(r);
+  const { ob } = mietshaus(t, { bezeichnung: 'Übergabehaus' });
+  const e = t.save('einheiten', { objekt_id: ob, nr: 1, bezeichnung: 'W1', art: 'Wohnung', wohnflaeche: 50 });
+  const p = t.save('personen', { anrede: 'Frau', vorname: 'Mia', nachname: 'Muster' });
+  const v = t.save('mietverhaeltnisse', { einheit_id: e, person_id: p, beginn: '2026-01-01', kaltmiete_ct: 50000 });
+  const zaehler = t.save('zaehler', { objekt_id: ob, einheit_id: e, art: 'kaltwasser', nummer: 'K1', einheit: 'm³' });
+  t.save('zaehlerstaende', { zaehler_id: zaehler, datum: '2025-12-31', stand: 100 });
+  const haustuer = t.save('schluessel', { objekt_id: ob, bezeichnung: 'Haustür', anzahl: 9 });
+  const staende = () => r.prepare('SELECT datum, stand, notiz FROM zaehlerstaende ORDER BY datum').all().map((x) => Object.values(x));
+  const keys = () => r.prepare('SELECT anzahl, ausgabe, rueckgabe FROM schluesselausgaben ORDER BY id').all().map((x) => Object.values(x));
+  const dok = (n) => t.dokumentNeu({ titel: `Protokoll ${n}`, datei: `e34-${n}.pdf`, name: `e34-${n}.pdf`, groesse: 1, sha256: `e34-${n}`, typ: 'Protokoll', objekt_id: ob, status: 'abgelegt' }).id;
+  const protokoll = (art, datum, stand, anzahl) => {
+    const id = t.uebergabeNeu({ einheit_id: e, vertrag_id: v, art, datum });
+    const u = t.uebergabe(id);
+    t.uebergabeSpeichern({ ...u, unterschrift_mieter: 'data:x', unterschrift_vermieter: 'data:y', zaehler: u.zaehler.map((z) => ({ ...z, stand })),
+      schluessel: [...u.schluessel, ...u.schluessel_weitere].filter((x) => x.schluessel_id === haustuer).map((x) => ({ ...x, anzahl })) });
+    return id;
+  };
+  const liste = () => t.uebergabenListe(ob).map((x) => x.id);
+
+  // A draft: gone, nothing else changes.
+  const entwurf = protokoll('einzug', '2026-01-01', 101, 2);
+  gleich('E-34 Entwurf gelöscht', [t.uebergabeLoeschen(entwurf), liste(), staende(), keys()], [{ geblieben: 0 }, [], [['2025-12-31', 100, null]], []]);
+  gleich('E-34 schon gelöscht: verständlich', fehlerVon(() => t.uebergabeLoeschen(entwurf)), 'Diese Übergabe gibt es nicht mehr.');
+  t.uebergabeSpeichern({ id: entwurf, datum: '2026-01-01', raeume: [], zaehler: [], schluessel: [] });
+  gleich('E-34 ein verspätetes Speichern bringt es nicht zurück', liste(), []);
+
+  // Move-in completed, then deleted: reading and keys are gone, the PDFs lie in the trash.
+  const ein = protokoll('einzug', '2026-01-01', 101, 2), d1 = dok(1), d2 = dok(2);
+  t.uebergabeAbschliessen(ein, d1); t.uebergabeBestaetigung(ein, d2);
+  gleich('E-34 abgeschlossen: Stand und Schlüssel übernommen', [staende().length, keys()], [2, [[2, '2026-01-01', null]]]);
+  gleich('E-34 abgeschlossen gelöscht: alles wie vorher', [t.uebergabeLoeschen(ein), liste(), staende(), keys(), t.papierkorb().map((x) => x.id).sort((a, b) => a - b)], [{ geblieben: 0 }, [], [['2025-12-31', 100, null]], [], [d1, d2]]);
+
+  // Opened again to correct it: same protocol without signatures, the old papers stay as replaced.
+  const ein2 = protokoll('einzug', '2026-01-01', 111, 3), d3 = dok(3);
+  t.uebergabeAbschliessen(ein2, d3);
+  gleich('E-34 wieder geöffnet', [t.uebergabeOeffnen(ein2), staende().length, keys()], [{ geblieben: 0 }, 1, []]);
+  const u2 = t.uebergabe(ein2);
+  gleich('E-34 geöffnet: Eingaben da, Unterschriften weg', [u2.abgeschlossen, u2.dokument_id, u2.unterschrift_mieter, u2.unterschrift_vermieter, u2.zaehler[0].stand, u2.schluessel[0].anzahl], [0, null, null, null, 111, 3]);
+  gleich('E-34 altes Protokoll bleibt, als ersetzt gekennzeichnet', [t.dokument(d3).status, /^Protokoll 3 \(ersetzt am \d\d\.\d\d\.\d{4}\)$/.test(t.dokument(d3).titel)], ['abgelegt', true]);
+  gleich('E-34 ein Entwurf ist schon offen', fehlerVon(() => t.uebergabeOeffnen(ein2)), 'Diese Übergabe ist noch offen.');
+  t.uebergabeSpeichern({ ...u2, zaehler: u2.zaehler.map((z) => ({ ...z, stand: 102 })), schluessel: u2.schluessel.map((x) => ({ ...x, anzahl: 4 })) });
+  t.uebergabeAbschliessen(ein2, dok(4));
+  gleich('E-34 berichtigt und neu abgeschlossen: nur die neuen Werte', [staende()[1].slice(0, 2), keys()], [['2026-01-01', 102], [[4, '2026-01-01', null]]]);
+
+  // Move-out: a reading of that day already there comes back; 3 of 4 keys returned splits the issue.
+  t.save('zaehlerstaende', { zaehler_id: zaehler, datum: '2026-11-30', stand: 150, notiz: 'selbst abgelesen' });
+  const vorStaende = staende(), summe = () => r.prepare('SELECT coalesce(sum(anzahl), 0) AS n FROM schluesselausgaben WHERE rueckgabe IS NULL').get().n;
+  const aus = protokoll('auszug', '2026-11-30', 155, 3);
+  t.uebergabeAbschliessen(aus, null);
+  gleich('E-34 Auszug abgeschlossen', [staende()[2], summe()], [['2026-11-30', 155, 'Auszugsübergabe'], 1]);
+  gleich('E-34 Auszug gelöscht: früherer Stand und alle Schlüssel zurück', [t.uebergabeLoeschen(aus), staende(), keys()], [{ geblieben: 0 }, vorStaende, [[4, '2026-01-01', null]]]);
+
+  // Changed by hand afterwards: stays, and is reported.
+  const aus2 = protokoll('auszug', '2026-11-30', 156, 4);
+  t.uebergabeAbschliessen(aus2, null);
+  r.prepare("UPDATE zaehlerstaende SET stand = 157 WHERE datum = '2026-11-30'").run();
+  gleich('E-34 danach geänderter Stand bleibt', [t.uebergabeLoeschen(aus2), staende()[2][1], keys()], [{ geblieben: 1 }, 157, [[4, '2026-01-01', null]]]);
+
+  // Completed before this version: nothing was noted down then; found by date, note and number.
+  for (const [art, datum, stand, anzahl] of [['auszug', '2026-12-10', 160, 3], ['auszug', '2026-12-11', 161, 4]]) {
+    const vorher = [staende(), summe()], alt = protokoll(art, datum, stand, anzahl);
+    t.uebergabeAbschliessen(alt, null);
+    r.prepare('UPDATE uebergaben SET folgen = NULL WHERE id = ?').run(alt);
+    gleich(`E-34 altes Protokoll, ${anzahl} Schlüssel: Stand und Schlüssel zurück`, [t.uebergabeLoeschen(alt).geblieben, staende(), summe()], [0, ...vorher]);
+  }
+  r.prepare('UPDATE uebergaben SET folgen = NULL WHERE id = ?').run(ein2);
+  gleich('E-34 alter Einzug: Stand weg', [t.uebergabeLoeschen(ein2).geblieben, staende().map((x) => x[0])], [0, ['2025-12-31', '2026-11-30']]);
+
+  const fremd = protokoll('einzug', '2026-01-01', 101, 1);
+  kontextSetzen(r, { welt: 'weg' });
+  gleich('E-34 aus der Welt WEG kein Zugriff', [() => t.uebergabeLoeschen(fremd), () => t.uebergabeOeffnen(fremd)].map((f) => /gehört zur Welt/.test(fehlerVon(f))), [true, true]);
+  kontextSetzen(r, { welt: null });
+  gleich('E-34 Fremdschlüssel in Ordnung', r.prepare('PRAGMA foreign_key_check').all().length, 0);
+}
+
 // ---------- E-31: who has the next step, what runs where, and payments booked twice before 0.39 ----------
 {
   const r = open(':memory:');

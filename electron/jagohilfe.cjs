@@ -216,6 +216,8 @@ module.exports = [
   T('Inserat', 'inserat exposé anzeige fotos', 'vermietung', 'Aus der Einheit erzeugt Mietshaus ein Exposé mit Fotos, Daten und Miete als PDF.', 'miete'),
   T('Interessenten', 'interessent bewerber selbstauskunft', 'vermietung', 'Interessenten mit Kontakt, Notizen und Status erfassen; die Zusage legt den Mietvertrag an.', 'miete'),
   T('Wohnungsübergabe', 'übergabe protokoll einzug auszug abnahme', 'uebergabe', 'Unter Übergaben das Protokoll Raum für Raum mit Zustand, Fotos, Zählerständen und Schlüsseln, unterschrieben auf dem Gerät.', 'miete'),
+  T('Übergabe löschen oder ändern', 'übergabe protokoll löschen ändern korrigieren fehler falsch test wieder öffnen', 'uebergabe', 'Übergabe öffnen: „Löschen“ entfernt sie und nimmt übernommene Zählerstände und Schlüssel zurück, „Ändern“ öffnet ein abgeschlossenes Protokoll wieder; unterschrieben wird dann neu.', 'miete'),
+  T('Dokument vom Handy weiterleiten', 'pdf teilen weiterleiten senden whatsapp mail speichern drucken handy dokument', 'archiv', 'Dokument antippen: „Teilen“ öffnet das Menü des Handys (E-Mail, Nachricht, Dateien, Drucken), „Zurück“ führt wieder in die App.'),
   T('Übergabeprotokoll unterschreiben', 'unterschrift unterschreiben tablet protokoll', 'uebergabe', 'Mieter und Vermieter unterschreiben direkt auf dem iPad oder iPhone; das PDF landet im Archiv.', 'miete'),
   T('Kaution', 'kaution mietsicherheit sparbuch kautionskonto', 'kaution', 'Unter Kautionen stehen Soll und Ist je Vertrag, die Anlage und alle Bewegungen.', 'miete'),
   T('Kautionszinsen', 'zinsen kaution verzinsen berechnen', 'kaution', '„Zinsen bis heute berechnen“ rechnet tageweise auf den jeweiligen Stand, mit jährlicher Gutschrift (§ 551 BGB).', 'miete'),

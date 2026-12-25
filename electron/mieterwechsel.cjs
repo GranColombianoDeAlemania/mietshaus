@@ -99,6 +99,7 @@ module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME 
 
   // The linked task follows the list: due with the next open step, done with the last one. Only a changed next date is
   // written, so a task somebody moved on the board stays where they put it.
+  const WECHSEL_FERTIG = 'Alle Schritte des Mieterwechsels sind erledigt.';
   function wechselAbgleich(einheitId) {
     for (const w of all(`SELECT w.*, g.status FROM mieterwechsel w JOIN mietverhaeltnisse m ON m.id = w.vertrag_id JOIN vorgaenge g ON g.id = w.vorgang_id
         WHERE m.einheit_id = ? AND g.status <> 'erledigt'`, einheitId)) {
@@ -106,7 +107,7 @@ module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME 
       const am = naechste(schritte);
       if (schritte.every((x) => x.fertig)) {
         db.prepare(`UPDATE vorgaenge SET status = 'erledigt' WHERE id = ?`).run(w.vorgang_id);
-        db.prepare(`INSERT INTO vorgangseintraege (vorgang_id, datum, art, text) VALUES (?, ?, 'status', 'Alle Schritte des Mieterwechsels sind erledigt.')`).run(w.vorgang_id, ortszeit.heute());
+        db.prepare(`INSERT INTO vorgangseintraege (vorgang_id, datum, art, text) VALUES (?, ?, 'status', ?)`).run(w.vorgang_id, ortszeit.heute(), WECHSEL_FERTIG);
       } else if (w.schritt_faellig && am && am !== w.schritt_faellig) db.prepare('UPDATE vorgaenge SET faellig = ? WHERE id = ?').run(am, w.vorgang_id);
       if (am !== w.schritt_faellig) db.prepare('UPDATE mieterwechsel SET schritt_faellig = ? WHERE vertrag_id = ?').run(am, w.vertrag_id);
     }
@@ -150,6 +151,70 @@ module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME 
       }
       n -= a.anzahl;
     }
+  }
+
+  // ---------- taking a completed protocol back (E-34) ----------
+  const FOLGEN = { zaehlerstaende: ['stand', 'notiz', 'dokument_id'], schluesselausgaben: ['anzahl', 'ausgabe', 'rueckgabe', 'notiz'] };
+  const nurFolgen = (tabelle, zeile) => zeile && Object.fromEntries(FOLGEN[tabelle].map((k) => [k, zeile[k] ?? null]));
+  const gleicheZeile = (tabelle, a, b) => JSON.stringify(nurFolgen(tabelle, a)) === JSON.stringify(nurFolgen(tabelle, b));
+  const personVon = (u) => (u.vertrag_id ? get('SELECT person_id FROM mietverhaeltnisse WHERE id = ?', u.vertrag_id)?.person_id : null) ?? null;
+
+  // The rows completing may write: readings of that day and the tenant's keys.
+  function beruehrt(u) {
+    const zeilen = new Map();
+    for (const z of u.zaehler) for (const x of all('SELECT * FROM zaehlerstaende WHERE zaehler_id = ? AND datum = ?', z.zaehler_id, u.datum)) zeilen.set(`zaehlerstaende:${x.id}`, x);
+    for (const s of u.schluessel) for (const x of all('SELECT * FROM schluesselausgaben WHERE schluessel_id = ? AND person_id = ?', s.schluessel_id, personVon(u))) zeilen.set(`schluesselausgaben:${x.id}`, x);
+    return zeilen;
+  }
+  function folgenAus(vorher, nachher) {
+    return [...nachher].map(([k, neu]) => { const [tabelle, id] = k.split(':'), alt = vorher.get(k); return { tabelle, id: Number(id), alt: nurFolgen(tabelle, alt) ?? null, neu: nurFolgen(tabelle, neu) }; })
+      .filter((f) => !f.alt || !gleicheZeile(f.tabelle, f.alt, f.neu));
+  }
+  // A protocol completed before that was noted down: its rows carry its day and its note.
+  function folgenGesucht(u) {
+    const notiz = `${u.art === 'einzug' ? 'Einzug' : 'Auszug'}sübergabe`, person = personVon(u), folgen = [];
+    for (const z of u.zaehler) if (z.stand != null && z.stand !== '') {
+      const x = get('SELECT * FROM zaehlerstaende WHERE zaehler_id = ? AND datum = ? AND notiz = ? AND stand = ?', z.zaehler_id, u.datum, notiz, Number(z.stand));
+      // A reading of that day replaced then is in the change log.
+      const alt = x && get(`SELECT alt FROM protokoll WHERE tabelle = 'zaehlerstaende' AND datensatz = ? AND aktion = 'geändert' AND json_extract(neu, '$.notiz') = ? AND json_extract(alt, '$.notiz') IS NOT ? ORDER BY id DESC LIMIT 1`, x.id, notiz, notiz)?.alt;
+      if (x) folgen.push({ tabelle: 'zaehlerstaende', id: x.id, alt: alt ? nurFolgen('zaehlerstaende', JSON.parse(alt)) : null, neu: nurFolgen('zaehlerstaende', x) });
+    }
+    for (const s of u.schluessel) {
+      let n = Number(s.anzahl ?? 0);
+      const zeilen = u.art === 'einzug' ? all(`SELECT * FROM schluesselausgaben WHERE schluessel_id = ? AND person_id = ? AND ausgabe = ? AND notiz = ? AND anzahl = ? AND rueckgabe IS NULL LIMIT 1`, s.schluessel_id, person, u.datum, notiz, n)
+        : all('SELECT * FROM schluesselausgaben WHERE schluessel_id = ? AND person_id = ? AND rueckgabe = ? ORDER BY id DESC', s.schluessel_id, person, u.datum);
+      for (const x of zeilen) {
+        if (n <= 0 || x.anzahl > n) continue;
+        n -= x.anzahl;
+        const neu = nurFolgen('schluesselausgaben', x);
+        folgen.push({ tabelle: 'schluesselausgaben', id: x.id, alt: u.art === 'einzug' ? null : { ...neu, rueckgabe: null }, neu });
+      }
+    }
+    return folgen;
+  }
+  // Puts every row back as it was. One changed since then stays; the answer says how many.
+  function zuruecknehmen(u) {
+    let geblieben = 0;
+    for (const f of u.folgen ? JSON.parse(u.folgen) : folgenGesucht(u)) {
+      const jetzt = get(`SELECT * FROM ${f.tabelle} WHERE id = ?`, f.id);
+      if (!jetzt || !gleicheZeile(f.tabelle, jetzt, f.neu)) { geblieben += 1; continue; }
+      if (!f.alt) db.prepare(`DELETE FROM ${f.tabelle} WHERE id = ?`).run(f.id);
+      else db.prepare(`UPDATE ${f.tabelle} SET ${FOLGEN[f.tabelle].map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...FOLGEN[f.tabelle].map((k) => f.alt[k]), f.id);
+    }
+    return geblieben;
+  }
+  // A tenant change that had closed itself with this protocol is running again.
+  function wechselWiederAuf(einheitId) {
+    for (const w of all(`SELECT w.* FROM mieterwechsel w JOIN mietverhaeltnisse m ON m.id = w.vertrag_id JOIN vorgaenge g ON g.id = w.vorgang_id
+        WHERE m.einheit_id = ? AND g.status = 'erledigt' AND EXISTS (SELECT 1 FROM vorgangseintraege x WHERE x.vorgang_id = g.id AND x.text = ?)`, einheitId, WECHSEL_FERTIG))
+      if (!schritteVon(get('SELECT * FROM mietverhaeltnisse WHERE id = ?', w.vertrag_id), w).every((x) => x.fertig)) db.prepare(`UPDATE vorgaenge SET status = 'offen' WHERE id = ?`).run(w.vorgang_id);
+    wechselAbgleich(einheitId);
+  }
+  function uebergabeZeile(id) {
+    const u = parse(get('SELECT * FROM uebergaben WHERE id = ?', id));
+    if (!u) throw new Error('Diese Übergabe gibt es nicht mehr.');
+    wl.zugriff('einheit', u.einheit_id);
+    return u;
   }
 
   const land = () => get(`SELECT wert FROM einstellungen WHERE schluessel = 'bundesland'`)?.wert || null;
@@ -271,6 +336,7 @@ module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME 
       const u = parse(get('SELECT * FROM uebergaben WHERE id = ?', id));
       protokollPruefen(u);
       const v = u.vertrag_id ? get('SELECT * FROM mietverhaeltnisse WHERE id = ?', u.vertrag_id) : null;
+      const vorher = beruehrt(u);
       const st = db.prepare(`INSERT INTO zaehlerstaende (zaehler_id, datum, stand, notiz) VALUES (?, ?, ?, ?)
         ON CONFLICT (zaehler_id, datum) DO UPDATE SET stand = excluded.stand, notiz = excluded.notiz`);
       for (const z of u.zaehler) if (z.stand != null && z.stand !== '') st.run(z.zaehler_id, u.datum, Number(z.stand), `${u.art === 'einzug' ? 'Einzug' : 'Auszug'}sübergabe`);
@@ -282,8 +348,26 @@ module.exports = function mieterwechsel({ db, all, get, tx, wl, bh, PERSON_NAME 
           else schluesselZurueck(s.schluessel_id, v.person_id, Number(s.anzahl), u.datum);
         }
       }
-      db.prepare('UPDATE uebergaben SET abgeschlossen = 1, dokument_id = ? WHERE id = ?').run(dokumentId ?? null, id);
+      db.prepare('UPDATE uebergaben SET abgeschlossen = 1, dokument_id = ?, folgen = ? WHERE id = ?').run(dokumentId ?? null, JSON.stringify(folgenAus(vorher, beruehrt(u))), id);
       wechselAbgleich(u.einheit_id);
+    }),
+    // Deleted, whether a draft or completed: what completing had written is taken back. dokumente: its papers, for the trash.
+    uebergabeLoeschen: (id) => tx(() => {
+      const u = uebergabeZeile(id);
+      const geblieben = u.abgeschlossen ? zuruecknehmen(u) : 0;
+      db.prepare('DELETE FROM uebergaben WHERE id = ?').run(u.id);
+      wechselWiederAuf(u.einheit_id);
+      return { geblieben, dokumente: [u.dokument_id, u.bestaetigung_dokument_id].filter(Boolean) };
+    }),
+    // Open again to correct it. Both sign anew; the papers signed before stay in the archive, marked as replaced.
+    uebergabeOeffnen: (id) => tx(() => {
+      const u = uebergabeZeile(id);
+      if (!u.abgeschlossen) throw new Error('Diese Übergabe ist noch offen.');
+      const geblieben = zuruecknehmen(u);
+      for (const d of [u.dokument_id, u.bestaetigung_dokument_id]) if (d) db.prepare('UPDATE dokumente SET titel = titel || ? WHERE id = ?').run(` (ersetzt am ${datumDe(ortszeit.heute())})`, d);
+      db.prepare(`UPDATE uebergaben SET abgeschlossen = 0, dokument_id = NULL, bestaetigung_dokument_id = NULL, folgen = NULL, unterschrift_mieter = NULL, unterschrift_vermieter = NULL WHERE id = ?`).run(u.id);
+      wechselWiederAuf(u.einheit_id);
+      return { geblieben };
     }),
     // The confirmation for the registration office (§ 19 BMG) made from a move-in protocol.
     uebergabeBestaetigung: (id, dokId) => tx(() => {

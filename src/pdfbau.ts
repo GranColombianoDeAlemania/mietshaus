@@ -1,7 +1,18 @@
 // One PDF from several pages, written by hand (a PDF with only JPEG pages is a few objects), and PDF pages read back as
 // pictures (pdf.js, loaded only when needed) so a scanned PDF can join photos in one document.
 
-export type JpegSeite = { jpeg: Uint8Array; breite: number; hoehe: number };
+// A word and its box as shares of the page (0 to 1).
+export type Wort = { t: string; x: number; y: number; b: number; h: number };
+export type JpegSeite = { jpeg: Uint8Array; breite: number; hoehe: number; woerter?: Wort[] };
+
+// Characters above 255 that the PDF fonts' WinAnsi table has.
+const WINANSI: Record<string, number> = { '€': 128, '‚': 130, '„': 132, '…': 133, '‘': 145, '’': 146, '“': 147, '”': 148, '•': 149, '–': 150, '—': 151 };
+const wortHex = (t: string) => [...t].map((z) => { const c = WINANSI[z] ?? z.charCodeAt(0); return (c < 256 ? c : 63).toString(16).padStart(2, '0'); }).join('');
+// The words of a page, invisible (3 Tr) on its picture; each is stretched to its box. Helvetica is about half as wide as high.
+const unsichtbar = (woerter: Wort[], w: number, h: number) => (woerter.length ? `BT 3 Tr ${woerter.map((x) => {
+  const groesse = x.h * h * 0.75, breite = [...x.t].length * groesse * 0.5;
+  return `/F ${groesse.toFixed(2)} Tf ${((x.b * w * 100) / breite).toFixed(1)} Tz 1 0 0 1 ${(x.x * w).toFixed(2)} ${(h - (x.y + x.h * 0.8) * h).toFixed(2)} Tm <${wortHex(`${x.t} `)}> Tj`;
+}).join('\n')} ET` : '');
 
 const A4_BREIT = 595.28, A4_LANG = 841.89;
 
@@ -22,8 +33,8 @@ export function pdfAusJpegs(seiten: JpegSeite[]): Blob {
     const quer = s.breite > s.hoehe;
     const w = quer ? A4_LANG : A4_BREIT;
     const h = Math.round(((w * s.hoehe) / s.breite) * 100) / 100;
-    const inhalt = `q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} 0 0 cm /Bild Do Q`;
-    objekt(nr, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w.toFixed(2)} ${h.toFixed(2)}] /Resources << /XObject << /Bild ${nr + 2} 0 R >> >> /Contents ${nr + 1} 0 R >>`);
+    const inhalt = `q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} 0 0 cm /Bild Do Q ${unsichtbar(s.woerter ?? [], w, h)}`;
+    objekt(nr, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w.toFixed(2)} ${h.toFixed(2)}] /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> /XObject << /Bild ${nr + 2} 0 R >> >> /Contents ${nr + 1} 0 R >>`);
     objekt(nr + 1, `<< /Length ${inhalt.length} >>\nstream\n${inhalt}\nendstream`);
     offsets[nr + 2] = laenge;
     schreib(`${nr + 2} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${s.breite} /Height ${s.hoehe} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${s.jpeg.length} >>\nstream\n`);

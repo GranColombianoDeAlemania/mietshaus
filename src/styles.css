@@ -561,6 +561,13 @@ ul.maengel li { display: flex; align-items: center; gap: 6px; color: var(--rot);
 .ablagezone { border: 1.5px dashed var(--line-stark); border-radius: var(--radius); padding: 14px; text-align: center; color: var(--muted); margin-bottom: 14px; }
 .ablagezone.aktiv { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
 /* Viewer for photos and videos (Medienansicht in Galerie.tsx): always dark, whatever the theme. */
+/* A document on the phone, in the app itself (DokAnsicht.tsx). */
+.dokansicht { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.dokansicht-kopf { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.dokansicht-kopf button { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; flex: none; }
+.dokansicht-titel { flex: 1; min-width: 0; text-align: center; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dokansicht .original { flex: 1; min-height: 0; border: 0; border-radius: 0; }
 .lightbox { position: fixed; inset: 0; background: rgba(10, 12, 13, 0.94); z-index: 60; display: flex; flex-direction: column; color: #fff;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .lightbox button { color: #fff; border-color: rgba(255, 255, 255, 0.35); background: rgba(255, 255, 255, 0.06); }

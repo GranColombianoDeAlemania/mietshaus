@@ -7,6 +7,7 @@ import { bestaetigen, frage } from './frage';
 import * as offline from './offline';
 import * as ausgang from './ausgang';
 import { mehrseitig } from './Seiten';
+import { dokumentZeigen, inDerApp } from './DokAnsicht';
 import { weltKopf } from './welt';
 import { schreiben } from './speicher';
 
@@ -232,6 +233,9 @@ function webMenue(eintraege: MenueEintrag[]): Promise<string | null> {
 
 // Browser: the letter opens in a new tab with the print dialog (save as PDF, on the iPhone through "Share").
 // Safari (above all on the iPhone) blocks a new tab that does not open right on a tap; then a button opens it.
+// The PDF of a letter without the Mac app's printer (loaded only when needed).
+const pdfVon = async (html: string) => (await import('./pdfhtml')).pdfAusHtml(html);
+
 async function drucken(html: string) {
   const url = URL.createObjectURL(new Blob([html.replace('</body>', '<script>addEventListener("load",()=>setTimeout(()=>print(),300))</script></body>')], { type: 'text/html' }));
   setTimeout(() => URL.revokeObjectURL(url), 600_000);
@@ -374,19 +378,18 @@ export function brueckeEinrichten() {
       }
     },
     pdf: async (html, name) => {
+      if (!d && inDerApp()) { await dokumentZeigen({ datei: name, name, inhalt: await pdfVon(html) }); return null; }
       if (!d) { await drucken(html); return null; }
       return d.speichern(await d.pdfBytes(html), name, { name: 'PDF', extensions: ['pdf'] }, true);
     },
     pdfAblegen: async (html, name, meta) => {
-      const pdf = d ? await d.pdfBytes(html) : null;
-      const datei = pdf ? name : name.replace(/\.pdf$/i, '.html');
-      const r = await anfrage(`/api/ablegen?name=${encodeURIComponent(datei)}&meta=${encodeURIComponent(JSON.stringify(meta ?? {}))}`,
-        { roh: (pdf ?? html) as BodyInit, typ: pdf ? 'application/pdf' : 'text/html' });
+      const pdf = d ? await d.pdfBytes(html) : await pdfVon(html);
+      const r = await anfrage(`/api/ablegen?name=${encodeURIComponent(name)}&meta=${encodeURIComponent(JSON.stringify(meta ?? {}))}`, { roh: pdf as BodyInit, typ: 'application/pdf' });
       return r.json();
     },
     steuerpaket: async (objektId, jahr, html) => {
-      const pdf = d ? await d.pdfBytes(html) : null;
-      const r = await anfrage(`/api/steuerpaket?objekt=${objektId}&jahr=${jahr}`, { roh: (pdf ?? html) as BodyInit, typ: pdf ? 'application/pdf' : 'text/html' });
+      const pdf = d ? await d.pdfBytes(html) : await pdfVon(html);
+      const r = await anfrage(`/api/steuerpaket?objekt=${objektId}&jahr=${jahr}`, { roh: pdf as BodyInit, typ: 'application/pdf' });
       const belege = Number(r.headers.get('x-belege')), buchungen = Number(r.headers.get('x-buchungen'));
       const datei = await speichernVon(r, `Steuerunterlagen ${jahr}.zip`, { name: 'ZIP-Archiv', extensions: ['zip'] });
       return datei ? { datei, belege, buchungen } : null;
@@ -410,7 +413,7 @@ export function brueckeEinrichten() {
     dokumentOeffnen: async (datei) => {
       const url = `/dateien/dokument/${encodeURIComponent(datei)}?titel=1`;
       if (d) return d.dateiOeffnen(url, datei);
-      window.open(url, '_blank');
+      if (inDerApp()) void dokumentZeigen({ datei }); else window.open(url, '_blank');
       return datei;
     },
     dokumentLoeschen: async (id) => { await anfrage('/api/dokument-loeschen', { json: { id } }); },

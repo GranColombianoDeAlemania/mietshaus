@@ -12,6 +12,7 @@ import { Jago, jagoOeffnen } from './Jago';
 import { seiteMerken } from './diagnose';
 import { Vorschaukarte } from './Vorschaukarte';
 import { FrageHost } from './frage';
+import { DokAnsichtHost } from './DokAnsicht';
 import { SeitenHost } from './Seiten';
 import { kontextmenue, zielZuordnung } from './kontext';
 import { aktionSetzen } from './aktion';
@@ -807,6 +808,7 @@ export default function App(props: { benutzer?: Row | null }) {
         <Vorschaukarte />
         {dokOffen && <Suspense fallback={null}><DokumentDialog id={dokOffen.id} datei={dokOffen.datei} onClose={() => setDokOffen(null)} /></Suspense>}
         <Jago befehle={befehle} modus={modus} objektId={objektId} />
+        <DokAnsichtHost />
         <FrageHost />
         <SeitenHost />
         <MailHost />

@@ -16,7 +16,8 @@ export const dokUrl = (datei: string) => `/dateien/dokument/${encodeURIComponent
 const istText = (datei: string) => /\.(txt|csv|md|eml|json|xml)$/i.test(datei);
 
 type Zeile = { s: number; t: string; x: number; y: number; b: number; h: number };
-type Props = { datei: string; layout?: Zeile[] | null; marke?: Fundstelle | null; gross?: boolean; onGross?: (an: boolean) => void; ansicht?: ReactNode };
+// url: the content, when it is not in the archive (yet)
+type Props = { datei: string; url?: string; layout?: Zeile[] | null; marke?: Fundstelle | null; gross?: boolean; onGross?: (an: boolean) => void; ansicht?: ReactNode };
 
 // One page: its box in the chosen size and direction; the content is laid out unturned and turned as a whole, so the
 // marks fit in every direction.
@@ -72,6 +73,7 @@ function PdfSeite(props: { pdf: PDFDocumentProxy; nr: number; breite: number }) 
 
 export function Original(props: Props) {
   const { datei, marke } = props;
+  const quelle = props.url ?? dokUrl(datei);
   const feld = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const [drehung, setDrehung] = useState(0);
@@ -94,7 +96,7 @@ export function Original(props: Props) {
       try {
         const { getDocument } = await ladePdfJs();
         if (weg) return;
-        const a = getDocument({ url: dokUrl(datei), verbosity: 0 });
+        const a = getDocument({ url: quelle, verbosity: 0 });
         aufgabe = a;
         const p = await a.promise;
         const m: number[] = [];
@@ -102,9 +104,9 @@ export function Original(props: Props) {
         if (!weg) { setMasse(m); setPdf(p); }
       } catch { if (!weg) setKaputt(true); }
     })();
-    if (schrift) fetch(dokUrl(datei)).then((r) => (r.ok ? r.text() : Promise.reject(new Error()))).then((t) => { if (!weg) setText(t.slice(0, 500_000)); }, () => { if (!weg) setKaputt(true); });
+    if (schrift) fetch(quelle).then((r) => (r.ok ? r.text() : Promise.reject(new Error()))).then((t) => { if (!weg) setText(t.slice(0, 500_000)); }, () => { if (!weg) setKaputt(true); });
     return () => { weg = true; void aufgabe?.destroy(); };
-  }, [datei]);
+  }, [datei, quelle]);
 
   useEffect(() => {
     const el = feld.current;
@@ -256,7 +258,7 @@ export function Original(props: Props) {
   else if (kaputt) inhalt = <div className="orig-leer"><p>Die Datei lässt sich hier nicht anzeigen.</p>{oeffnen}</div>;
   else if (bild) inhalt = (
     <Seite breite={breite} verhaeltnis={masse[0] ?? 0.71} drehung={drehung} marken={markenAuf(1)}>
-      <img src={dokUrl(datei)} alt="Original des Dokuments" draggable={false} onError={() => setKaputt(true)}
+      <img src={quelle} alt="Original des Dokuments" draggable={false} onError={() => setKaputt(true)}
         onLoad={(e) => setMasse([e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 1])} />
     </Seite>
   );
@@ -266,9 +268,9 @@ export function Original(props: Props) {
     </Seite>
   )) : <p className="orig-leer hinweis">Original wird geladen…</p>;
   else if (schrift) inhalt = <pre className="orig-text" style={{ fontSize: `${zoom}em` }}>{mitMarke(text ?? '', marke)}</pre>;
-  else if (video) inhalt = <video src={dokUrl(datei)} controls playsInline preload="metadata" style={{ maxWidth: '100%', maxHeight: '100%' }} />;
+  else if (video) inhalt = <video src={quelle} controls playsInline preload="metadata" style={{ maxWidth: '100%', maxHeight: '100%' }} />;
   // Letters written here are HTML; one from outside must not run anything (sandbox without permissions).
-  else if (brief) inhalt = <iframe className="orig-rahmen" sandbox="" src={dokUrl(datei)} title="Original des Dokuments" style={{ zoom, width: `${100 / zoom}%`, height: `${100 / zoom}%` }} />;
+  else if (brief) inhalt = <iframe className="orig-rahmen" sandbox="" src={quelle} title="Original des Dokuments" style={{ zoom, width: `${100 / zoom}%`, height: `${100 / zoom}%` }} />;
   else inhalt = <div className="orig-leer"><p>Keine Vorschau für diesen Dateityp.</p>{oeffnen}</div>;
 
   return (

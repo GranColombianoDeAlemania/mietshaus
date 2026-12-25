@@ -12,7 +12,7 @@ import { ZAEHLER_ARTEN } from './Zaehler';
 import { Kuendigung } from './Vertragsaktionen';
 import { Kautionsabrechnung } from './Kautionsabrechnung';
 import { musterbrief } from './Kommunikation';
-import { bestaetigen } from '../frage';
+import { bestaetigen, hinweis } from '../frage';
 import { istVorlaeufig } from '../ausgang';
 import { istOffline } from '../bruecke';
 import { Grund, Punkt, Wer } from '../Ablauf';
@@ -128,12 +128,37 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
     const schluessel = tabelle(['Schlüssel', 'Nummer', `#r${u!.art === 'einzug' ? 'übergeben' : 'zurückgegeben'}`], u!.schluessel.map((s: Row) => [esc(s.bezeichnung), esc(s.nummer ?? ''), `#r${s.anzahl ?? 0}`]));
     const offeneSchluessel = u!.schluessel.filter((s: Row) => fehlen(u!, s)).map((s: Row) => `${fehlen(u!, s)} × ${s.bezeichnung}`).join(', ');
     // Both signature boxes have the same height so the lines align, with or without a signature.
-    const sig = (t: string, d?: string) => `<div style="display:inline-block;width:46%;margin-right:4%;vertical-align:top"><div style="height:24mm;display:flex;align-items:flex-end">${d ? `<img src="${d}" style="max-height:24mm;max-width:100%">` : ''}</div><div style="border-top:0.5pt solid #333;font-size:8.5pt;padding-top:1mm">${t}</div></div>`;
+    const sig = (t: string, d?: string) => `<div style="display:inline-block;width:45%;margin-right:4%;vertical-align:top"><div style="height:24mm;display:flex;align-items:flex-end">${d ? `<img src="${d}" style="max-height:24mm;max-width:100%">` : ''}</div><div style="border-top:0.5pt solid #333;font-size:8.5pt;padding-top:1mm">${t}</div></div>`;
     return bericht(`${u!.art === 'einzug' ? 'Einzugs' : 'Auszugs'}protokoll – Wohnungsübergabe`, `${e.objekt}, ${e.bezeichnung} · ${[e.strasse, e.plz, e.ort].filter(Boolean).join(' ')}`,
       `<p>Datum der Übergabe: <b>${datum(u!.datum)}</b>${u!.vertrag ? ` · Mieter: <b>${esc(u!.vertrag.name)}</b>` : ''}${u!.teilnehmer ? `<br>Anwesend: ${esc(u!.teilnehmer)}` : ''}</p>
        <h2>Zählerstände</h2>${zaehler}<h2>Schlüssel</h2>${schluessel}${offeneSchluessel ? `<p>Nicht zurückgegeben: <b>${esc(offeneSchluessel)}</b></p>` : ''}${raeume}${u!.notiz ? `<h2>Sonstiges</h2>${absaetze(u!.notiz)}` : ''}
        <p class="klein">Die Parteien bestätigen den oben beschriebenen Zustand der Wohnung.</p>
        <div style="margin-top:8mm">${sig('Mieter/in', u!.unterschrift_mieter)} ${sig('Vermieter/in bzw. Verwaltung', u!.unterschrift_vermieter)}</div>`);
+  }
+
+  const art = u.art === 'einzug' ? 'Einzugs' : 'Auszugs';
+  const zurueckgenommen = `Die übernommenen Zählerstände${u.vertrag_id ? ' und Schlüssel' : ''} werden zurückgenommen.`;
+  const melde = (geblieben: number) => geblieben && hinweis(`${geblieben === 1 ? 'Ein Zählerstand oder Schlüssel wurde' : `${geblieben} Zählerstände oder Schlüssel wurden`} seit dem Abschluss geändert und ${geblieben === 1 ? 'bleibt' : 'bleiben'} so. Bitte prüfe das unter Zähler und Schlüssel.`);
+  async function loeschen() {
+    if (!await bestaetigen(fertig ? `${zurueckgenommen}\nDas Protokoll${u!.bestaetigung_dokument_id ? ' und die Wohnungsgeberbestätigung kommen' : ' kommt'} in den Papierkorb des Archivs. Fotos bleiben im Archiv.`
+      : 'Alle Eingaben und Unterschriften dieser Übergabe gehen verloren. Fotos bleiben im Archiv.', { titel: `${art}übergabe löschen?`, ja: 'Übergabe löschen' })) return;
+    try {
+      setGespeichert(true); // no more saving by itself
+      await schlange.current.catch(() => {});
+      const r = await call<Row>('uebergabeLoeschen', u!.id);
+      props.onClose();
+      await melde(r.geblieben);
+    } catch (e) { fehler(e); }
+  }
+  async function oeffnen() {
+    if (!await bestaetigen(`${zurueckgenommen} Deine Eingaben bleiben, unterschrieben wird neu.\nDas bisherige Protokoll bleibt im Archiv und wird als ersetzt gekennzeichnet.`,
+      { titel: `${art}übergabe ändern?`, ja: 'Zum Ändern öffnen' })) return;
+    try {
+      const r = await call<Row>('uebergabeOeffnen', u!.id);
+      setU(await call('uebergabe', u!.id));
+      setGespeichert(true);
+      await melde(r.geblieben);
+    } catch (e) { fehler(e); }
   }
 
   async function abschliessen() {
@@ -154,9 +179,12 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
 
   return (
     <Dialog titel={`${u.art === 'einzug' ? 'Einzugs' : 'Auszugs'}übergabe – ${u.einheit.bezeichnung}${u.vertrag ? ` (${u.vertrag.name})` : ''}`} onClose={async () => { if (!gespeichert && !fertig) await speichern(); props.onClose(); }} breit
-      aktionen={fertig ? <span className="meldung">Abgeschlossen – das Protokoll liegt im Archiv.</span> : <>
+      aktionen={fertig ? <><button onClick={loeschen}>Löschen…</button><button onClick={oeffnen}>Ändern…</button>
+        {u.dokument_id && <button className="primary" onClick={async () => { try { const d = await call<Row>('dokument', u.dokument_id); await window.hv.dokumentOeffnen(d.datei); } catch (e) { fehler(e); } }}>Protokoll ansehen</button>}</> : <>
+        <button onClick={loeschen}>Löschen…</button>
         <button onClick={() => speichern().catch(fehler)} disabled={gespeichert}>{gespeichert ? (istOffline() ? 'Auf dem Gerät gespeichert' : 'Gespeichert') : 'Zwischenspeichern'}</button>
         <button className="primary" onClick={abschliessen}>Abschließen & Protokoll erstellen</button></>}>
+      {fertig && <p className="meldung">Abgeschlossen – das Protokoll liegt im Archiv.</p>}
       <fieldset disabled={fertig} style={{ border: 0, padding: 0, margin: 0 }}>
         <div className="maske">
           <label>Datum<input type="date" value={u.datum} onChange={(e) => aendern({ datum: e.target.value })} /></label>
