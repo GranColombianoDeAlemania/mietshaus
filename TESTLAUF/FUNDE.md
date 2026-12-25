@@ -1489,4 +1489,4 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Grundsystem `node:24-bookworm-slim` vom 19.12.2026 (weiter Debian 12, Node 24.24.0). npm, npx, corepack und yarn werden nach dem Bau entfernt; der Server ruft sie nie auf.
 - **Beleg:** Beide Stände lokal gebaut (arm64) und gescannt: 40 vorher, 0 nachher. Der Rauchtest prüft neu, dass keine Paketverwaltung im Image liegt: am alten Stand rot, am neuen grün, samt Bildsuche-Laufzeit und Texterkennung im abgeschotteten Container.
 - **Rest:** 12 Punkte ohne Korrektur von Debian 12 (11 hoch, 1 kritisch). Der kritische (CVE-2023-45853) betrifft MiniZip, das Mietshaus nicht nutzt. Das Image für amd64 baut und prüft erst GitHub.
-- **Status:** behoben, noch nicht veröffentlicht.
+- **Status:** behoben mit 0.40.1.

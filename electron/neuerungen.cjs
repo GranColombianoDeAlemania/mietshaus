@@ -3,6 +3,12 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.40.1',
+    punkte: [
+      'Sicherheit: Der Server enthält die neuesten Korrekturen für das System, auf dem er läuft. An der Bedienung ändert sich nichts.',
+    ],
+  },
+  {
     version: '0.40.0',
     punkte: [
       'Abläufe: Vor jedem Schritt steht, wer dran ist: du im Programm, du außerhalb, Mietshaus oder jemand anders. Darunter steht der nächste Schritt mit Frist.',
