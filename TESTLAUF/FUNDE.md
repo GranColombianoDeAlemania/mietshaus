@@ -1490,3 +1490,11 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Beleg:** Beide Stände lokal gebaut (arm64) und gescannt: 40 vorher, 0 nachher. Der Rauchtest prüft neu, dass keine Paketverwaltung im Image liegt: am alten Stand rot, am neuen grün, samt Bildsuche-Laufzeit und Texterkennung im abgeschotteten Container.
 - **Rest:** 12 Punkte ohne Korrektur von Debian 12 (11 hoch, 1 kritisch). Der kritische (CVE-2023-45853) betrifft MiniZip, das Mietshaus nicht nutzt. Das Image für amd64 baut und prüft erst GitHub.
 - **Status:** behoben mit 0.40.1.
+
+## F-149 · Zwei Wiederherstellungen in derselben Sekunde überschreiben die Sicherung davor
+- **Schwere:** niedrig · **Typ:** BUG (Datenverlust, von Hand kaum auslösbar).
+- **Ort:** electron/sicherung.cjs, `einspielen`.
+- **Ablauf:** Der Name der Sicherung „vor Wiederherstellung“ trägt nur die Sekunde. Wird sie in derselben Sekunde wieder eingespielt, schreibt die Software erst den neuen Stand unter denselben Namen und spielt dann diesen ein. Der alte Stand ist weg.
+- **Fix:** Gibt es den Namen schon, bekommt die neue Sicherung eine Nummer.
+- **Beleg:** Prüfung im Sicherungstest über den echten Server, vor der Änderung rot.
+- **Status:** behoben, noch nicht veröffentlicht.

@@ -369,3 +369,12 @@ Von mir festgelegt:
 - Beim Öffnen der App erscheint „Heute“; beim Neuladen bleibt die Seite.
 - „Zähler ablesen“ und „Übergabe“ fragen bei mehreren Häusern, für welches Haus.
 - Am großen Bildschirm ändert sich nichts.
+
+## E-37 · Einmal ganz neu anfangen (2026-12-26)
+Anlass: „moeglichkeit alle eintraege zurueckzusetzen?“. Entschieden vom Eigentümer im Katalog: alles zurücksetzen, aber ohne Knopf in der App, nur einmalig mit Anleitung.
+
+Von mir festgelegt:
+- `scripts/leeren.cjs` macht aus einer heruntergeladenen Sicherung einen leeren Bestand. Eingespielt wird er mit der vorhandenen Funktion „Sicherung wiederherstellen“; der Server sichert vorher selbst.
+- **Bleibt:** Benutzer, Passwörter, Passkeys, Geräte, Einstellungen, eigene Briefvorlagen, Abläufe, Zusatzfelder, Verbraucherpreisindex, Finanzkategorien, gemeldete Ideen und Fehler.
+- **Bleibt nicht:** alles andere, auch der Bankzugang je Haus. Sonst bekäme das erste neue Haus den Zugang des alten.
+- Dokumentdateien bleiben auf dem Server liegen, in der App aber unsichtbar. Nur so führt der Weg zurück auch zu den Dokumenten.

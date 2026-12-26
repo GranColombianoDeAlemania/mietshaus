@@ -120,6 +120,60 @@ pruefe('Rotation: 14 neueste + je Monat eine', rest.length === 14 + monate.size 
 pruefe('Rotation: nichts älter als ein Jahr', rest.every((n) => n.slice(15, 22) >= '2025-10'), rest[0]);
 
 raw.close();
-fs.rmSync(ordner, { recursive: true, force: true });
-console.log(`Sicherungstest: ${richtig} Prüfungen richtig, ${falsch} falsch.`);
-process.exit(falsch ? 1 : 0);
+
+// ---------- 6. start again from nothing (E-37): download, empty, put in – through the real server ----------
+async function neustart() {
+  const { starten } = require('../server/server.cjs');
+  const { leeren } = require('./leeren.cjs');
+  const daten = path.join(ordner, 'server');
+  const s = await starten({ modus: 'server', daten, port: 0, geraet: { id: 'nas', name: 'NAS' } });
+  let keks = '';
+  const anfrage = async (pfad, json, roh) => {
+    const r = await fetch(s.url + pfad, { method: json || roh ? 'POST' : 'GET', headers: { Cookie: keks, 'X-Mietshaus': '1', ...(json ? { 'Content-Type': 'application/json' } : {}) }, body: json ? JSON.stringify(json) : roh });
+    keks = r.headers.get('set-cookie')?.split(';')[0] ?? keks;
+    return r;
+  };
+  const rufe = async (fn, ...args) => { const r = await anfrage('/api/call', { fn, args }); const j = await r.json(); if (!r.ok) throw new Error(j.fehler); return j.wert; };
+  await anfrage('/api/einrichten', { login: 'anna', name: 'Anna Test', passwort: 'geheim-genug-1' });
+  const haus = await rufe('neuesObjekt', { bezeichnung: 'Übungshaus', art: 'miete', plz: '10115', ort: 'Berlin' });
+  const einheit = await rufe('save', 'einheiten', { objekt_id: haus, nr: 1, bezeichnung: 'EG', art: 'Wohnung', wohnflaeche: 50 });
+  const person = await rufe('save', 'personen', { vorname: 'Test', nachname: 'Mieter' });
+  await rufe('save', 'mietverhaeltnisse', { einheit_id: einheit, person_id: person, beginn: '2026-01-01', kaltmiete_ct: 50000 });
+  await rufe('save', 'vorgaenge', { titel: 'Übungsaufgabe', objekt_id: haus, status: 'offen', prioritaet: 2 });
+  await rufe('setzeEinstellungen', { verwalter_name: 'Hausverwaltung Test', [`fints_${haus}`]: '{"blz":"00000000"}', mail_letzte_uid: '77' });
+  const quelle = path.join(ordner, 'Mietshaus-Sicherung-test.sqlite'), ziel = path.join(ordner, 'Mietshaus-leer-test.sqlite');
+  fs.writeFileSync(quelle, Buffer.from(await (await anfrage('/api/sicherung')).arrayBuffer()));
+  const vorher = fs.readFileSync(quelle);
+  pruefe('Neustart: ein Benutzer übernommen', leeren(quelle, ziel).benutzer === 1);
+  pruefe('Neustart: die Sicherung bleibt unverändert', vorher.equals(fs.readFileSync(quelle)));
+  wirft('Neustart: überschreibt keine Datei', () => leeren(quelle, ziel), /gibt es schon/);
+  const p = await (await anfrage('/api/sicherung/pruefen', null, fs.readFileSync(ziel))).json();
+  pruefe('Neustart: Server bietet keine alte Sicherung als neuere an', p.kennung && p.anderer_bestand && !p.neuere, JSON.stringify(p));
+  const r = await (await anfrage('/api/sicherung/einspielen', { kennung: p.kennung })).json();
+  pruefe('Neustart: der alte Stand ist gesichert', fs.existsSync(path.join(daten, 'sicherungen', r.vorher ?? '-')), JSON.stringify(r));
+  pruefe('Neustart: noch angemeldet, keine Häuser und Personen', (await rufe('objekte', 'miete')).length === 0 && (await rufe('personen')).length === 0);
+  const k = new DatabaseSync(path.join(daten, 'mietshaus.sqlite'), { readOnly: true });
+  const zahl = (t) => k.prepare(`SELECT count(*) AS n FROM "${t}"`).get().n;
+  pruefe('Neustart: Verträge, Buchungen, Aufgaben, Dokumente, Konten leer', ['mietverhaeltnisse', 'einheiten', 'buchungen', 'vorgaenge', 'dokumente', 'konten'].every((t) => zahl(t) === 0));
+  const e = Object.fromEntries(k.prepare('SELECT schluessel, wert FROM einstellungen').all().map((x) => [x.schluessel, x.wert]));
+  pruefe('Neustart: Einstellungen bleiben, der Bankzugang des alten Hauses nicht', e.verwalter_name === 'Hausverwaltung Test' && e.mail_letzte_uid === '77' && !(`fints_${haus}` in e), Object.keys(e).join(','));
+  k.close();
+  keks = '';
+  pruefe('Neustart: Anmeldung mit dem bisherigen Passwort', (await anfrage('/api/anmelden', { login: 'anna', passwort: 'geheim-genug-1' })).ok);
+  await rufe('neuesObjekt', { bezeichnung: 'Erstes echtes Haus', art: 'miete', plz: '10115', ort: 'Berlin' });
+  pruefe('Neustart: ein neues Haus lässt sich anlegen', (await rufe('objekte', 'miete')).length === 1);
+  // The way back: the state the server saved before.
+  const z = await (await anfrage(`/api/sicherung/pruefen?name=${encodeURIComponent(r.vorher)}`, {})).json();
+  const r2 = await (await anfrage('/api/sicherung/einspielen', { kennung: z.kennung })).json();
+  pruefe('F-149 zwei Wiederherstellungen kurz nacheinander überschreiben sich nicht', r2.vorher && r2.vorher !== r.vorher, r2.vorher);
+  // The login made after the restart is not in the old state: sign in again.
+  await anfrage('/api/anmelden', { login: 'anna', passwort: 'geheim-genug-1' });
+  pruefe('Neustart: der alte Stand lässt sich zurückholen', (await rufe('objekte', 'miete'))[0]?.bezeichnung === 'Übungshaus' && (await rufe('personen')).length === 1);
+  await s.stoppen?.();
+}
+
+neustart().catch((e) => pruefe('Neustart läuft durch', false, e.stack)).then(() => {
+  fs.rmSync(ordner, { recursive: true, force: true });
+  console.log(`Sicherungstest: ${richtig} Prüfungen richtig, ${falsch} falsch.`);
+  process.exit(falsch ? 1 : 0);
+});

@@ -107,7 +107,11 @@ function aufraeumen(ordner, jetzt = new Date()) {
 // current schema beside the database, so a file that cannot be opened never replaces it. If anything fails after the
 // old file was removed, the saved state is put back. schliessen/oeffnen close and reopen the app's connection.
 function einspielen({ quelle, dbFile, rawDb, geraet, schliessen, oeffnen }) {
-  const vorher = schreiben(rawDb, path.join(path.dirname(path.resolve(dbFile)), 'sicherungen', `Mietshaus-vor-Wiederherstellung-${stempel()}.sqlite`), geraet);
+  // Never over an existing backup (F-149): twice within a second, the second one would replace the very file being restored.
+  const basis = path.join(path.dirname(path.resolve(dbFile)), 'sicherungen', `Mietshaus-vor-Wiederherstellung-${stempel()}`);
+  let frei = `${basis}.sqlite`;
+  for (let n = 2; fs.existsSync(frei); n++) frei = `${basis}-${n}.sqlite`;
+  const vorher = schreiben(rawDb, frei, geraet);
   const neu = `${dbFile}.neu`;
   const weg = (basis) => { for (const s of ['', '-wal', '-shm']) fs.rmSync(basis + s, { force: true }); };
   const datenbankId = datenStand(rawDb).datenbank_id;

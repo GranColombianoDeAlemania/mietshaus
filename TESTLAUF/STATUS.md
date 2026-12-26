@@ -19,6 +19,7 @@
 - Release davor (2026-12-25): 0.40.0, Datenbank aus 0.39.0 geöffnet (Schema 70 unverändert) in Ordnung. Enthält: E-31 (wer macht welchen Schritt, Cockpit in drei Gruppen) mit F-112, F-136, F-137; E-32 (Aufrechnung, Erstattung, Protokoll speichert selbst) mit F-138 bis F-147.
 - Release davor (2026-12-25): 0.40.1, enthält F-148 (Grundsystem des Server-Images erneuert, npm entfernt). Sonst unverändert.
 - Neuester Release (2026-12-26): 0.41.0, Datenbank aus 0.40.1 geöffnet (Schema 70 auf 71) in Ordnung. Enthält: E-33 (Reparaturen selbst machen), E-34 (Übergaben löschen und ändern, Dokumente am Handy), E-35 (alle Häuser zuerst, Handy-Fehler), E-36 (Handy-App neu geordnet).
+- Noch nicht veröffentlicht: F-149 (Sicherung vor Wiederherstellung wird nie überschrieben). E-37: Werkzeug `scripts/leeren.cjs`, nicht Teil der App.
 
 ## Nächste Schritte
 1. Runde 2: Hintergrundjobs gegen laufende Anfragen – Doppelanlagen, Kontext
