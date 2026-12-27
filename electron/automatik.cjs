@@ -23,7 +23,7 @@ const plusMonateTag = (iso, n) => {
 const euro = (ct) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format((ct ?? 0) / 100);
 const { datumDe } = require('./zeit.cjs');
 
-module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, ka, einstellungen }) {
+module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, ka, en, einstellungen }) {
   const einst = () => einstellungen();
 
   // Monthly charges up to the current month for all objects. Starts with the month automation was switched on,
@@ -66,6 +66,8 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
     const r = sollstellungAutomatisch();
     // Duties of the houses: a case once the lead time of the next date has begun.
     try { r.pflichten = pf ? pf.pflichtVorgaenge() : 0; } catch (e) { console.error('Pflichten', e); }
+    // Tasks for missing master data are done once the entry is there (E-38).
+    try { r.einrichtung = en ? en.einrichtungAbgleichen() : 0; } catch (e) { console.error('Fehlende Angaben', e); }
     // Recurring expenses paid by direct debit without a bank statement in the program: booked on their day.
     try { r.dauerausgaben = da ? da.dauerausgabenBuchen() : 0; } catch (e) { console.error('Dauerausgaben', e); }
     // Applicants turned down are deleted six months later, as the self-disclosure promises (GDPR, Art. 5 and 17).
@@ -414,7 +416,7 @@ module.exports = function automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw,
     const n = (sql, ...p) => get(sql, ...p).n;
     const schritte = [
       { punkt: 'verwalter', text: 'Eigene Absenderdaten eintragen (stehen auf allen Briefen)', fertig: !!e.verwalter_name, ziel: { seite: 'einstellungen' } },
-      { punkt: 'objekt', text: 'Erstes Haus anlegen', fertig: n('SELECT count(*) AS n FROM objekte') > 0, ziel: { seite: 'objekte', aktion: 'neues-objekt' } },
+      { punkt: 'objekt', text: 'Erstes Haus anlegen', fertig: n('SELECT count(*) AS n FROM objekte') > 0, ziel: { seite: 'anlegen', aktion: 'anlegen' } },
       { punkt: 'einheiten', text: 'Einheiten mit Wohnfläche erfassen', fertig: n('SELECT count(*) AS n FROM einheiten') > 0 && !n(`SELECT count(*) AS n FROM einheiten WHERE (wohnflaeche IS NULL OR wohnflaeche = 0) AND coalesce(art, 'Wohnung') NOT IN ('Garage', 'Stellplatz', 'Keller')`), ziel: { seite: 'einheiten' } },
       { punkt: 'personen', text: 'Mieter und Eigentümer ins Adressbuch aufnehmen', fertig: n('SELECT count(*) AS n FROM personen') > 0, ziel: { seite: 'personen', aktion: 'neue-person' } },
       { punkt: 'vertraege', text: 'Mietverhältnisse bzw. Eigentum zuordnen', fertig: n('SELECT (SELECT count(*) FROM mietverhaeltnisse) + (SELECT count(*) FROM eigentum) AS n') > 0, ziel: { seite: 'vertraege' } },

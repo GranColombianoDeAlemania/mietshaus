@@ -4150,6 +4150,252 @@ async function postfach() {
   gleich('F-143 Versand: SSL am falschen Port', /Verschlüsselung und Port passen/.test(await mit({ faehig: AUTH }, 'ssl')), true);
 }
 
+// ---------- E-38: the assistant for new houses and units ----------
+{
+  const ortszeit = require('../electron/zeit.cjs');
+  const r = open(':memory:');
+  const t = api(r);
+  t.setzeEinstellungen({ bundesland: 'BE', auto_soll_ab: '2020-01' }); // charging was switched on long before the take-over
+  const J = Number(ortszeit.heute().slice(0, 4)), M = Number(ortszeit.heute().slice(5, 7)), S = `${J}-01-01`;
+  const soll = (typ, v) => r.prepare(`SELECT b.monat, sum(b.betrag_ct) AS s FROM buchungen b WHERE b.soll_id = ? AND b.art = 'soll' GROUP BY b.monat ORDER BY b.monat`).all(t.kontoVon(typ, v).id);
+  const saldo = (ob, nr) => r.prepare(`SELECT coalesce(sum(CASE WHEN b.soll_id = k.id THEN b.betrag_ct ELSE -b.betrag_ct END), 0) AS s FROM konten k LEFT JOIN buchungen b ON k.id IN (b.soll_id, b.haben_id) WHERE k.objekt_id = ? AND k.nr = ?`).get(ob, nr).s;
+  const vertrag = (e) => r.prepare('SELECT * FROM mietverhaeltnisse WHERE einheit_id = ?').get(e);
+  const brief = Number(r.prepare(`INSERT INTO dokumente (datei, name, titel, status) VALUES ('mietvertrag-test.pdf', 'mietvertrag-test.pdf', 'Mietvertrag', 'postfach')`).run().lastInsertRowid);
+
+  const x = {
+    objekt: { bezeichnung: 'Birkenweg 4', art: 'miete', strasse: 'Birkenweg 4', plz: '10115', ort: 'Berlin' }, bestand: true, stichtag: S, kontostand_ct: 512345,
+    einheiten: [
+      { bezeichnung: 'EG links', art: 'Wohnung', wohnflaeche: 60, nutzung: 'mieter', person: { anrede: 'Frau', vorname: 'Mia', nachname: 'Muster' },
+        vertrag: { beginn: '2019-05-01', kaltmiete_ct: 60000, bk_vz_ct: 15000, kaution_ct: 165000 }, erhoehung: { ab: `${J - 2}-03-01`, vorher_ct: 55000 }, kaution: { gezahlt_ct: 165000, datum: '2019-05-01' }, rueckstand_ct: 20000 },
+      { bezeichnung: 'EG rechts', art: 'Wohnung', wohnflaeche: 55, nutzung: 'mieter', person: { vorname: 'Ole', nachname: 'Probe' }, vertrag: { beginn: '2021-02-01', kaltmiete_ct: 50000, bk_vz_ct: 10000 }, rueckstand_ct: -5000 },
+      { bezeichnung: 'OG', art: 'Wohnung', nutzung: 'mieter', person: { firma: 'Test GmbH' }, vertrag: { beginn: `${J - 1}-11-01`, kaltmiete_ct: 70000 }, alles: true, rueckstand_ct: 99900 },
+      { bezeichnung: 'Garage', art: 'Garage', nutzung: 'mieter', person: { anrede: 'Frau', vorname: 'Mia', nachname: 'Muster' }, vertrag: { beginn: '2019-05-01', sonstiges_ct: 5000 } },
+      { bezeichnung: 'DG', art: 'Wohnung', wohnflaeche: 40, nutzung: 'leer' },
+    ],
+    zaehler: [{ einheit: 0, art: 'kaltwasser', nummer: 'KW-1', stand: 123.4 }, { einheit: null, art: 'strom', nummer: 'ST-1' }],
+    versicherungen: [{ art: 'Wohngebäude', gesellschaft: 'Test-Versicherung', beitrag_ct: 120000 }],
+    darlehen: [{ bank: 'Testbank', betrag_ct: 10000000, zinssatz: 2, rate_ct: 50000, erste_rate: `${J}-01-30` }],
+    dokumente: [{ id: brief, einheit: 0, typ: 'Mietvertrag' }],
+  };
+  const e = t.anlegenSpeichern(x), ob = e.objekt_id;
+  const [v1, v2, v3, v4] = e.einheiten.slice(0, 4).map(vertrag);
+  gleich('E-38 Bestand: 5 Einheiten, 4 Verträge, Nummern der Reihe nach', [e.einheiten.length, e.vertraege, t.einheiten(ob).map((y) => y.nr)], [5, 4, [1, 2, 3, 4, 5]]);
+  gleich('E-38 Bestand: gebucht wird erst ab dem Stichtag, auch wenn die Automatik älter ist', [soll('miete', v1.id)[0].monat, soll('miete', v1.id).length], [`${J}-01`, M]);
+  gleich('E-38 Bestand: aktuelle Miete im Soll', soll('miete', v1.id)[0].s, 75000);
+  gleich('E-38 letzte Erhöhung als eigene Anpassung, Vertrag behält die Miete davor', [v1.kaltmiete_ct, t.betraege('miete', v1.id, S).kaltmiete_ct], [55000, 60000]);
+  gleich('E-38 alle Zahlungen liegen vor: ab Vertragsbeginn gebucht, kein Übertrag', [soll('miete', v3.id)[0].monat, soll('miete', v3.id).length, t.kontoVon('miete', v3.id) && saldo(ob, t.kontoVon('miete', v3.id).nr)], [`${J - 1}-11`, M + 2, 70000 * (M + 2)]);
+  gleich('E-38 Rückstand und Guthaben als Anfangsstand', [saldo(ob, t.kontoVon('miete', v1.id).nr) - 75000 * M, saldo(ob, t.kontoVon('miete', v2.id).nr) - 60000 * M], [20000, -5000]);
+  const op = t.offenePosten(ob).find((y) => y.konto.id === t.kontoVon('miete', v1.id).id);
+  gleich('E-38 der Rückstand steht bei den offenen Posten', !!op && JSON.stringify(op).includes('Rückstand bei Übernahme'), true);
+  gleich('E-38 Hauskonto: Anfangsstand am Tag vor der ersten Buchung', [saldo(ob, 1200), r.prepare(`SELECT datum FROM buchungen WHERE text = 'Anfangsstand Hauskonto'`).get().datum], [512345, `${J - 1}-10-31`]);
+  gleich('E-38 Anfangsstände sind weder Einnahme noch Kosten', r.prepare(`SELECT count(*) AS n FROM buchungen b JOIN konten s ON s.id = b.soll_id JOIN konten h ON h.id = b.haben_id WHERE b.beleg = 'AB' AND (s.klasse IN ('kosten', 'einnahme') OR h.klasse IN ('kosten', 'einnahme'))`).get().n, 0);
+  gleich('E-38 Kaution eingegangen', r.prepare('SELECT b.betrag_ct, b.datum FROM kautionsbewegungen b JOIN kautionen k ON k.id = b.kaution_id WHERE k.vertrag_id = ?').get(v1.id), { betrag_ct: 165000, datum: '2019-05-01' });
+  gleich('E-38 dieselbe Mieterin für Wohnung und Garage ist eine Person', [v1.person_id === v4.person_id, r.prepare('SELECT count(*) AS n FROM personen').get().n], [true, 3]);
+  gleich('E-38 Zähler mit Stand am Stichtag', r.prepare('SELECT z.nummer, z.einheit, s.stand, s.datum FROM zaehler z LEFT JOIN zaehlerstaende s ON s.zaehler_id = z.id WHERE z.objekt_id = ? ORDER BY z.id').all(ob),
+    [{ nummer: 'KW-1', einheit: 'm³', stand: 123.4, datum: S }, { nummer: 'ST-1', einheit: 'kWh', stand: null, datum: null }]);
+  gleich('E-38 Versicherung und Darlehen am Haus', [t.liste('versicherungen').length, t.darlehenListe(ob).length], [1, 1]);
+  gleich('E-38 der Mietvertrag ist bei Einheit und Mieterin abgelegt', (({ status, typ, objekt_id, einheit_id, person_id }) => [status, typ, objekt_id, einheit_id, person_id])(t.dokument(brief)), ['abgelegt', 'Mietvertrag', ob, e.einheiten[0], v1.person_id]);
+
+  // A later change of the contract, the hourly run and the check report respect the cut-off date.
+  t.save('mietverhaeltnisse', { id: v1.id, bk_vz_ct: 16000 });
+  t.automatikLauf();
+  gleich('E-38 auch nach Änderung und stündlichem Lauf keine Sollstellung vor dem Stichtag', soll('miete', v1.id).map((y) => y.monat)[0], `${J}-01`);
+  gleich('E-38 Prüfbericht vermisst keine Monate vor dem Stichtag', t.pruefbericht().punkte.filter((p) => /Sollstellung/.test(p.text) && /20(19|2[0-4])/.test(p.text)).map((p) => p.text), []);
+
+  // What is missing, as a list and as tasks.
+  const offen = () => t.einrichtungStand(ob).offen.map((f) => f.key);
+  gleich('E-38 Fehlt noch: was nicht eingegeben wurde', offen(), ['konto', 'baujahr', 'kauf', 'nk', 'flaeche', 'erhoehung', 'kontakt', 'mietvertrag']);
+  gleich('E-38 Fehlt noch: führt zur Einheit', t.einrichtungStand(ob).offen.find((f) => f.key === 'flaeche').links, [{ text: 'OG', ziel: { einheit: e.einheiten[2] } }]);
+  gleich('E-38 Aufgaben mit Termin, nicht doppelt', [t.einrichtungAufgaben(ob, ['baujahr', 'flaeche', 'kontakt']), t.einrichtungAufgaben(ob, ['baujahr', 'flaeche'])], [3, 0]);
+  const aufgabe = (titel) => r.prepare('SELECT status, faellig FROM vorgaenge WHERE objekt_id = ? AND titel LIKE ?').get(ob, `${titel}%`);
+  gleich('E-38 die Aufgabe hat einen Termin', [aufgabe('Baujahr').status, aufgabe('Baujahr').faellig > ortszeit.heute()], ['offen', true]);
+  t.save('objekte', { id: ob, baujahr: 1965 });
+  t.automatikLauf();
+  gleich('E-38 nachgetragen: Aufgabe ist erledigt, Eintrag ist weg', [aufgabe('Baujahr').status, aufgabe('Wohnfläche').status, offen().includes('baujahr')], ['erledigt', 'offen', false]);
+  t.einrichtungEntfaellt(ob, 'kontakt');
+  gleich('E-38 „Trifft nicht zu“ schließt auch die Aufgabe', [offen().includes('kontakt'), aufgabe('E-Mail').status, t.einrichtungStand(ob).entfaellt], [false, 'erledigt', 1]);
+  t.einrichtungEntfaellt(ob, null);
+  gleich('E-38 Ausgeblendetes lässt sich zurückholen', offen().includes('kontakt'), true);
+
+  // Service charges settled before Mietshaus.
+  const { nkFaellig } = require('../electron/buchhaltung.cjs');
+  const g = (sql, ...p) => r.prepare(sql).get(...p);
+  t.save('objekte', { id: ob, nk_abgerechnet_bis: `${J - 1}-12-31` });
+  gleich('E-38 abgerechnet bis: die nächste Abrechnung ist das Jahr danach', nkFaellig(g, ob, `${J + 1}-02-01`)?.von ?? null, `${J}-01-01`);
+
+  // Units added to the house later.
+  const n = t.anlegenSpeichern({ objekt_id: ob, bestand: false, einheiten: [{ bezeichnung: 'Stellplatz 1', art: 'Stellplatz', nutzung: 'leer' }] });
+  gleich('E-38 Einheit in bestehendem Haus: Nummer läuft weiter, kein zweites Haus', [t.einheiten(ob).at(-1).nr, n.objekt_id, t.liste('objekte').length], [6, ob, 1]);
+
+  // Nothing is half saved.
+  const vorher = [t.liste('objekte').length, r.prepare('SELECT count(*) AS n FROM personen').get().n];
+  const kaputt = (y) => fehlerVon(() => t.anlegenSpeichern({ ...x, dokumente: [], ...y }));
+  gleich('E-38 Mieter ohne Beginn: verständliche Meldung', kaputt({ einheiten: [x.einheiten[0], { bezeichnung: 'X', nutzung: 'mieter', person: { nachname: 'Neu' }, vertrag: {} }] }), 'X: Bitte den Beginn eintragen.');
+  gleich('E-38 Stichtag in der Zukunft', /Zukunft/.test(kaputt({ stichtag: `${J + 1}-02-01` })), true);
+  gleich('E-38 Haus ohne Namen', /Namen/.test(kaputt({ objekt: { art: 'miete' } })), true);
+  gleich('E-38 nach einem Fehler bleibt nichts zurück', [t.liste('objekte').length, r.prepare('SELECT count(*) AS n FROM personen').get().n], vorher);
+
+  // A new house: no cut-off date, charged from the start of the contract.
+  const neu = t.anlegenSpeichern({ objekt: { bezeichnung: 'Neubau 1', art: 'miete' }, bestand: false, einheiten: [{ bezeichnung: 'W1', nutzung: 'mieter', person: { nachname: 'Neumann' }, vertrag: { beginn: S, kaltmiete_ct: 80000 } }] });
+  gleich('E-38 neues Haus: ab Vertragsbeginn, ohne Stichtag', [soll('miete', vertrag(neu.einheiten[0]).id).length, vertrag(neu.einheiten[0]).soll_ab, neu.offen.some((f) => f.key === 'kontostand')], [M, null, false]);
+
+  // Locked books.
+  t.setzeEinstellungen({ festgeschrieben_bis: `${J - 1}-12-31` });
+  const fest = t.anlegenSpeichern({ ...x, dokumente: [], objekt: { ...x.objekt, bezeichnung: 'Fest' } });
+  gleich('E-38 festgeschriebenes Vorjahr: Anfangsstand am Stichtag, alles andere ab dann', [r.prepare(`SELECT DISTINCT datum FROM buchungen WHERE objekt_id = ? AND beleg = 'AB'`).all(fest.objekt_id).map((y) => y.datum), fest.hinweise.length, soll('miete', vertrag(fest.einheiten[2]).id)[0].monat], [[S], 1, `${J}-01`]);
+  gleich('E-38 Stichtag im festgeschriebenen Zeitraum', /festgeschrieben/.test(kaputt({ stichtag: `${J - 1}-06-01` })), true);
+
+  // Community of owners: reserve, monthly contributions, and its own world.
+  const w = t.anlegenSpeichern({ objekt: { bezeichnung: 'WEG Birke', art: 'weg' }, bestand: true, stichtag: S, kontostand_ct: 100000, ruecklage_ct: 2500000,
+    einheiten: [{ bezeichnung: 'WE 1', mea: 500, nutzung: 'eigentuemer', person: { nachname: 'Eigen' }, vertrag: { beginn: '2018-01-01', hausgeld_ct: 30000, ruecklage_ct: 5000 }, rueckstand_ct: 7000 }] });
+  gleich('E-38 WEG: Rücklage auf Bankkonto und als Rücklage', [saldo(w.objekt_id, 1210), saldo(w.objekt_id, 30000)], [2500000, -2500000]);
+  const ev = r.prepare('SELECT * FROM eigentum WHERE einheit_id = ?').get(w.einheiten[0]);
+  gleich('E-38 WEG: Hausgeld ab dem Stichtag, Rückstand dazu', [soll('weg', ev.id).length, soll('weg', ev.id)[0].monat], [M, `${J}-01`]);
+  gleich('E-38 WEG: ein Mieter gehört nicht in die WEG', /Eigentümer/.test(fehlerVon(() => t.anlegenSpeichern({ objekt_id: w.objekt_id, einheiten: [{ bezeichnung: 'WE 2', nutzung: 'mieter', person: { nachname: 'A' }, vertrag: { beginn: S } }] }))), true);
+  gleich('E-38 WEG: fehlende Angaben der WEG', ['verwalter', 'mea', 'ruecklage'].map((k) => w.offen.some((f) => f.key === k)), [true, false, false]);
+  const nochmal = fehlerVon(() => t.anfangsstandBuchen(w.objekt_id, 'giro', S, 5));
+  gleich('E-38 Anfangsstand nur einmal', /schon ein Anfangsstand/.test(nochmal), true);
+
+  kontextSetzen(r, { welt: 'privat', begrenzt: 'privat' });
+  gleich('E-38 Zugang nur zu Privat: nichts an der WEG', ['einrichtungStand', 'einrichtungAufgaben', 'einrichtungEntfaellt', 'anfangsstandBuchen'].map((f) => fehlerVon(() => t[f](w.objekt_id, 'giro', S, 1)) !== 'kein Fehler'), [true, true, true, true]);
+  gleich('E-38 … auch keine Einheit in der WEG und keine neue WEG', [{ objekt_id: w.objekt_id }, { objekt: { bezeichnung: 'WEG 2', art: 'weg' } }].map((y) => fehlerVon(() => t.anlegenSpeichern({ ...y, einheiten: [{ bezeichnung: 'WE 9', nutzung: 'leer' }] })) !== 'kein Fehler'), [true, true]);
+  kontextSetzen(r, { welt: null, begrenzt: null });
+}
+
+// ---------- E-38: values out of leases, deeds, policies, loans and WEG papers (all texts invented) ----------
+{
+  const { stammdatenLesen } = require('../electron/stammdatenlesen.cjs');
+  const werte = (text, art) => { const x = stammdatenLesen(text, art); return { ...Object.fromEntries(Object.entries(x.felder).map(([k, v]) => [k, v.wert])), unterlage: x.art }; };
+  const miete = `Mietvertrag für Wohnraum
+
+zwischen
+Herrn Paul Beispiel, Gartenstraße 9, 10115 Berlin
+- nachfolgend Vermieter genannt -
+und
+Frau Mia Muster und Herrn Jan Muster, zurzeit Altweg 3, 20095 Hamburg
+- nachfolgend Mieter genannt -
+
+§ 1 Mieträume
+Vermietet wird die Wohnung im Hause Birkenweg 4, 10115 Berlin, 2. Obergeschoss links,
+bestehend aus 3 Zimmern, Küche, Bad. Die Wohnfläche beträgt ca. 72,50 m².
+§ 2 Mietzeit
+Das Mietverhältnis beginnt am 01.05.2019 und läuft auf unbestimmte Zeit.
+§ 3 Miete
+Die Grundmiete beträgt monatlich 1.050,00 EUR
+Vorauszahlung auf die Betriebskosten 160,00 EUR
+Vorauszahlung auf Heizkosten und Warmwasser 95,00 EUR
+Stellplatzmiete 40,00 EUR
+\f§ 7 Kaution
+Der Mieter leistet eine Kaution in Höhe von drei Monatsmieten,
+das sind 3.150,00 EUR, zahlbar in drei Raten.
+Die Wohnung wird von 2 Personen bewohnt.`;
+  gleich('E-38 Mietvertrag gelesen', werte(miete), { strasse: 'Birkenweg 4', plz: '10115', ort: 'Berlin', bezeichnung: '2. Obergeschoss links', wohnflaeche: 72.5, zimmer: 3,
+    person: { anrede: 'Frau', vorname: 'Mia', nachname: 'Muster' }, person2: { anrede: 'Herr', vorname: 'Jan', nachname: 'Muster' }, beginn: '2019-05-01',
+    kaltmiete_ct: 105000, hk_vz_ct: 9500, bk_vz_ct: 16000, sonstiges_ct: 4000, kaution_ct: 315000, personen_anzahl: 2, unterlage: 'mietvertrag' });
+  gleich('E-38 Fundstelle: Seite, Zeile und Wort', stammdatenLesen(miete).felder.kaution_ct.ort, { seite: 2, zeile: 'das sind 3.150,00 EUR, zahlbar in drei Raten.', wort: '3.150,00 EUR' });
+  gleich('E-38 Mietvertrag als Formular (Beschriftung und Wert getrennt)', werte(`WOHNUNGSMIETVERTRAG
+Vermieter: Beispiel Haus GmbH
+Mieter: Ole Probe
+Mietobjekt: Lindenstr. 12, 50667 Köln
+Lage: EG rechts
+Wohnfläche: 55 qm
+Mietbeginn
+1. Februar 2021
+Nettokaltmiete: 500,00 €
+Nebenkosten: 100 €
+Kaution: 1.500 €
+Der Verbraucherpreisindex wird vereinbart.`), { strasse: 'Lindenstr. 12', plz: '50667', ort: 'Köln', bezeichnung: 'EG rechts', wohnflaeche: 55, person: { vorname: 'Ole', nachname: 'Probe' }, beginn: '2021-02-01',
+    kaltmiete_ct: 50000, bk_vz_ct: 10000, kaution_ct: 150000, unterlage: 'mietvertrag' });
+  gleich('E-38 Indexmiete wird gemeldet, nicht geraten', /Indexmiete/.test(stammdatenLesen('Mietvertrag\nEs gilt der Verbraucherpreisindex').hinweise[0]), true);
+  gleich('E-38 Kaufvertrag gelesen', werte(`Grundstückskaufvertrag
+UR-Nr. 123/2026 des Notars Dr. Test
+Kaufgegenstand ist das Grundstück
+Birkenweg 4, 10115 Berlin, bebaut mit einem Mehrfamilienhaus, Baujahr 1965.
+Der Kaufpreis beträgt 1.250.000,00 EUR.
+Der Gebäudeanteil beträgt 75 %.
+Besitz, Nutzen und Lasten gehen am 01.07.2026 auf den Käufer über.`), { strasse: 'Birkenweg 4', plz: '10115', ort: 'Berlin', kaufpreis_ct: 125000000, kaufdatum: '2026-07-01', gebaeudeanteil: 75, baujahr: 1965, unterlage: 'kauf' });
+  gleich('E-38 Versicherungsschein gelesen', werte(`Muster Versicherung AG
+Versicherungsschein zur Wohngebäudeversicherung
+Versicherungsschein-Nr.: WG 123.456-78
+Versicherungsort: Birkenweg 4, 10115 Berlin
+Jahresbeitrag inkl. Versicherungsteuer 1.234,56 EUR
+Hauptfälligkeit 01.01.2027
+Ablauf 01.01.2028`), { art: 'Wohngebäude', gesellschaft: 'Muster Versicherung AG', police: 'WG 123.456-78', beitrag_ct: 123456, faellig: '2027-01-01', ablauf: '2028-01-01', strasse: 'Birkenweg 4', plz: '10115', ort: 'Berlin', unterlage: 'versicherung' });
+  gleich('E-38 Darlehensvertrag gelesen', werte(`Volksbank Musterstadt eG
+Immobiliar-Darlehensvertrag
+Darlehensnummer: 4711 0815 01
+Nennbetrag des Darlehens: 800.000,00 EUR
+Gebundener Sollzinssatz 3,45 % p. a.
+Effektiver Jahreszins 3,51 %
+Anfängliche Tilgung 2,00 %
+Monatliche Rate 3.633,33 EUR
+Erste Rate am 30.08.2026
+Sollzinsbindung bis 30.07.2036`), { bank: 'Volksbank Musterstadt eG', vertragsnr: '4711 0815 01', betrag_ct: 80000000, zinssatz: 3.45, rate_ct: 363333, tilgung_satz: 2, erste_rate: '2026-08-30', zinsbindung_bis: '2036-07-30', unterlage: 'darlehen' });
+  const plan = stammdatenLesen(`Wirtschaftsplan 2026
+WEG Birkenweg 4, 10115 Berlin
+Einheit   MEA   Fläche   Hausgeld   davon Rücklage
+WE 1   Eigen   125/1.000   72,50 m²   310,00   45,00
+WE 2   Muster   98,5/1.000   58,00 m²   255,50   35,10
+Garage 1   10/1.000   25,00
+Stand der Erhaltungsrücklage 48.500,00 EUR`);
+  gleich('E-38 Wirtschaftsplan: alle Einheiten der Tabelle', plan.einheiten.map(({ ort, ...e }) => e), [{ bezeichnung: 'WE 1', mea: 125, wohnflaeche: 72.5, hausgeld_ct: 31000, ruecklage_ct: 4500 },
+    { bezeichnung: 'WE 2', mea: 98.5, wohnflaeche: 58, hausgeld_ct: 25550, ruecklage_ct: 3510 }, { bezeichnung: 'Garage 1', mea: 10, hausgeld_ct: 2500 }]);
+  gleich('E-38 Wirtschaftsplan: Rücklage und Anschrift', [plan.art, plan.felder.ruecklage_stand_ct?.wert, plan.felder.strasse?.wert], ['weg', 4850000, 'Birkenweg 4']);
+  gleich('E-38 eine Rechnung ist keine dieser Unterlagen', stammdatenLesen('Rechnung Nr. 12\nMüller Haustechnik GmbH\nGesamtbetrag 119,00 EUR\nReparatur Wohnung Mieter Muster').art, null);
+  gleich('E-38 leerer oder kaputter Text', [stammdatenLesen(null).art, stammdatenLesen('', 'mietvertrag').felder, stammdatenLesen('Mietvertrag\n'.repeat(20000)).art], [null, {}, 'mietvertrag']);
+}
+
+// ---------- E-38: papers from the inbox and the draft of the assistant ----------
+{
+  const r = open(':memory:'), t = api(r);
+  const text = `Mietvertrag über Wohnraum
+Mieterin: Frau Mia Muster
+Die Wohnung im Hause Birkenweg 4, 10115 Berlin, 2. Obergeschoss links
+Wohnfläche: 72,50 m²
+Das Mietverhältnis beginnt am 01.05.2019
+Die Nettokaltmiete beträgt monatlich 550,00 EUR`;
+  const lege = (titel, tx, welt, status = 'postfach') => Number(r.prepare(`INSERT INTO dokumente (titel, name, datei, text, status, welt, analyse) VALUES (?, ?, ?, ?, ?, ?, 'fertig')`).run(titel, titel, `${titel}.pdf`, tx, status, welt).lastInsertRowid);
+  const privat = lege('Vertrag', text, 'privat'), rechnung = lege('Rechnung', 'Rechnung Nr. 12\nGesamtbetrag 119,00 EUR', 'privat'), weg = lege('Plan', 'Wirtschaftsplan 2026\nWEG Birkenweg 4', 'weg');
+  lege('Abgelegt', text, 'privat', 'abgelegt');
+  kontextSetzen(r, { welt: 'privat' });
+  gleich('E-38 Unterlagen: Postfach der eigenen Welt mit erkannter Art, Text bleibt auf dem Server', t.anlegenUnterlagen().map((d) => [d.id, d.art, d.text]), [[rechnung, null, true], [privat, 'mietvertrag', true]]);
+  gleich('E-38 Angaben eines Dokuments', (({ art, felder }) => [art, felder.kaltmiete_ct?.wert, felder.person?.wert.nachname])(t.dokumentAngaben(privat)), ['mietvertrag', 55000, 'Muster']);
+  gleich('E-38 Dokument der anderen Welt bleibt zu', fehlerVon(() => t.dokumentAngaben(weg)) !== 'kein Fehler', true);
+  kontextSetzen(r, { welt: null });
+}
+{
+  const ap = oberflaechenModul('src/api.ts', ['parseZahl', 'parseCent', 'datum']);
+  const a = oberflaechenModul('src/anlegen.ts', ['personAusName', 'restschuld', 'uebernehmen', 'neuerEntwurf', 'kopie', 'maengel', 'alsAufruf', 'buecherAb', 'monatsersterNach', 'gleicheAnschrift', 'vortagText'],
+    { ...ap, heute: () => '2026-06-15', sessionStorage: { getItem: () => null } });
+  gleich('E-38 Name wird Person', ['Mia Muster', 'Muster, Mia', 'Frau Dr. Mia von Muster', 'Muster Bau GmbH', 'Muster', ' '].map((n) => a.personAusName(n)),
+    [{ vorname: 'Mia', nachname: 'Muster' }, { vorname: 'Mia', nachname: 'Muster' }, { anrede: 'Frau', titel: 'Dr.', vorname: 'Mia', nachname: 'von Muster' }, { anrede: 'Firma', firma: 'Muster Bau GmbH' }, { vorname: '', nachname: 'Muster' }, null]);
+  // 100.000 € at 3 %, 500 € a month: 250,00 interest leaves 99.750,00; then 249,38 interest leaves 99.499,38.
+  gleich('E-38 Restschuld nach zwei Raten', a.restschuld(10000000, 3, 50000, null, '2025-11-15', '2026-01-01'), { rest_ct: 9949938, erste_rate: '2026-01-15' });
+  gleich('E-38 erste Rate erst ab Stichtag: Betrag bleibt; Monatsende passt sich an', [a.restschuld(10000000, 3, 50000, null, '2026-01-31', '2026-01-01'), a.restschuld(10000000, 3, 50000, null, '2025-12-31', '2026-02-01').erste_rate], [null, '2026-02-28']);
+  gleich('E-38 Kauf mitten im Monat: Bücher ab dem nächsten Ersten', ['2026-03-01', '2026-03-02', '2025-12-15'].map(a.monatsersterNach), ['2026-03-01', '2026-04-01', '2026-01-01']);
+  gleich('E-38 gleiche Anschrift trotz anderer Schreibweise', [a.gleicheAnschrift({ strasse: 'Lindenstr. 5', plz: '10115' }, { strasse: 'Lindenstraße 5' }), a.gleicheAnschrift({ strasse: 'Lindenstraße 5' }, { strasse: 'Lindenstraße 6' }), a.gleicheAnschrift({}, {})], [true, false, false]);
+  let e = { ...a.neuerEntwurf('miete'), bestand: true };
+  gleich('E-38 Stichtag ist zuerst der Jahresbeginn', e.stichtag, '2026-01-01');
+  e = a.uebernehmen(e, { id: 7, titel: 'Vertrag' }, 'mietvertrag', { bezeichnung: '2. OG links', name: 'Mia Muster', beginn: '2019-05-01', kaltmiete: '550,00', bk: '120,00', strasse: 'Birkenweg 4', plz: '10115', ort: 'Berlin' }, null);
+  gleich('E-38 Mietvertrag füllt die leere Zeile und die Anschrift', [e.einheiten.length, e.einheiten[0].name, e.haus.strasse, e.dokumente[0].einheit], [1, 'Mia Muster', 'Birkenweg 4', 1]);
+  e = a.uebernehmen(e, { id: 8, titel: 'Vertrag 2' }, 'mietvertrag', { bezeichnung: 'EG', name: 'Ben Beispiel', beginn: '2026-03-01', kaltmiete: '600,00', strasse: 'Anderer Weg 1' }, null);
+  gleich('E-38 zweiter Vertrag: neue Zeile, Anschrift bleibt', [e.einheiten.length, e.haus.strasse], [2, 'Birkenweg 4']);
+  e = a.uebernehmen(e, { id: 9, titel: 'Nachtrag' }, 'mietvertrag', { bezeichnung: '2. Obergeschoss links', kaltmiete: '580,00' }, null);
+  gleich('E-38 gleiche Wohnung anders geschrieben: dieselbe Zeile, Leeres überschreibt nichts', [e.einheiten.length, e.einheiten[0].kaltmiete, e.einheiten[0].name], [2, '580,00', 'Mia Muster']);
+  const k = a.kopie(e.einheiten[0], 9);
+  gleich('E-38 Zeile kopieren: ohne Mieter, Nummer zählt weiter', [k.bezeichnung, k.name, k.kaltmiete], ['3. Obergeschoss links', undefined, '580,00']);
+  gleich('E-38 nichts Wichtiges fehlt', a.maengel(e), []);
+  gleich('E-38 vermietet ohne Mieter, ohne Beginn', a.maengel({ ...e, einheiten: [{ key: 1, bezeichnung: 'EG', nutzung: 'mieter' }, { key: 2, bezeichnung: 'OG', nutzung: 'mieter', name: 'A B' }] }).map((m) => m.schritt + m.text.slice(0, 11)), ['2EG: Mieter f', '2OG: Beginn f'].map((x) => x.slice(0, 12)));
+  const mit = { ...e, kontostand: '5.123,45', einheiten: [{ ...e.einheiten[0], alles: true, rueckstand: '99,00' }, e.einheiten[1]], zaehler: [{ einheit: String(e.einheiten[1].key), art: 'strom', nummer: 'S-1', stand: '1234,5' }, { einheit: '', art: 'strom' }] };
+  const x = a.alsAufruf(mit);
+  gleich('E-38 Aufruf: alles seit Beginn heißt kein Rückstand, Bücher ab Vertragsbeginn', [x.einheiten[0].alles, x.einheiten[0].rueckstand_ct, a.buecherAb(mit), a.vortagText(a.buecherAb(mit))], [true, 0, '2019-05-01', '30.04.2019']);
+  gleich('E-38 Aufruf: Zähler bei der richtigen Einheit, leere Zeilen fallen weg', x.zaehler, [{ einheit: 1, art: 'strom', nummer: 'S-1', stand: 1234.5 }]);
+  gleich('E-38 Aufruf: Dokumente bei ihrer Einheit', x.dokumente.map((d) => [d.id, d.einheit, d.typ]), [[7, 0, 'Mietvertrag'], [8, 1, 'Mietvertrag'], [9, 0, 'Mietvertrag']]);
+  const t = api(open(':memory:'));
+  const erg = t.anlegenSpeichern({ ...x, stichtag: '2026-01-01', dokumente: [], einheiten: [{ ...x.einheiten[0], alles: false }, x.einheiten[1]], aufgaben: true });
+  gleich('E-38 der Entwurf lässt sich speichern, fehlende Angaben werden Aufgaben', [erg.einheiten.length, erg.vertraege, erg.offen.length > 0 && t.einrichtungStand(erg.objekt_id).offen.every((f) => f.aufgabe_id)], [2, 2, true]);
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); })
   .then(belegeingang).catch((e) => { falsch++; console.log('FEHLER E-18 Belegeingang:', e); })
   .then(girocodeWieImBrowser).catch((e) => { falsch++; console.log('FEHLER GiroCode im Browser:', e.message); })

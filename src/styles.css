@@ -1965,3 +1965,71 @@ details.block > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
   table[data-kurzzeilen] td.aktionen button { opacity: 1; margin: 0; padding: 6px 14px; min-height: 40px; }
   table[data-kurzzeilen] tr[data-zeile='fest'] input:not([type='checkbox'], [type='radio']), table[data-kurzzeilen] tr[data-zeile='fest'] select { max-width: 100%; min-height: 40px; }
 }
+
+/* ---------- assistant for new houses and units (E-38) ---------- */
+.anlegen { max-width: 1500px; }
+.anlegen > .panel, .anlegen > .beleg-teil { margin-bottom: 14px; }
+.anlegen .panel > h3 { margin: 0 0 10px; }
+.anlegen .fakten { margin-bottom: 14px; }
+.anl-leiste { list-style: none; display: flex; gap: 6px; margin: 0 0 16px; padding: 0; }
+.anl-leiste li { flex: 1; min-width: 0; }
+.anl-leiste button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 4px; border: 0; border-bottom: 2px solid var(--line-stark); border-radius: 0; background: none; color: var(--muted); text-align: left; }
+.anl-leiste .nr { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid currentColor; display: inline-flex; align-items: center; justify-content: center; font-size: var(--klein-2); }
+.anl-leiste .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anl-leiste li.fertig button { color: var(--ink); }
+.anl-leiste li.jetzt button { color: var(--ink); font-weight: 600; border-color: var(--accent); }
+.anl-leiste li.jetzt .nr { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--auf-farbe); }
+.anl-wahl { border: 0; margin: 0 0 18px; padding: 0; min-width: 0; }
+.anl-wahl legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+.anl-wahl > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 10px; }
+.anl-wahl label { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line-stark); border-radius: 8px; cursor: pointer; }
+.anl-wahl label:hover { background: var(--hover); }
+.anl-wahl label.gewaehlt { border-color: var(--accent); background: var(--accent-soft); }
+.anl-wahl label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.anl-wahl label > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.anl-docs li { align-items: center; }
+.anl-docs .text, .fehlt-noch .liste .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.anl-docs .chip { display: inline-flex; align-items: center; gap: 4px; }
+label.button { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--line-stark); border-radius: 6px; cursor: pointer; }
+label.button:hover { background: var(--hover); }
+label.button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+label.button input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.anl-tipp { display: flex; gap: 8px; align-items: flex-start; }
+.anl-tipp svg { flex: none; margin-top: 2px; }
+.anl-eintrag { padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.anl-tabelle th { vertical-align: bottom; }
+.anlegen label.check { display: flex; }
+/* room for Jago in the corner */
+.anl-fuss { padding-right: 84px; }
+.anl-tabelle td { padding: 4px 3px; vertical-align: middle; }
+.anl-tabelle th { padding-left: 5px; padding-right: 5px; }
+.anl-tabelle td input:not([type=checkbox]), .anl-tabelle td select, .anl-anzahl input { padding: 7px 8px; border: 1px solid var(--line-stark); border-radius: 6px; font-size: var(--klein-1); color: var(--ink); width: 100%; min-width: 0; }
+.anl-tabelle .b-name { min-width: 104px; } .anl-tabelle .b-art { min-width: 110px; } .anl-tabelle .b-zahl { min-width: 60px; } .anl-tabelle .b-person { min-width: 130px; } .anl-tabelle .b-datum { min-width: 124px; } .anl-tabelle .b-geld { min-width: 74px; }
+.anl-tabelle .anl-knoepfe { white-space: nowrap; width: 1%; position: sticky; right: 0; background: var(--panel); }
+.anl-tabelle .anl-knoepfe button { padding: 5px 6px; border: 0; background: none; color: var(--muted); }
+.anl-tabelle .anl-knoepfe button:hover { color: var(--ink); background: var(--hover); }
+.anl-tabelle .anl-mehr > td { background: var(--hover); padding: 12px; }
+.anl-zaehler { max-width: 760px; }
+.anl-anzahl { display: inline-flex; gap: 4px; align-items: center; }
+.anl-anzahl input { width: 52px; }
+.anl-karten { display: grid; gap: 12px; }
+.anl-karte { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+.anl-karte > b { display: block; margin-bottom: 10px; }
+.anl-karte > label.check { margin-bottom: 10px; }
+.anl-karte .buttons { margin-top: 4px; }
+.anl-angaben { overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+.anl-angaben h2 { font-size: 18px; overflow-wrap: anywhere; }
+.anl-angaben label.hat-stelle:hover > input, .anl-angaben label.hat-stelle:hover > select { border-color: #b86e00; }
+.fehlt-noch .liste li { align-items: center; }
+.fehlt-knoepfe { display: flex; gap: 8px; align-items: center; flex: none; }
+.fehlt-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+@media (max-width: 760px) {
+  .anl-leiste .name { display: none; }
+  .anl-leiste li { flex: none; }
+  .anl-leiste li.jetzt { flex: 1; }
+  .anl-leiste li.jetzt .name { display: inline; }
+  .anl-docs li, .fehlt-noch .liste li { flex-wrap: wrap; }
+  .fehlt-noch .liste .text { flex-basis: 100%; }
+  .anlegen .anl-fuss { padding-right: 0; }
+  .anlegen button, .anlegen .maske input:not([type=checkbox]), .anlegen .maske select, .fehlt-knoepfe button { min-height: 40px; }
+}

@@ -378,3 +378,19 @@ Von mir festgelegt:
 - **Bleibt:** Benutzer, Passwörter, Passkeys, Geräte, Einstellungen, eigene Briefvorlagen, Abläufe, Zusatzfelder, Verbraucherpreisindex, Finanzkategorien, gemeldete Ideen und Fehler.
 - **Bleibt nicht:** alles andere, auch der Bankzugang je Haus. Sonst bekäme das erste neue Haus den Zugang des alten.
 - Dokumentdateien bleiben auf dem Server liegen, in der App aber unsichtbar. Nur so führt der Weg zurück auch zu den Dokumenten.
+
+## E-38 · Assistent für neue Häuser und Einheiten (2026-12-27)
+Anlass: „erstelle einen Wizard zum eingeben und hinzufuegen von neuen objekten und einheiten …“, „ziel ist es schlank und schnell“. Entschieden vom Eigentümer im Katalog:
+- **Vergangenheit eines bestehenden Hauses:** Liegen alle Zahlungen seit Vertragsbeginn vor, wird ab Beginn gebucht. Sonst gilt ein Stichtag mit Anfangsständen. Entschieden wird je Mieter.
+- **Einheiten:** eine Tabelle für alle, Zeilen kopierbar; am Handy eine Wohnung nach der anderen.
+- **Aus dem Postfach gelesen:** Mietvertrag; Kaufvertrag und Grundbuch; Versicherung und Darlehen; WEG-Unterlagen. Nur auf dem eigenen Server, jeder Wert wird bestätigt.
+- **Fehlende Angaben:** Liste „Fehlt noch“ im Steckbrief und je Angabe eine Aufgabe mit Termin.
+
+Von mir festgelegt:
+- Vorschlag für den Stichtag ist der 1. Januar; bei Kauf in diesem Jahr der nächste Monatserste nach dem Übergang.
+- Anfangsstände laufen über das Konto 90000 „Saldenvorträge“ und sind weder Einnahme noch Kosten. Der Kontostand gilt für den Abend vor der ersten Buchung.
+- Pflicht sind nur Name oder Straße des Hauses und je vermieteter Einheit Bezeichnung, Mieter und Beginn.
+- Ein laufendes Darlehen wird mit der Restschuld am Stichtag angelegt. Der Assistent rechnet sie nach Plan vor, maßgeblich ist der Auszug der Bank.
+- „Neues Objekt“ und „Neue Einheiten“ öffnen den Assistenten. Die ausführlichen Formulare bleiben zum Bearbeiten.
+- Angefangene Eingaben bleiben im selben Browser-Tab erhalten und verschwinden beim Abmelden.
+- Im gemischten Haus trägt man je Einheit Mieter oder Eigentümer ein, den anderen danach von Hand.

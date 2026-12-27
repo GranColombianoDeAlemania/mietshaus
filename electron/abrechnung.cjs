@@ -771,7 +771,7 @@ module.exports = function abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckf
 
   function ruecklagen(objektId, von, bis) {
     const summe = (sql, ...p) => get(sql, ...p).s ?? 0;
-    const rlKonto = get(`SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'ruecklage' ORDER BY nr LIMIT 1`, objektId);
+    const rlKonto = get(`SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'ruecklage' AND coalesce(kategorie, '') <> 'vortrag' ORDER BY nr LIMIT 1`, objektId);
     const zufuehrungBis = (d) => summe(`SELECT sum(b.betrag_ct) AS s FROM buchungen b JOIN konten e ON e.id = b.haben_id
       WHERE e.objekt_id = ? AND e.kategorie = 'ruecklage' AND e.klasse = 'einnahme' AND b.datum <= ?`, objektId, d);
     const entnahmeBis = (d) => summe(`SELECT sum(b.betrag_ct) AS s FROM buchungen b JOIN konten k ON k.id = b.soll_id

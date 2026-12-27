@@ -9,6 +9,7 @@ import { FormDialog, type Field } from '../Form';
 import { dokUrl } from './Archiv';
 import { Galerie } from '../Galerie';
 import { L, useNavi } from '../navi';
+import { FehltNoch } from './FehltNoch';
 import { ROLLEN } from './WegExtras';
 import { Hausansicht } from './Kennzahlen';
 import { bestaetigen } from '../frage';
@@ -93,6 +94,7 @@ export function Steckbrief(props: { objekt: Row; oeffne: (seite: string, id?: nu
         {miete && <div className="kachel"><div className="wert">{euro(s.kaltmiete_ct)}</div><div className="label">Kaltmiete / Monat ({s.mieter} Mietverhältnisse)</div></div>}
         {s.geld.filter((g: Row, i: number) => i === 0 || g.saldo_ct !== 0).map((g: Row) => <button key={g.id} className="kachel klickbar" onClick={() => navi.zu({ konto: g.id })}><div className="wert">{euro(g.saldo_ct)}</div><div className="label">{g.bezeichnung}</div></button>)}
       </div>
+      <FehltNoch objektId={o.id} onGeaendert={reload} />
       <div className="panel">
         <div className="panelkopf"><h3>Hausansicht</h3><L zu={{ seite: 'einheiten', objektId: o.id }}>Alle Einheiten →</L></div>
         {haus && haus.length > 0 && <Hausansicht etagen={haus} weg={props.modus === 'weg'} />}

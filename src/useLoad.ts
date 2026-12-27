@@ -10,7 +10,7 @@ export const datenCache = new QueryClient({
 if (typeof window !== 'undefined') {
   window.addEventListener('hv-daten', () => { datenCache.invalidateQueries(); });
   // Signing out leaves nothing of the previous user's data behind.
-  window.addEventListener('hv-abgemeldet', () => { datenCache.clear(); });
+  window.addEventListener('hv-abgemeldet', () => { datenCache.clear(); try { sessionStorage.removeItem('anlegen'); } catch {} });
 }
 
 // Loads data whenever deps change; returns the data and a reload function. The cache key is the loader's source and

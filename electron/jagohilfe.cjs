@@ -22,11 +22,13 @@ module.exports = [
   T('Wer hat was geändert', 'protokoll änderung verlauf wer wann benutzer', 'protokoll', 'Das Änderungsprotokoll zeigt jede Änderung mit Benutzer, Gerät und Zeit, durchsuchbar und nach Tabelle filterbar.'),
 
   // ---------- houses and units ----------
-  T('Objekt anlegen', 'haus neu anlegen objekt hinzufügen immobilie', 'objekte', 'Unter Objekte → „Neues Objekt“: Bezeichnung, Art (Miete, WEG, gemischt) und Adresse. Konten und Umlageschlüssel legt Mietshaus dazu an.'),
+  T('Objekt anlegen', 'haus neu anlegen objekt hinzufügen immobilie assistent bestand übernehmen stichtag', 'objekte', 'Unter Objekte → „Neues Objekt“ führt ein Assistent durch Anschrift, Einheiten, Mieter und Anfangsstände. Angaben aus Mietvertrag, Kaufvertrag, Versicherung, Darlehen und WEG-Unterlagen liest er aus dem Postfach. Was fehlt, steht danach im Steckbrief unter „Fehlt noch“.'),
+  T('Bestehendes Haus übernehmen', 'bestand altbestand vergangenheit anfangsstand stichtag rückstand kontostand saldenvortrag umstieg', 'objekte', 'Im Assistenten „Besteht schon“ wählen: Stichtag, Kontostand, Rückstände, Kautionen und Zählerstände eintragen. Liegen alle Zahlungen eines Mieters seit Vertragsbeginn vor, setzt du dort den Haken und Mietshaus bucht ab Beginn.'),
+  T('Fehlende Angaben nachtragen', 'fehlt noch nachtragen lücken stammdaten unvollständig', 'steckbrief', 'Im Steckbrief zeigt „Fehlt noch“, was dem Haus fehlt und wofür es gebraucht wird. „Eintragen“ führt zur richtigen Stelle, „Trifft nicht zu“ blendet einen Punkt aus.'),
   T('Objekt bearbeiten', 'haus ändern adresse kaufpreis daten objekt', 'objekte', 'Unter Objekte das Haus öffnen und „Bearbeiten“: Adresse, Bank, Kaufdaten für die AfA, Vorsteuer, Kappungsgrenze.'),
   T('Steckbrief des Hauses', 'steckbrief haus überblick daten foto titelbild', 'steckbrief', 'Der Steckbrief zeigt alles zum Haus: Daten, Einheiten, Mieter, Fotos, Pflichten, Versicherungen und Dokumente.'),
   T('Titelbild', 'foto haus bild titelbild steckbrief', 'steckbrief', 'Im Steckbrief ein Foto des Hauses als Titelbild wählen; es erscheint auf Kacheln und im Steckbrief.'),
-  T('Einheit anlegen', 'wohnung einheit neu anlegen gewerbe stellplatz', 'einheiten', 'Unter Einheiten → neu: Nummer, Bezeichnung, Art, Wohnfläche und bei WEG die Miteigentumsanteile.'),
+  T('Einheit anlegen', 'wohnung einheit neu anlegen gewerbe stellplatz mehrere', 'einheiten', 'Unter Einheiten → „Neue Einheiten“: eine Tabelle mit einer Zeile je Wohnung, Fläche, Mieter, Beginn und Miete. Zeilen lassen sich kopieren.'),
   T('Wohnfläche', 'qm quadratmeter fläche wohnfläche größe', 'einheiten', 'Die Wohnfläche steht bei der Einheit. Sie zählt für den Flächenschlüssel der Nebenkosten und für die Miete je m².'),
   T('Miteigentumsanteile', 'mea miteigentumsanteil tausendstel weg anteil', 'einheiten', 'Die MEA stehen bei der Einheit und sind der Schlüssel für Hausgeld und Abstimmungen nach Anteilen.', 'weg'),
   T('Leerstand', 'leer frei unvermietet leerstand kosten', 'uebersicht', 'Leerstand erkennt Mietshaus von selbst an Zeiten ohne Mietvertrag. Die Kosten dafür trägt in der Abrechnung der Vermieter.', 'miete'),

@@ -108,6 +108,8 @@ const vVermietung = () => import('./views/Vermietung');
 const Vermietung = ansicht(vVermietung, 'Vermietung');
 const vAuswertungen = () => import('./views/Auswertungen');
 const Auswertungen = ansicht(vAuswertungen, 'Auswertungen');
+const vAnlegen = () => import('./views/Anlegen');
+const Anlegen = ansicht(vAnlegen, 'Anlegen');
 const vSteckbrief = () => import('./views/Steckbrief');
 const Darlehen = ansicht(vSteckbrief, 'Darlehen');
 const Steckbrief = ansicht(vSteckbrief, 'Steckbrief');
@@ -136,7 +138,7 @@ const vAufgaben = () => import('./views/Aufgaben');
 const Aufgaben = ansicht(vAufgaben, 'Aufgaben');
 const vorladen = () => { for (const l of [vArchiv, vUebersicht, vKommunikation, vKalender, vAufgaben]) l().catch(() => {}); };
 // All other pages a little later: then the service worker keeps every part, and each page opens without a connection too.
-const ALLE_SEITEN = [vObjekte, vEinheiten, vVertraege, vSchluessel, vPersonen, vZaehler, vKonten, vBuchen, vSollstellung, vOffenePosten, vBank, vEinstellungen,
+const ALLE_SEITEN = [vObjekte, vAnlegen, vEinheiten, vVertraege, vSchluessel, vPersonen, vZaehler, vKonten, vBuchen, vSollstellung, vOffenePosten, vBank, vEinstellungen,
   vNkAbrechnung, vWegAbrechnung, vWirtschaftsplan, vRuecklagen, vMieteExtras, vPflichten, vInventar, vBegehung, vEinkauf, vWegExtras, vExport, vProtokoll, vVorschlaege,
   vStatus, vUebergabe, vVermietung, vAuswertungen, vSteckbrief, vAkten, vProjekte, vPruefbericht];
 const allesVorladen = () => { for (const l of ALLE_SEITEN) l().catch(() => {}); };
@@ -144,7 +146,7 @@ const allesVorladen = () => { for (const l of ALLE_SEITEN) l().catch(() => {}); 
 // One icon per page; unknown ids fall back to a neutral dot.
 const ICON: Record<string, I.LucideIcon> = {
   uebersicht: I.Gauge, pcockpit: I.Gauge, aufgaben: I.SquareKanban, projekte: I.FolderKanban, zeitplan: I.CalendarRange, pkosten: I.HandCoins, pdok: I.Image, einkauf: I.ShoppingCart,
-  objekte: I.Building2, steckbrief: I.House, einheiten: I.LayoutGrid, vertraege: I.Users, zaehler: I.Gauge, schluessel: I.Scale, personen: I.Contact,
+  objekte: I.Building2, steckbrief: I.House, anlegen: I.Building2, einheiten: I.LayoutGrid, vertraege: I.Users, zaehler: I.Gauge, schluessel: I.Scale, personen: I.Contact,
   postfach: I.Inbox, vorschlaege: I.Sparkles, archiv: I.Archive, rechnungen: I.Receipt,
   buchen: I.BookOpen, konten: I.Landmark, soll: I.Repeat, op: I.BadgeEuro, bank: I.Wallet, darlehen: I.PiggyBank, dauerausgaben: I.Repeat,
   nk: I.Calculator, wegabr: I.Calculator, wipl: I.ClipboardList, ruecklagen: I.PiggyBank, auswertung: I.ChartColumn,
@@ -191,6 +193,7 @@ const SEITEN: Seite[] = [
   { id: 'aufgaben', label: 'Aufgaben', gruppe: 'Start', alle: true, render: (c) => <Aufgaben objekte={c.modus === 'projekt' ? [] : c.objekte} /> },
   { id: 'steckbrief', label: 'Steckbrief', gruppe: 'Stammdaten', objekt: true, imMenue: false, render: (c) => <Steckbrief key={c.objekt.id} objekt={c.objekt} oeffne={c.oeffne} modus={c.modus} /> },
   { id: 'objekte', label: 'Objekte', gruppe: 'Stammdaten', render: (c) => <Objekte modus={c.modus} objekte={c.objekte} reload={c.ladeObjekte} onOpen={(id: number) => c.oeffne('steckbrief', id)} onEinheiten={(id: number) => c.oeffne('einheiten', id)} /> },
+  { id: 'anlegen', label: 'Haus oder Einheiten anlegen', gruppe: 'Stammdaten', imMenue: false, render: (c) => <Anlegen key={c.modus} modus={c.modus} objekte={c.objekte} reload={c.ladeObjekte} onOpen={(id: number) => c.oeffne('steckbrief', id)} /> },
   { id: 'einheiten', label: 'Einheiten', gruppe: 'Stammdaten', objekt: true, render: (c) => <Einheiten key={c.objekt.id} modus={c.modus} objekt={c.objekt} /> },
   { id: 'vertraege', label: (m) => (m === 'weg' ? 'Eigentümer' : 'Mieter'), gruppe: 'Stammdaten', objekt: true, render: (c) => <Vertraege key={c.objekt.id + c.modus} modus={c.modus} objekt={c.objekt} objekte={c.objekte} /> },
   { id: 'zaehler', label: 'Zähler', gruppe: 'Stammdaten', objekt: true, render: (c) => <Zaehler key={c.objekt.id} objekt={c.objekt} /> },
@@ -236,7 +239,7 @@ const REIHENFOLGE = ['Start', 'Finanzen', 'Projekte', 'Stammdaten', 'Dokumente',
 // Detail pages highlight the list they belong to.
 const LISTE_ZU_DETAIL: Record<string, string> = { person: 'personen', einheit: 'einheiten', vertrag: 'vertraege', konto: 'konten' };
 // Pages without their own menu entry light up the entry they belong to.
-const MENUE_FUER: Record<string, string> = { steckbrief: 'objekte' };
+const MENUE_FUER: Record<string, string> = { steckbrief: 'objekte', anlegen: 'objekte' };
 
 const lesen = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 
@@ -684,7 +687,7 @@ export default function App(props: { benutzer?: Row | null }) {
       { label: 'Kontoauszug importieren', stichworte: 'bank camt mt940 csv', icon: I.Wallet, run: () => zu({ seite: 'bank' }) },
       { label: 'Neuer Vorgang', stichworte: 'aufgabe schaden anfrage', icon: I.ListChecks, run: () => zu({ seite: 'vorgaenge', aktion: 'neuer-vorgang' }) },
       { label: 'Neue Aufgabe', stichworte: 'aufgabe zuweisen board', icon: I.SquareKanban, run: () => zu({ seite: 'aufgaben', aktion: 'neue-aufgabe' }) },
-      { label: 'Neues Objekt', stichworte: 'haus anlegen', icon: I.Building2, run: () => zu({ seite: 'objekte', aktion: 'neues-objekt' }) },
+      { label: 'Neues Objekt', stichworte: 'haus einheit wohnung anlegen assistent', icon: I.Building2, run: () => zu({ seite: 'anlegen', aktion: 'anlegen' }) },
       { label: 'Prüfbericht', stichworte: 'prüfen fehler vollständig', icon: I.ShieldCheck, run: () => zu({ seite: 'pruefung' }) },
     ] : []),
     { label: 'Neue Person', stichworte: 'kontakt mieter eigentümer adresse', icon: I.UserPlus, run: () => zu({ seite: 'personen', aktion: 'neue-person' }) },
@@ -743,7 +746,7 @@ export default function App(props: { benutzer?: Row | null }) {
         <div className="leerzustand gross">
           <I.Building2 size={40} strokeWidth={1.3} />
           <p>{modus === 'projekt' ? 'Noch kein Projekt angelegt.' : 'Noch kein Objekt angelegt. Lege zuerst ein Haus an – Einheiten, Mieter und Buchungen hängen daran.'}</p>
-          <button className="primary" onClick={() => zu(modus === 'projekt' ? { seite: 'projekte' } : { seite: 'objekte', aktion: 'neues-objekt' })}>{modus === 'projekt' ? 'Zu den Projekten' : 'Objekt anlegen'}</button>
+          <button className="primary" onClick={() => zu(modus === 'projekt' ? { seite: 'projekte' } : { seite: 'anlegen', aktion: 'anlegen' })}>{modus === 'projekt' ? 'Zu den Projekten' : 'Objekt anlegen'}</button>
         </div>
       );
     }
@@ -862,7 +865,7 @@ export default function App(props: { benutzer?: Row | null }) {
             <Bild name="cockpit" groesse={28} ersatz={I.Sun} /><span>Heute</span>{!!postfach && <b className="handy-zahl" aria-label={`${postfach} im Postfach`}>{postfach}</b>}</button>
           <button aria-current={seite === 'aufgaben' ? 'page' : undefined} onClick={() => zu({ seite: 'aufgaben' })}><Bild name="aufgaben" groesse={28} ersatz={I.SquareKanban} /><span>Aufgaben</span></button>
           <button className="handy-foto" aria-label="Foto aufnehmen" onClick={fotoMachen}><Bild name="kamera" groesse={34} ersatz={I.Camera} /></button>
-          <button aria-current={seite === 'objekte' || seite === 'steckbrief' ? 'page' : undefined} onClick={() => zu({ seite: 'objekte', modus: hausModus(welt) })}>
+          <button aria-current={seite === 'objekte' || seite === 'steckbrief' || seite === 'anlegen' ? 'page' : undefined} onClick={() => zu({ seite: 'objekte', modus: hausModus(welt) })}>
             <Bild name="objekte" groesse={28} ersatz={I.Building2} /><span>Häuser</span></button>
           <button onClick={() => setMenueOffen(true)} aria-expanded={menueOffen}><Bild name="mehr" groesse={28} ersatz={I.Menu} /><span>Mehr</span></button>
         </nav>

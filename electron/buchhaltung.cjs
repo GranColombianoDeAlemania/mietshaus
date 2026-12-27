@@ -148,7 +148,9 @@ function nkFaellig(get, objektId, t) {
     z.setUTCDate(Math.min(d.getUTCDate(), new Date(Date.UTC(z.getUTCFullYear(), z.getUTCMonth() + 1, 0)).getUTCDate()) + tage);
     return z.toISOString().slice(0, 10);
   };
-  const letzte = get(`SELECT max(bis) AS bis FROM abrechnungen WHERE objekt_id = ? AND typ = 'nk'`, objektId).bis;
+  // Settled before Mietshaus counts like a statement of its own (E-38).
+  const letzte = [get(`SELECT max(bis) AS bis FROM abrechnungen WHERE objekt_id = ? AND typ = 'nk'`, objektId).bis,
+    get('SELECT nk_abgerechnet_bis AS bis FROM objekte WHERE id = ?', objektId)?.bis].filter(Boolean).sort().at(-1);
   const jahr = Number(t.slice(0, 4));
   const von = letzte ? tag(letzte, 0, 1) : `${jahr - 1}-01-01`;
   const bis = letzte ? tag(von, 12, -1) : `${jahr - 1}-12-31`;
@@ -659,6 +661,8 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
   // Charge lines of one contract for one month; none when the contract does not run (or is not charged) that month.
   function sollZeilenVertrag(typ, v, monat) {
     const konto = kontoVon(typ, v.id);
+    // Taken over with its history: the books start with soll_ab, what was owed before is one opening booking (E-38).
+    if (v.soll_ab && monat < v.soll_ab.slice(0, 7)) return [];
     const t = konto && periode(v, monat);
     if (!t) return [];
     const b = betraege(typ, v.id, t.stichtag);
@@ -876,6 +880,7 @@ module.exports = function buchhaltung({ db, all, get, tx, save, aktuell, PERSON_
     buchenIntern: (b) => buchen(b, true),
     saldoBis: (kontoId, bis) => saldo(kontoId, bis),
     betraege,
+    sollAbgleich,
     verbrauch,
     offenePostenKonto,
 

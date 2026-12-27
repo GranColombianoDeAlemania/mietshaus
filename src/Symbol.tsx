@@ -14,7 +14,7 @@ export type SymbolName = typeof SYMBOLE[number];
 // The symbol of each page (ids of SEITEN in App.tsx) and of the three modes.
 export const SEITEN_SYMBOL: Record<string, SymbolName> = {
   uebersicht: 'cockpit', pcockpit: 'cockpit', aufgaben: 'aufgaben', projekte: 'projekte', zeitplan: 'zeitplan', pkosten: 'kosten', pdok: 'fotos', einkauf: 'einkauf',
-  objekte: 'objekte', steckbrief: 'steckbrief', einheiten: 'einheiten', vertraege: 'mieter', zaehler: 'zaehler', schluessel: 'umlage', personen: 'adressbuch',
+  objekte: 'objekte', steckbrief: 'steckbrief', anlegen: 'objekte', einheiten: 'einheiten', vertraege: 'mieter', zaehler: 'zaehler', schluessel: 'umlage', personen: 'adressbuch',
   postfach: 'postfach', vorschlaege: 'vorschlaege', archiv: 'archiv', rechnungen: 'rechnungen',
   buchen: 'buchungen', konten: 'konten', soll: 'sollstellung', op: 'op', bank: 'bank', darlehen: 'darlehen', dauerausgaben: 'sollstellung',
   nk: 'betriebskosten', wegabr: 'jahresabrechnung', wipl: 'wirtschaftsplan', ruecklagen: 'ruecklagen', auswertung: 'rendite',

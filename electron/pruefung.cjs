@@ -177,7 +177,7 @@ module.exports = function pruefung({ all, get, PERSON_NAME, bh, aw, dp, wl, eins
               JOIN personen p ON p.id = v.person_id WHERE e.objekt_id = ? AND v.beginn <= ?`, o.id, t)) {
             const k = bh.kontoVon(typ, v.id);
             if (!k) continue;
-            const ab = [v.beginn.slice(0, 7), autoAb ?? t.slice(0, 7)].sort().at(-1);
+            const ab = [v.beginn.slice(0, 7), autoAb ?? t.slice(0, 7), v.soll_ab?.slice(0, 7) ?? ''].sort().at(-1);
             const bis = [(v.ende || '9999-12').slice(0, 7), t.slice(0, 7)].sort()[0];
             if (ab > bis) continue;
             const vorhanden = new Set(all(`SELECT DISTINCT monat FROM buchungen WHERE soll_id = ? AND art = 'soll' AND monat IS NOT NULL`, k.id).map((x) => x.monat));

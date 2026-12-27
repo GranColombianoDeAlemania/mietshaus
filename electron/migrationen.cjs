@@ -1487,6 +1487,13 @@ const MIGRATIONS = [
      EXISTS (SELECT 1 FROM vorgangsposten p WHERE p.vorgang_id = vorgaenge.id)
      OR EXISTS (SELECT 1 FROM dokumente d WHERE d.vorgang_id = vorgaenge.id AND d.status <> 'papierkorb'
        AND (d.typ IN ('Rechnung', 'Gutschrift', 'Angebot') OR (d.typ = 'Brief' AND (d.titel LIKE 'Angebot anfordern%' OR d.titel LIKE 'Auftrag%')))));`,
+  // Houses and units taken over with their history (E-38). soll_ab: nothing is charged before this day (the books start there);
+  // nk_abgerechnet_bis: the service charges were settled up to this day before Mietshaus; einrichtung: JSON of the assistant
+  // (electron/anlegen.cjs) with what does not apply and the tasks for what is still missing.
+  `ALTER TABLE mietverhaeltnisse ADD COLUMN soll_ab TEXT;
+   ALTER TABLE eigentum ADD COLUMN soll_ab TEXT;
+   ALTER TABLE objekte ADD COLUMN nk_abgerechnet_bis TEXT;
+   ALTER TABLE objekte ADD COLUMN einrichtung TEXT;`,
 ];
 
 module.exports = { MIGRATIONS };

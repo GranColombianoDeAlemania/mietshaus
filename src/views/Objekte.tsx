@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { call, datum, fehler, OBJEKT_ART, zahl, type Modus, type Row } from '../api';
 import { FormDialog, type Field } from '../Form';
-import { useAktion } from '../aktion';
+import { useNavi } from '../navi';
 import { useLoad } from '../useLoad';
 import { bestaetigen } from '../frage';
 
@@ -27,6 +27,7 @@ const FELDER: Field[] = [
   { key: 'afa_satz', label: 'AfA-Satz (Gebäude)', type: 'select', options: [['2', '2 % – fertiggestellt 1925 bis 2022'], ['2.5', '2,5 % – fertiggestellt vor 1925'], ['3', '3 % – fertiggestellt ab 2023'],
     ['5', '5 % degressiv – Neubau, Baubeginn 10/2023 bis 9/2029 (§ 7 Abs. 5a)']] },
   { key: 'vorsteuer_quote', label: 'Abziehbare Vorsteuer in % (nur bei Gewerbe mit Umsatzsteuer)', type: 'number' },
+  { key: 'nk_abgerechnet_bis', label: 'Betriebskosten bereits abgerechnet bis (vor Mietshaus)', type: 'date', section: 'Mietrecht' },
   { key: 'kappungsgrenze', label: 'Kappungsgrenze für Mieterhöhungen (§ 558 BGB)', type: 'select', section: 'Mietrecht',
     options: [['20', '20 % in drei Jahren (Regelfall)'], ['15', '15 % – Gemeinde mit Kappungsgrenzen-Verordnung']] },
   { key: 'mietpreisbremse', label: 'Gebiet mit Mietpreisbremse (Landesverordnung, § 556d BGB)', type: 'check' },
@@ -42,6 +43,7 @@ const FELDER: Field[] = [
 
 // A click on a house opens its profile (Steckbrief); the buttons lead to its units and to editing.
 export function Objekte(props: { modus: Modus; objekte: Row[]; reload: () => void; onOpen: (id: number) => void; onEinheiten: (id: number) => void }) {
+  const navi = useNavi();
   // „Stammdaten“ on the fact sheet opens the form of that house at once.
   const [edit, setEdit] = useState<Row | null>(() => {
     try {
@@ -50,7 +52,6 @@ export function Objekte(props: { modus: Modus; objekte: Row[]; reload: () => voi
       return id ? props.objekte.find((o) => o.id === Number(id)) ?? null : null;
     } catch { return null; }
   });
-  useAktion('neues-objekt', () => setEdit({ art: props.modus, wj_beginn: '01-01' }));
   // Archived houses (sold, management ended): hidden everywhere, books and documents kept; they can come back.
   const [archiv, ladeArchiv] = useLoad<Row[]>(() => call('objekte', props.modus, { archiv: true }), [props.modus, props.objekte]);
   const [archivZeigen, setArchivZeigen] = useState(false);
@@ -64,7 +65,7 @@ export function Objekte(props: { modus: Modus; objekte: Row[]; reload: () => voi
       <div className="toolbar">
         <h1>Objekte</h1>
         <span className="spacer" />
-        <button className="primary" onClick={() => setEdit({ art: props.modus, wj_beginn: '01-01' })}>
+        <button className="primary" onClick={() => navi.zu({ seite: 'anlegen', aktion: 'anlegen' })}>
           Neues Objekt
         </button>
       </div>
@@ -114,11 +115,11 @@ export function Objekte(props: { modus: Modus; objekte: Row[]; reload: () => voi
       )}
       {edit && (
         <FormDialog
-          title={edit.id ? 'Objekt bearbeiten' : 'Neues Objekt'}
+          title="Objekt bearbeiten"
           fields={FELDER}
           zusatz="objekte"
           row={edit}
-          onSave={(r) => (r.id ? call('save', 'objekte', r) : call('neuesObjekt', r))}
+          onSave={(r) => call('save', 'objekte', r)}
           onDelete={() => call('remove', 'objekte', edit.id)}
           onClose={() => {
             setEdit(null);
