@@ -3,6 +3,16 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.42.0',
+    punkte: [
+      'Neues Haus, neue Einheiten: Ein Assistent führt in wenigen Schritten durch Anschrift, Einheiten, Mieter und Anfangsstände. Alle Wohnungen stehen in einer Tabelle, Zeilen lassen sich kopieren.',
+      'Unterlagen: Der Assistent liest Angaben aus Mietvertrag, Kaufvertrag, Versicherung, Darlehen und WEG-Unterlagen im Postfach. Das Original steht daneben, übernommen wird nur, was du bestätigst.',
+      'Bestehendes Haus übernehmen: Du trägst Kontostand, Rückstände, Kautionen und Zählerstände zu einem Stichtag ein. Liegen alle Zahlungen eines Mieters vor, bucht Mietshaus auf Wunsch ab Vertragsbeginn.',
+      '„Fehlt noch“: Bei Häusern aus dem Assistenten zeigt der Steckbrief, welche Angaben fehlen und wofür sie gebraucht werden. Auf Wunsch werden daraus Aufgaben mit Termin.',
+      'Sicherung: Die Kopie, die vor einer Wiederherstellung entsteht, wird nie mehr überschrieben.',
+    ],
+  },
+  {
     version: '0.41.0',
     punkte: [
       'Handy: Die App öffnet mit „Heute“: vier große Knöpfe für Foto, Aufgabe, Zähler und Übergabe, darunter nur, was heute fällig oder überfällig ist. Alles andere steht hinter „Mehr anzeigen“.',

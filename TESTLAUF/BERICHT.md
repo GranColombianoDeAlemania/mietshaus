@@ -341,9 +341,9 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Tests:** Testlauf 931, Rechentest 816, Server 304, Sicherung 31, Claude 37, FinTS 23, alle grün. Klicktest: 149 Seiten, 553 Knöpfe, 79 Dialoge, 0 Fehler. Der Teil „rest“ brach beim ersten Lauf an der Übergabe ab und lief nach der Behebung samt voller Handy-Runde ohne Fehler. Die anderen Teile (großer Bildschirm) liefen vor dieser Behebung, die nur das Handy betrifft.
 - **Nicht geprüft:** echtes iPhone mit Safari (Kamera, Teilen). Finanzseiten am Handy nur auf Breite gemessen und leer im Bild angesehen, nicht mit gefüllten Listen.
 
-## Assistent für neue Häuser und Einheiten (E-38, 2026-12-27, noch nicht veröffentlicht)
+## Assistent für neue Häuser und Einheiten (E-38, 2026-12-27, veröffentlicht mit 0.42.0)
 - **Gebaut:** Assistent in fünf Schritten (`src/views/Anlegen.tsx`, `AnlegenUnterlagen.tsx`, `src/anlegen.ts`), Speichern in einem Zug (`electron/anlegen.cjs`), Lesen der Unterlagen (`electron/stammdatenlesen.cjs`), Liste „Fehlt noch“ (`src/views/FehltNoch.tsx`), Datenbank Schema 72.
 - **Durchgespielt** am großen Bildschirm (hell) und in Handygröße (390 Pixel, dunkel): Mietvertrag aus dem Postfach, Darlehen mit Restschuld, sechs Zeilen, Anfangsstände, Zähler, Anlegen, Baujahr nachtragen. Keine Fehlermeldung, nichts zu breit.
 - **Dabei gefunden und behoben:** leere Darlehenszeile sperrte das Anlegen; das gewünschte Haus ging verloren, wenn schon ein Entwurf da war; Jago verdeckte „Weiter“.
-- **Tests:** Testlauf 1000, Rechentest 816, Server 304, Sicherung 43, Claude 37, FinTS 23, alle grün. Klicktest in Auswahl: 149 Seiten, 127 Knöpfe, 17 Dialoge, 0 Fehler. Datenbank aus 0.41.0 geöffnet (Schema 71 auf 72), alle Zeilen gleich.
+- **Tests:** Testlauf 1000, Rechentest 816, Server 304, Sicherung 43, Claude 37, FinTS 23, alle grün. Voller Klicktest für 0.42.0: 149 Seiten, 1154 Knöpfe, 215 Dialoge, 0 Fehler, dazu die Handy-Runde mit 114 Seiten. Datenbank aus 0.41.0 geöffnet (Schema 71 auf 72), alle Zeilen gleich.
 - **Nicht geprüft:** echte Unterlagen der vier Arten (alle Prüftexte sind erfunden), echtes iPhone mit Safari.
