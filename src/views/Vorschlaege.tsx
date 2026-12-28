@@ -9,6 +9,7 @@ import { seitenplanUebernehmen } from '../seitenbau';
 import { useLoad } from '../useLoad';
 import { Tabs, falten } from '../ui';
 import { FehltNoch } from './FehltNoch';
+import { Abweichungen, VorschlagVergleich } from './VorschlagVergleich';
 
 const WERKZEUG: Record<string, string> = {
   rechnung_buchen: 'Rechnung buchen', buchen: 'Buchung', person_anlegen: 'Neue Person', person_aendern: 'Person ergänzen', mietvertrag_anlegen: 'Neuer Mietvertrag', mietvertrag_ergaenzen: 'Mietvertrag ergänzen',
@@ -42,7 +43,9 @@ function Liste({ status }: { status: Status }) {
   const passend = alle?.filter((v) => (!art || v.werkzeug === art) && worte.every((w) => falten(`${v.id} ${v.beschreibung}`).includes(w)));
   const arten = [...new Set((alle ?? []).map((v) => v.werkzeug as string))].map((w) => [w, alle!.filter((v) => v.werkzeug === w).length] as const);
   // Open ones oldest first: a house comes before the contracts in it.
-  const liste = passend && (status === 'offen' ? [...passend].reverse() : passend).slice(0, zeigen);
+  const reihe = passend && (status === 'offen' ? [...passend].reverse() : passend);
+  const liste = reihe?.slice(0, zeigen);
+  const [vergleich, setVergleich] = useState<number | null>(null);
   const [ansichten, ansichtenNeu] = useLoad<Row[]>(async () => (liste?.length ? call('vorschlagAnsichten', liste.map((v) => v.id)) : []), [liste?.map((v) => v.id).join()]);
   const [gewaehlt, setGewaehlt] = useState<Set<number>>(new Set());
   const [ersetzen, setErsetzen] = useState<Record<number, string[]>>({});
@@ -55,7 +58,7 @@ function Liste({ status }: { status: Status }) {
   const neu = () => { reload(); ansichtenNeu(); };
 
   const uebernehmen = async (vs: Row[]) => {
-    let n = 0, letztes = '';
+    let n = 0, letztes = '', gut = false;
     try {
       for (const v of vs) {
         setLaeuft(v.id);
@@ -63,16 +66,30 @@ function Liste({ status }: { status: Status }) {
         n++;
         setGewaehlt((g) => { const x = new Set(g); x.delete(v.id); return x; });
       }
+      gut = true;
     } catch (e) { fehler(e); } finally {
       setLaeuft(null);
       if (n) setMeldung(n === 1 ? `Übernommen: ${letztes}` : `${n} Vorschläge übernommen.`);
       neu();
     }
+    return gut;
   };
   const verwerfen = async (v: Row) => {
     setLaeuft(v.id);
-    try { await call('vorschlagVerwerfen', v.id); setMeldung(`Vorschlag ${v.id} verworfen.`); neu(); } catch (e) { fehler(e); } finally { setLaeuft(null); }
+    try { await call('vorschlagVerwerfen', v.id); setMeldung(`Vorschlag ${v.id} verworfen.`); neu(); return true; } catch (e) { fehler(e); return false; } finally { setLaeuft(null); }
   };
+  // Beside the original one proposal follows the other; after the last one the list comes back.
+  const stelle = reihe?.findIndex((v) => v.id === vergleich) ?? -1, offenes = stelle >= 0 ? reihe![stelle] : null;
+  const danach = async (tun: Promise<boolean>) => {
+    const weiter = reihe?.[stelle + 1]?.id ?? reihe?.[stelle - 1]?.id ?? null;
+    if (await tun) setVergleich(weiter);
+  };
+  if (offenes) return (
+    <VorschlagVergleich key={offenes.id} v={offenes} titel={WERKZEUG[offenes.werkzeug] ?? offenes.werkzeug} nr={stelle + 1} von={reihe!.length} offen={offen} laeuft={laeuft != null} meldung={meldung}
+      ersetzen={ersetzen[offenes.id] ?? []} onErsetzen={(f) => setErsetzen({ ...ersetzen, [offenes.id]: f })} onClose={() => { setVergleich(null); setMeldung(''); }}
+      onBlaettern={(n) => { setMeldung(''); setVergleich(reihe![stelle + n].id); }} onZu={(id) => { setArt(''); setSuche(''); setVergleich(id); }}
+      onVerwerfen={() => danach(verwerfen(offenes))} onUebernehmen={() => danach(uebernehmen([offenes]))} />
+  );
   return <>
     {offen && <p className="hinweis">Nichts davon gilt, bevor du es übernimmst. Was du selbst eingetragen hast, bleibt stehen; Abweichungen siehst du am Vorschlag. Übernommenes lässt sich im Änderungsprotokoll zurücknehmen.</p>}
     {offen && alle && <Auftrag offen={!alle.length} />}
@@ -102,9 +119,11 @@ function Liste({ status }: { status: Status }) {
             {offen && a?.fehler && <p className="klein fehlertext">{a.fehler}</p>}
             {offen && wartet.length > 0 && <p className="klein hinweis">Baut auf Nr. {wartet.join(' und Nr. ')} auf. Übernimm das zuerst oder wähle beides aus.</p>}
             {v.ergebnis && <p className="klein hinweis">{v.ergebnis} ({zeit(v.erledigt)})</p>}
+            {!offen && !!a?.dokumente.length && <div className="buttons"><button onClick={() => { setMeldung(''); setVergleich(v.id); }}>Mit Original vergleichen</button></div>}
             <details className="klein"><summary className="hinweis">Alle Angaben</summary><Angaben x={args} /></details>
             {offen && (
               <div className="buttons">
+                {!!a?.dokumente.length && <button onClick={() => { setMeldung(''); setVergleich(v.id); }} disabled={laeuft != null}>Mit Original vergleichen</button>}
                 <button onClick={() => verwerfen(v)} disabled={laeuft != null}>Verwerfen</button>
                 <button className="primary" onClick={() => uebernehmen([v])} disabled={laeuft != null || wartet.length > 0}>{laeuft === v.id ? 'Übernimmt …' : 'Übernehmen'}</button>
               </div>
@@ -126,19 +145,6 @@ function Auftrag({ offen }: { offen: boolean }) {
       <textarea readOnly rows={8} aria-label="Text für Claude" value={CLAUDE_AUFTRAG} onFocus={(e) => e.target.select()} />
       <div className="buttons"><button onClick={() => navigator.clipboard.writeText(CLAUDE_AUFTRAG).then(() => setKopiert(true), fehler)}>{kopiert ? 'Kopiert' : 'Text kopieren'}</button></div>
     </details>
-  );
-}
-
-function Abweichungen(props: { liste: Row[]; gewaehlt: string[]; onChange: (f: string[]) => void }) {
-  return (
-    <div className="hinweisbox vorschlag-abweichung">
-      <p><b>Weicht von deinen Einträgen ab.</b> Dein Eintrag bleibt, wenn du nichts anhakst.</p>
-      {props.liste.map((x) => (
-        <label key={x.feld} className="check"><input type="checkbox" checked={props.gewaehlt.includes(x.feld)}
-          onChange={(e) => props.onChange(e.target.checked ? [...props.gewaehlt, x.feld] : props.gewaehlt.filter((f) => f !== x.feld))} />
-          <span>{x.name}: <b>{x.alt}</b> durch <b>{x.neu}</b> ersetzen</span></label>
-      ))}
-    </div>
   );
 }
 

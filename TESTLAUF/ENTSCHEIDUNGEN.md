@@ -418,3 +418,11 @@ Von mir festgelegt:
 - Die Vollständigkeitsprüfung gilt für alle Häuser, nicht nur für die aus dem Assistenten.
 - Vorgeschlagene Werte bleiben in ihrer Welt. Das Adressbuch gilt wie bisher für beide.
 - Neue Dokumentart „Genehmigung“, wird wie Verträge dauerhaft aufbewahrt.
+
+## E-42 · Vorschläge neben dem Original, Nachlesen, Arten erklärt (2026-12-28)
+Vom Eigentümer verlangt: weiße Seiten und Office-Dateien beheben, Arten der Häuser erklären, bei den Vorschlägen das PDF und den Ort der Änderung zeigen.
+Von mir festgelegt:
+- „Mit Original vergleichen“ öffnet einen Vorschlag nach dem anderen. Jeder Wert nennt seine Seite; ein Klick springt hin. Nichtgefundenes wird gesagt und nicht geraten.
+- „Einordnung von Claude“ steht bei Titeln, Arten und Zuordnungen, die nicht wörtlich in der Unterlage stehen müssen.
+- Nach dem Update liest Mietshaus einmal nach: Office-Dateien ohne Text und PDFs mit einer Seite ohne Text, nur im Postfach. Handeingaben bleiben.
+- Mitgeliefert werden die Entschlüssler aus dem vorhandenen pdfjs-dist, keine neue Abhängigkeit.

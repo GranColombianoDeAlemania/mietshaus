@@ -145,6 +145,11 @@ export const OBJEKT_ART: Record<string, string> = {
   weg: 'WEG',
   gemischt: 'Miet/WEG gemischt',
 };
+export const OBJEKT_ART_HEISST: Record<string, string> = {
+  miete: 'Vermietet, ohne Eigentümergemeinschaft, die du verwaltest. Mietshaus führt Mieter, Mieten und Betriebskosten.',
+  weg: 'Die Wohnungen gehören verschiedenen Eigentümern, du verwaltest die Gemeinschaft. Mietshaus führt Hausgeld, Rücklage und Versammlungen.',
+  gemischt: 'Beides im selben Haus: eine Eigentümergemeinschaft, in der auch vermietete Wohnungen verwaltet werden. Das Haus erscheint in der Mietverwaltung und in der WEG-Verwaltung.',
+};
 
 export const KLASSEN: Record<string, string> = {
   geld: 'Geldkonten',

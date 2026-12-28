@@ -36,6 +36,11 @@ function wieGesehen(items, felder) {
 }
 
 let pdfjs = null;
+// What pdf.js needs beside its code: the decoders for the picture formats scanners write (JBIG2, fax, JPEG 2000), without
+// which such a page stays white (F-160), and the fonts and character tables a PDF may leave out.
+const BEIWERK = require('node:path').dirname(require.resolve('pdfjs-dist/package.json'));
+const OPTIONEN = { wasmUrl: `${BEIWERK}/wasm/`, standardFontDataUrl: `${BEIWERK}/standard_fonts/`, cMapUrl: `${BEIWERK}/cmaps/`, cMapPacked: true,
+  isEvalSupported: false, useSystemFonts: false, verbosity: 0 };
 const laden = async () => (pdfjs ??= await import('pdfjs-dist/legacy/build/pdf.mjs'));
 
 // daten: Buffer or Uint8Array of the PDF. Returns { seiten: [{ nr, text, lage?, formular?, bild?: Buffer }], xml, ohneOcr } –
@@ -43,7 +48,7 @@ const laden = async () => (pdfjs ??= await import('pdfjs-dist/legacy/build/pdf.m
 // scanned pages past MAX_OCR_SEITEN that were not rendered.
 async function pdfLesen(daten) {
   const { getDocument } = await laden();
-  const aufgabe = getDocument({ data: new Uint8Array(daten), isEvalSupported: false, useSystemFonts: false, verbosity: 0 });
+  const aufgabe = getDocument({ data: new Uint8Array(daten), ...OPTIONEN });
   const pdf = await aufgabe.promise;
   try {
     let xml = null;
@@ -98,7 +103,7 @@ async function pdfLesen(daten) {
 async function pdfSeitenZeichnen(daten, nummern) {
   const { getDocument } = await laden();
   const { createCanvas } = require('@napi-rs/canvas');
-  const aufgabe = getDocument({ data: new Uint8Array(daten), isEvalSupported: false, useSystemFonts: false, verbosity: 0 });
+  const aufgabe = getDocument({ data: new Uint8Array(daten), ...OPTIONEN });
   const pdf = await aufgabe.promise;
   try {
     const bilder = [];

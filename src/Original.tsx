@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import * as I from 'lucide-react';
-import { ladePdfJs } from './pdfbau';
+import { ladePdfJs, pdfOptionen } from './pdfbau';
 import { kaesten, type Fundstelle, type Kasten, type Stueck } from './fundstelle';
 
 const MIN = 0.5, MAX = 8;
@@ -13,11 +13,13 @@ const klemme = (z: number) => Math.min(MAX, Math.max(MIN, z));
 
 export const istBild = (datei: string) => /\.(png|jpe?g|gif|webp|bmp|tiff?)$/i.test(datei);
 export const dokUrl = (datei: string) => `/dateien/dokument/${encodeURIComponent(datei)}`;
+export const istOffice = (datei: string) => /\.(docx|docm|xlsx|xlsm|odt|ott|sxw|ods|sxc|rtf)$/i.test(datei);
 const istText = (datei: string) => /\.(txt|csv|md|eml|json|xml)$/i.test(datei);
 
 type Zeile = { s: number; t: string; x: number; y: number; b: number; h: number };
 // url: the content, when it is not in the archive (yet)
-type Props = { datei: string; url?: string; layout?: Zeile[] | null; marke?: Fundstelle | null; gross?: boolean; onGross?: (an: boolean) => void; ansicht?: ReactNode };
+// lesetext: what was read from a file the browser cannot show itself (Word, Excel); start: a page to open, turned
+type Props = { datei: string; url?: string; lesetext?: string | null; start?: { seite: number; drehung: number } | null; layout?: Zeile[] | null; marke?: Fundstelle | null; gross?: boolean; onGross?: (an: boolean) => void; ansicht?: ReactNode };
 
 // One page: its box in the chosen size and direction; the content is laid out unturned and turned as a whole, so the
 // marks fit in every direction.
@@ -96,7 +98,8 @@ export function Original(props: Props) {
   const [ausserhalb, setAusserhalb] = useState<'oben' | 'unten' | null>(null);
   const [seite, setSeite] = useState(1);
   const bild = istBild(datei), istPdf = /\.pdf$/i.test(datei), video = /\.(mp4|m4v|mov|webm)$/i.test(datei);
-  const schrift = !props.ansicht && istText(datei);
+  const gelesen = !props.ansicht && istOffice(datei) && props.lesetext ? props.lesetext : null;
+  const schrift = !props.ansicht && (istText(datei) || !!gelesen);
   const brief = /\.html?$/i.test(datei);
 
   // ---- loading ----
@@ -107,7 +110,7 @@ export function Original(props: Props) {
       try {
         const { getDocument } = await ladePdfJs();
         if (weg) return;
-        const a = getDocument({ url: quelle, verbosity: 0 });
+        const a = getDocument({ url: quelle, ...pdfOptionen() });
         aufgabe = a;
         const p = await a.promise;
         const m: number[] = [];
@@ -115,7 +118,7 @@ export function Original(props: Props) {
         if (!weg) { setMasse(m); setPdf(p); }
       } catch { if (!weg) setKaputt(true); }
     })();
-    if (schrift) fetch(quelle).then((r) => (r.ok ? r.text() : Promise.reject(new Error()))).then((t) => { if (!weg) setText(t.slice(0, 500_000)); }, () => { if (!weg) setKaputt(true); });
+    if (schrift && !gelesen) fetch(quelle).then((r) => (r.ok ? r.text() : Promise.reject(new Error()))).then((t) => { if (!weg) setText(t.slice(0, 500_000)); }, () => { if (!weg) setKaputt(true); });
     return () => { weg = true; void aufgabe?.destroy(); };
   }, [datei, quelle]);
 
@@ -273,6 +276,16 @@ export function Original(props: Props) {
     if (el && s) { el.scrollTop += s.getBoundingClientRect().top - el.getBoundingClientRect().top - 8; setSeite(nr); }
   };
 
+  // A page asked for from outside: turned first, then brought into view, once.
+  const { start } = props;
+  const gestartet = useRef<typeof start>(null);
+  useEffect(() => { if (start) setDrehung(start.drehung); }, [start, pdf]);
+  useLayoutEffect(() => {
+    if (!start || gestartet.current === start || !pdf || !platz || drehung !== start.drehung) return;
+    gestartet.current = start;
+    zuSeite(start.seite);
+  });
+
   const breite = Math.max(0, platz) * zoom;
   const markenAuf = (nr: number) => (stelle?.seite === nr ? stelle.kaesten : []);
   let inhalt: ReactNode;
@@ -291,7 +304,7 @@ export function Original(props: Props) {
       <PdfSeite pdf={pdf} nr={i + 1} breite={drehung % 180 ? breite * m : breite} />
     </Seite>
   )) : <p className="orig-leer hinweis">Original wird geladen…</p>;
-  else if (schrift) inhalt = <pre className="orig-text" style={{ fontSize: `${zoom}em` }}>{mitMarke(text ?? '', marke)}</pre>;
+  else if (schrift) inhalt = <pre className="orig-text" style={{ fontSize: `${zoom}em` }}>{gelesen && <span className="klein hinweis orig-gelesen">Nur der Text der Datei, ohne Gestaltung. {oeffnen}</span>}{mitMarke(gelesen ?? text ?? '', marke)}</pre>;
   else if (video) inhalt = <video src={quelle} controls playsInline preload="metadata" style={{ maxWidth: '100%', maxHeight: '100%' }} />;
   // Letters written here are HTML; one from outside must not run anything (sandbox without permissions).
   else if (brief) inhalt = <iframe className="orig-rahmen" sandbox="" src={quelle} title="Original des Dokuments" style={{ zoom, width: `${100 / zoom}%`, height: `${100 / zoom}%` }} />;

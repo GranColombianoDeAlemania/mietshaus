@@ -1,7 +1,10 @@
+const { extname } = require('node:path');
 const ortszeit = require('./zeit.cjs');
 const belege = require('./belege.cjs');
 const brief = require('./briefart.cjs');
 const { fundstellen } = require('./fundstellen.cjs');
+const { OFFICE } = require('./office.cjs');
+const LESESTAND = 1;
 const { stammdatenLesen } = require('./stammdatenlesen.cjs');
 const { ZAHLWEG, AUSZUG_AM, UEBERWEISUNG_AM } = require('./zahlweg.cjs');
 const { textAusLayout } = require('./textlage.cjs');
@@ -533,6 +536,19 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     },
     analyseFehler: (id, meldung) => db.prepare(`UPDATE dokumente SET analyse = ? WHERE id = ?`).run(`fehler: ${meldung}`.slice(0, 300), id),
     analyseZuruecksetzen: (id) => db.prepare(`UPDATE dokumente SET analyse = 'offen' WHERE id = ?`).run(id),
+    // Once after an update that reads more than before (F-160, F-161): papers in the inbox with a page or a whole file that gave
+    // no text are read again. What the user entered stays, as with „Neu lesen“.
+    nachlesen: () => tx(() => {
+      if (Number(get(`SELECT wert FROM einstellungen WHERE schluessel = 'lesestand'`)?.wert ?? 0) >= LESESTAND) return 0;
+      const leer = (t) => (t.match(/\p{L}/gu) ?? []).length < 10;
+      const ids = all(`SELECT id, datei, text FROM dokumente WHERE status = 'postfach' AND analyse = 'fertig'`).filter((d) => {
+        const ext = extname(d.datei ?? '').toLowerCase();
+        return ext === '.pdf' ? (d.text ?? '').split('\f').some(leer) : OFFICE.has(ext) && !d.text;
+      }).map((d) => d.id);
+      for (const id of ids) db.prepare(`UPDATE dokumente SET analyse = 'offen' WHERE id = ?`).run(id);
+      db.prepare(`INSERT INTO einstellungen (schluessel, wert) VALUES ('lesestand', ?) ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert`).run(String(LESESTAND));
+      return ids.length;
+    }),
     zuAnalysieren: () => all(`SELECT id, datei, name FROM dokumente WHERE analyse = 'offen' ORDER BY id`),
     // While a document is being read it is 'läuft' (F-062). One still 'läuft' when the server starts was being read when
     // the process ended (e.g. out of memory): it becomes a failure instead of being read again and again.

@@ -1,4 +1,4 @@
-// Minimal ZIP writer (deflate), enough for exports such as the tax adviser package. Names are stored as UTF-8.
+// Minimal ZIP writer (deflate), enough for exports such as the tax adviser package, and a reader for office files. Names are stored as UTF-8.
 const zlib = require('node:zlib');
 
 function dosZeit(d) {
@@ -43,4 +43,30 @@ function zip(dateien) {
   return Buffer.concat([...teile, vz, ende]);
 }
 
-module.exports = { zip };
+// Reads an archive: returns a function name → text (UTF-8), or null when there is no such file in it. A file that unpacks
+// to more than MAX_INHALT is refused, so that a small upload cannot fill the memory.
+const MAX_INHALT = 50_000_000;
+function unzip(b) {
+  const kaputt = () => new Error('Die Datei ist beschädigt oder mit einem Kennwort geschützt.');
+  const ende = b.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'));
+  if (ende < 0 || ende + 22 > b.length) throw kaputt();
+  const orte = new Map();
+  try {
+    for (let i = 0, p = b.readUInt32LE(ende + 16); i < b.readUInt16LE(ende + 10); i++) {
+      if (b.readUInt32LE(p) !== 0x02014b50) throw kaputt();
+      const laenge = b.readUInt16LE(p + 28);
+      orte.set(b.toString('utf8', p + 46, p + 46 + laenge), { art: b.readUInt16LE(p + 10), gepackt: b.readUInt32LE(p + 20), ab: b.readUInt32LE(p + 42) });
+      p += 46 + laenge + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);
+    }
+  } catch { throw kaputt(); }
+  return (name) => {
+    const o = orte.get(name);
+    if (!o) return null;
+    try {
+      const von = o.ab + 30 + b.readUInt16LE(o.ab + 26) + b.readUInt16LE(o.ab + 28), roh = b.subarray(von, von + o.gepackt);
+      return (o.art === 0 ? roh : zlib.inflateRawSync(roh, { maxOutputLength: MAX_INHALT })).toString('utf8');
+    } catch (e) { throw e.code === 'ERR_BUFFER_TOO_LARGE' ? new Error('Der Inhalt der Datei ist zu groß zum Lesen.') : kaputt(); }
+  };
+}
+
+module.exports = { zip, unzip };

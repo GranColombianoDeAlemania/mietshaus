@@ -3,6 +3,16 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.43.1',
+    punkte: [
+      'Vorschläge mit dem Original vergleichen: Links steht die Unterlage, rechts stehen die Werte mit ihrer Seite. Ein Klick auf einen Wert zeigt, wo er steht. Was nicht gefunden wurde, sagt Mietshaus dazu.',
+      'Gescannte PDFs, deren Seiten bisher weiß blieben, werden angezeigt und gelesen.',
+      'Word-, Excel- und LibreOffice-Dateien werden gelesen und lassen sich durchsuchen. Alte Dateien (.doc, .xls) bitte vorher als PDF speichern.',
+      'Nach dem Update liest Mietshaus solche Unterlagen im Postfach einmal von selbst neu. Was du eingetragen hast, bleibt.',
+      'Unter „Objekte“ steht jetzt, was Mietobjekt, WEG und Miet/WEG gemischt bedeuten.',
+    ],
+  },
+  {
     version: '0.43.0',
     punkte: [
       'Claude räumt das Postfach auf: Claude setzt verstreute Seiten und Fotos in der richtigen Reihenfolge zusammen, legt Unterlagen ab und trägt Häuser, Verträge, Versicherungen, Darlehen und Zähler ein. Alles ist zuerst nur ein Vorschlag, den du bestätigst.',

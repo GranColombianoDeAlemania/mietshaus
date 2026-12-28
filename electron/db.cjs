@@ -35,6 +35,7 @@ const pruefung = require('./pruefung.cjs');
 const { AKTIONEN, dokumentAblegen, abweichungen } = require('./claudeAktionen.cjs');
 const bezuege = require('./claudeBezuege.cjs');
 const claudeSeiten = require('./claudeSeiten.cjs');
+const { vergleich: vorschlagVergleichen, ZIEL: VERGLEICH_ZIEL } = require('./claudeVergleich.cjs');
 const kennzahlen = require('./kennzahlen.cjs');
 const weltModul = require('./welt.cjs');
 const { MIGRATIONS } = require('./migrationen.cjs');
@@ -1009,6 +1010,9 @@ function api(db) {
     if (!v || v.status !== 'offen') throw new Error('Dieser Vorschlag ist nicht mehr offen.');
     return v;
   };
+  // The papers a proposal is about, as far as the world being worked in shows them.
+  const vorschlagPapiere = (v, a) => [...new Set([a.quelle_dokument_id, a.dokument_id, ...(v.werkzeug === 'dokument_ablegen' ? [a.id] : v.werkzeug === 'dokument_loeschen' ? a.ids : v.werkzeug === 'seiten_ordnen' ? claudeSeiten.quellen(a) : [])])]
+    .filter((x) => typeof x === 'number').map((d) => get('SELECT id, titel, datei, name, seiten FROM dokumente WHERE id = ?', d)).filter((d) => d && (!wl.aktuelle() || [null, undefined, 'beide', wl.aktuelle()].includes(wl.von('dokument', d.id))));
   const vorschlaege = {
     // Only the proposals of the world being worked in: by the house, project or document they are about (none: both).
     vorschlaege: (status = 'offen') => all(`SELECT * FROM vorschlaege WHERE ?1 IS NULL OR status = ?1 ORDER BY id DESC LIMIT CASE ?1 WHEN 'offen' THEN 5000 ELSE 200 END`, status).filter((v) => {
@@ -1031,12 +1035,36 @@ function api(db) {
     vorschlagAnsichten: (ids) => ids.map((id) => {
       const v = get('SELECT * FROM vorschlaege WHERE id = ?', id);
       if (!v) return { id, abweichungen: [], dokumente: [], wartet_auf: [] };
-      const a = JSON.parse(v.argumente), docs = new Set([a.quelle_dokument_id, a.dokument_id, ...(v.werkzeug === 'dokument_ablegen' ? [a.id] : v.werkzeug === 'dokument_loeschen' ? a.ids : v.werkzeug === 'seiten_ordnen' ? claudeSeiten.quellen(a) : [])].filter((x) => typeof x === 'number'));
+      const a = JSON.parse(v.argumente);
       let unterschiede = [], fehler = null;
       if (v.status === 'offen') try { unterschiede = abweichungen(alles, v.werkzeug, bezuege.aufloesen(alles, bezuege.ohneQuelle(a), { offenLassen: true })); } catch (e) { fehler = e.message; }
       return { id, fehler, abweichungen: unterschiede, wartet_auf: v.status === 'offen' ? bezuege.offene(alles, bezuege.ohneQuelle(a)) : [],
-        dokumente: [...docs].map((d) => get('SELECT id, titel, datei, name, seiten FROM dokumente WHERE id = ?', d)).filter((d) => d && (!wl.aktuelle() || [null, undefined, 'beide', wl.aktuelle()].includes(wl.von('dokument', d.id)))) };
+        dokumente: vorschlagPapiere(v, a) };
     }),
+    // One proposal beside its papers (electron/claudeVergleich.cjs).
+    vorschlagVergleich: (id) => {
+      const v = get('SELECT * FROM vorschlaege WHERE id = ?', id);
+      if (!v) throw new Error(`Vorschlag ${id} gibt es nicht.`);
+      const a = bezuege.aufloesen(alles, JSON.parse(v.argumente), { offenLassen: true });
+      const welt = vorschlagWelt(v.werkzeug, a), jetzt = wl.aktuelle();
+      if (jetzt && welt && welt !== 'beide' && welt !== jetzt) throw new Error(`Vorschlag ${id} gehört zu einer anderen Welt.`);
+      const dokumente = vorschlagPapiere(v, a), tabelle = v.status === 'offen' ? VERGLEICH_ZIEL[v.werkzeug]?.[0] : null;
+      const person = (n) => get('SELECT vorname, nachname, firma FROM personen WHERE id = ?', n), haus = (n) => get('SELECT bezeichnung, strasse FROM objekte WHERE id = ?', n);
+      const einheit = (n) => get('SELECT e.bezeichnung, o.bezeichnung AS haus, o.strasse FROM einheiten e JOIN objekte o ON o.id = e.objekt_id WHERE e.id = ?', n);
+      const art = (feld) => (feld.startsWith('person') ? 'person' : feld.startsWith('objekt') ? 'objekt' : feld.startsWith('einheit') ? 'einheit' : null);
+      const name = (feld, n) => {
+        if (bezuege.istBezug(n)) { try { return bezuege.nameVon(alles, n, art(feld)); } catch { return n; } }
+        const p = art(feld) === 'person' ? person(n) : null, e = art(feld) === 'einheit' ? einheit(n) : null;
+        return (p ? [p.firma, [p.vorname, p.nachname].filter(Boolean).join(' ')].filter(Boolean).join(', ') : e ? `${e.bezeichnung} (${e.haus})` : art(feld) === 'objekt' ? haus(n)?.bezeichnung : feld === 'projekt_id' ? get('SELECT titel FROM projekte WHERE id = ?', n)?.titel : null) || `Nr. ${n}`;
+      };
+      const such = (feld, n) => (art(feld) === 'person' ? [person(n)?.nachname, person(n)?.firma] : art(feld) === 'objekt' ? [haus(n)?.strasse] : art(feld) === 'einheit' ? [einheit(n)?.bezeichnung] : []).filter(Boolean);
+      const g = vorschlagVergleichen({ werkzeug: v.werkzeug, argumente: a, name, such, alt: tabelle ? get(`SELECT * FROM ${tabelle} WHERE id = ?`, a.id) : null,
+        texte: dokumente.map((d) => ({ dokument_id: d.id, text: get('SELECT text FROM dokumente WHERE id = ?', d.id)?.text ?? '' })) });
+      const z = g.ziel, vertrag = z?.vertrag ? get(`SELECT person_id, einheit_id FROM ${z.typ === 'weg' ? 'eigentum' : 'mietverhaeltnisse'} WHERE id = ?`, z.vertrag) : null;
+      const zielname = !z ? null : z.vertrag ? vertrag && `${name('person_id', vertrag.person_id)}, ${name('einheit_id', vertrag.einheit_id)}`
+        : z.person ? name('person_id', z.person) : z.einheit ? name('einheit_id', z.einheit) : name('objekt_id', z.objekt);
+      return { dokumente, ...g, zielname };
+    },
     vorschlagUebernehmen: (id, opt = {}) => tx(() => {
       const v = offenerVorschlag(id);
       return erledigen(id, AKTIONEN[v.werkzeug].ausfuehren(alles, bezuege.aufloesen(alles, bezuege.ohneQuelle(JSON.parse(v.argumente))), { ersetzen: opt.ersetzen ?? [] }));

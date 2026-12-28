@@ -57,12 +57,19 @@ export const ladePdfJs = () => (pdfjs ??= (async () => {
   return m;
 })());
 
+// Without its decoders pdf.js leaves pages scanned as JBIG2, fax or JPEG 2000 white (F-160). The plain JavaScript ones are
+// used: WebAssembly would need a looser security policy for the page.
+export const pdfOptionen = () => {
+  const ort = (o: string) => new URL(`/pdfjs/${o}/`, location.href).href;
+  return { wasmUrl: ort('wasm'), useWasm: false, standardFontDataUrl: ort('standard_fonts'), cMapUrl: ort('cmaps'), cMapPacked: true, verbosity: 0 };
+};
+
 // The pages of a PDF as pictures (about 200 dpi). eRechnung: the PDF carries an e-invoice (its data would be lost when
 // the pages become pictures).
 // nur: just these pages, for a long PDF whose pages would not fit in a phone's memory at once.
 export async function pdfSeiten(f: Blob, nur?: number[]): Promise<{ seiten: HTMLCanvasElement[]; eRechnung: boolean }> {
   const { getDocument } = await ladePdfJs();
-  const aufgabe = getDocument({ data: new Uint8Array(await f.arrayBuffer()), verbosity: 0 });
+  const aufgabe = getDocument({ data: new Uint8Array(await f.arrayBuffer()), ...pdfOptionen() });
   const pdf = await aufgabe.promise;
   try {
     let eRechnung = false;

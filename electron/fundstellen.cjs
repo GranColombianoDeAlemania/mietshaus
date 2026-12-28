@@ -23,9 +23,20 @@ const SCHILD = {
 const EIN_DATUM = /(?<!\d)\d{1,2}\.\s?(?:\d{1,2}\.\s?(?:\d{4}|\d{2})(?!\d)|(?:Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez)[a-zä]*\.?\s+\d{4})/g;
 const PRUEFEN = { datum: 'Mehrere Daten im Schreiben', faellig: 'Nicht als Frist beschriftet', betrag: 'Nicht als Summe beschriftet' };
 
+// Line reading takes 0 for O and 1 for I.
+const ibanMuster = (iban) => [locker(iban), [...iban.replace(/\s/g, '')].map((c) => (c === '0' ? '[0O]' : c === '1' ? '[1Il|]' : muster(c))).join('\\s?')];
+const zeilenVon = (text) => String(text ?? '').split('\f').flatMap((s, i) => s.split('\n').map((z) => ({ seite: i + 1, z: z.trim() })).filter((x) => x.z));
+// The first line with the pattern, one with the label before the others; pflicht: only one with the label.
+function suchen(text, m, schild = null, pflicht = false) {
+  const re = new RegExp(m, 'iu');
+  const alle = zeilenVon(text).map((x) => ({ ...x, m: re.exec(x.z) })).filter((x) => x.m);
+  const x = (schild && alle.find((y) => schild.test(y.z))) ?? (pflicht ? null : alle[0]);
+  return x ? { seite: x.seite, zeile: x.z.slice(0, 400), wort: x.m[0] } : null;
+}
+
 // text: the recognised text, pages divided by \f; d: the document's fields; gelesen: what the recognition noted.
 function fundstellen(text, d, gelesen = null) {
-  const zeilen = String(text ?? '').split('\f').flatMap((s, i) => s.split('\n').map((z) => ({ seite: i + 1, z: z.trim() })).filter((x) => x.z));
+  const zeilen = zeilenVon(text);
   const suche = (m, schild) => {
     const re = new RegExp(m, 'i');
     const alle = zeilen.map((x) => ({ ...x, m: re.exec(x.z) })).filter((x) => x.m);
@@ -55,7 +66,7 @@ function fundstellen(text, d, gelesen = null) {
     setze('iban', locker(d.iban));
     // Line reading takes 0 for O and 1 for I; the recognition repaired that – the place is shown, to compare it by eye.
     if (!out.iban.wort) {
-      const x = suche([...d.iban.replace(/\s/g, '')].map((c) => (c === '0' ? '[0O]' : c === '1' ? '[1Il|]' : muster(c))).join('\\s?'));
+      const x = suche(ibanMuster(d.iban)[1]);
       if (x) out.iban = { seite: x.seite, zeile: x.zeile, wort: x.wort, sicher: false, grund: 'Schlecht lesbar, mit dem Original vergleichen' };
     }
   }
@@ -76,4 +87,4 @@ function fundstellen(text, d, gelesen = null) {
   return out;
 }
 
-module.exports = { fundstellen };
+module.exports = { fundstellen, suchen, datumMuster, betragMuster, muster, ibanMuster };

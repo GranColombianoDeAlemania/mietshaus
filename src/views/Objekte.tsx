@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { call, datum, fehler, OBJEKT_ART, zahl, type Modus, type Row } from '../api';
+import { call, datum, fehler, OBJEKT_ART, OBJEKT_ART_HEISST, zahl, type Modus, type Row } from '../api';
 import { FormDialog, type Field } from '../Form';
 import { useNavi } from '../navi';
 import { useLoad } from '../useLoad';
@@ -85,7 +85,7 @@ export function Objekte(props: { modus: Modus; objekte: Row[]; reload: () => voi
             {props.objekte.map((o) => (
               <tr key={o.id} className="klickbar" title="Steckbrief öffnen" onClick={() => props.onOpen(o.id)}>
                 <td><b className="linktext">{o.bezeichnung}</b></td>
-                <td><span className={`tag art-${o.art}`}>{OBJEKT_ART[o.art]}</span></td>
+                <td><span className={`tag art-${o.art}`} title={OBJEKT_ART_HEISST[o.art]}>{OBJEKT_ART[o.art]}</span></td>
                 <td>{[o.strasse, [o.plz, o.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ')}</td>
                 <td className="num">{o.anzahl_einheiten}</td>
                 <td className="num">{zahl(o.flaeche)}</td>
@@ -99,6 +99,8 @@ export function Objekte(props: { modus: Modus; objekte: Row[]; reload: () => voi
           </tbody>
         </table>
       )}
+      {props.objekte.length > 0 && <details className="klein art-hilfe"><summary className="hinweis">Was bedeuten die Arten?</summary>
+        <dl>{Object.entries(OBJEKT_ART).map(([k, name]) => <div key={k}><dt><span className={`tag art-${k}`}>{name}</span></dt><dd>{OBJEKT_ART_HEISST[k]}</dd></div>)}</dl></details>}
       {(archiv?.length ?? 0) > 0 && (
         <div className="buttons">
           <button className="link" onClick={() => setArchivZeigen(!archivZeigen)}>{archivZeigen ? 'Archivierte Häuser ausblenden' : `Archivierte Häuser (${archiv!.length})`}</button>

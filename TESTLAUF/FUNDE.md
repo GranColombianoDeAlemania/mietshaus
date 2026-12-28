@@ -1581,3 +1581,20 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Beginn und Ende brauchen ein vierstelliges, sinnvolles Jahr.
 - **Beleg:** Zwei Prüfungen im Testlauf.
 - **Status:** behoben, noch nicht veröffentlicht.
+
+## F-160 · Gescannte PDF-Seiten bleiben weiß
+- **Schwere:** hoch · **Typ:** BUG (im Probelauf des Postfachs aufgefallen).
+- **Ort:** electron/pdf.cjs, src/pdfbau.ts, src/Original.tsx, vite.config.mts.
+- **Ablauf:** Scanner speichern Seiten oft als JBIG2, Fax (CCITT) oder JPEG 2000. pdf.js entschlüsselt diese Formate mit Zusatzdateien, deren Ort nie angegeben war. Die Seite blieb ohne Fehlermeldung weiß: in der Texterkennung, im Seitenbild für Claude und in der Anzeige.
+- **Fix:** Zusatzdateien angegeben, für das Fenster mit ausgeliefert (2,8 MB). Dort wird die Fassung ohne WebAssembly benutzt, die Sicherheitsregel der Seite bleibt unverändert.
+- **Beleg:** `scripts/lesetest.cjs`: drei erfundene PDFs, vorher 6 Prüfungen falsch, danach richtig. Im Fenster dieselben drei Dateien nachgemessen.
+- **Rest:** Ob jede der weißen Seiten im echten Postfach diese Ursache hat, zeigt erst das Nachlesen.
+- **Status:** behoben, noch nicht veröffentlicht.
+
+## F-161 · Word, Excel und LibreOffice kommen ohne Text ins Archiv
+- **Schwere:** mittel · **Typ:** Lücke.
+- **Ort:** electron/analyse.cjs, neu electron/office.cjs, Lesen in electron/zip.cjs.
+- **Fix:** docx, xlsx, odt, ott, ods, sxw, sxc und rtf werden gelesen, ohne neue Abhängigkeit. Grenze beim Entpacken: 50 MB je Teil. Im Original erscheint der Text ohne Gestaltung.
+- **Rest:** Altes .doc und .xls bleibt ungelesen (als PDF speichern).
+- **Beleg:** `scripts/lesetest.cjs`.
+- **Status:** behoben, noch nicht veröffentlicht.

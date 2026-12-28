@@ -6,6 +6,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 
 const erechnung = require('./erechnung.cjs');
+const { OFFICE, officeText } = require('./office.cjs');
 const { pdfGetrenntLesen } = require('./pdfprozess.cjs');
 const { unterlagenArt } = require('./stammdatenlesen.cjs');
 const bildmasse = require('./bildmasse.cjs');
@@ -36,7 +37,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
   let ocrWorker = null;
   let laeuft = false;
   // Documents left 'läuft' by a process that ended mid-read are not read again on their own (F-062).
-  try { db.analyseAbgebrochen?.(); } catch (e) { console.error('Analyse', e); }
+  try { db.analyseAbgebrochen?.(); db.nachlesen?.(); } catch (e) { console.error('Analyse', e); }
 
   // Files inside the packaged app archive cannot be loaded by worker threads, so they are read from the unpacked copy.
   const ausserhalbAsar = (p) => p.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
@@ -119,6 +120,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
       const roh = fs.readFileSync(voll, 'utf8').slice(0, 2_000_000);
       return { text: /^\.html?$/.test(ext) ? htmlText(roh) : roh, seiten: 1, ocr: false };
     }
+    if (OFFICE.has(ext)) return { text: officeText(fs.readFileSync(voll), ext), seiten: null, ocr: false };
     return { text: '', seiten: null, ocr: false };
   }
 

@@ -212,6 +212,16 @@ const wirft = (name, fn, muster) => {
     db.vorschlagUebernehmen(nr(rv));
     const dre = db.dokument(re);
     pruefe('Dokument: Erkanntes berichtigt, Handeingabe bleibt, Lücke vermerkt', [dre.betrag_ct, dre.rechnungsnr, dre.absender, dre.titel].join() === '19100,4712,Maler Weiß GmbH,Malerrechnung' && /Unvollständig: Seite 2 fehlt/.test(dre.notiz), JSON.stringify([dre.betrag_ct, dre.rechnungsnr, dre.absender, dre.titel, dre.notiz]));
+    // ---------- a proposal beside its paper (E-42) ----------
+    const papier = db.dokumentNeu({ titel: 'mv', datei: 'mv.pdf', name: 'mv.pdf', groesse: 1, sha256: 'mv-vergleich' }).id;
+    db.analyseSpeichern(papier, 'Mietvertrag\nMieter: Uwe Hand, geboren am 7. März 1980\nE-Mail: uwe@example.net\n\f\nDie Grundmiete betraegt 1.050,00 EUR\nKaution 2.100 €\nZimmer: 3', 2, false, null, null, null, null);
+    const vgl = db.vorschlagVergleich(nr(await rufe('person_aendern', { id: hand, geburtsdatum: '1980-03-07', email: 'uwe@example.net', mobil: '0170 999', quelle_dokument_id: papier })));
+    const w = Object.fromEntries(vgl.werte.map((x) => [x.feld, x]));
+    pruefe('Vergleich: Datum und E-Mail gefunden, mit Seite', [w.geburtsdatum.stand, w.geburtsdatum.stelle?.wort, w.geburtsdatum.stelle?.seite, w.email.stand].join() === 'gefunden,7. März 1980,1,gefunden', JSON.stringify(vgl.werte));
+    pruefe('Vergleich: was nicht dasteht, wird gesagt', w.mobil.stand === 'fehlt' && !w.mobil.stelle, JSON.stringify(w.mobil));
+    pruefe('Vergleich: bisheriger Wert und Ziel', w.email.bisher === 'uwe@example.org' && w.geburtsdatum.bisher === null && vgl.ziel?.person === hand && vgl.dokumente[0].id === papier, JSON.stringify([w.email, vgl.ziel]));
+    const vg2 = Object.fromEntries(db.vorschlagVergleich(nr(await rufe('mietvertrag_ergaenzen', { id: mvid, kaution_eur: 2100, kaltmiete_eur: 1050, bk_vz_eur: 77, quelle_dokument_id: papier }))).werte.map((x) => [x.feld, x]));
+    pruefe('Vergleich: Beträge, auch ohne Cent geschrieben, auf der richtigen Seite', [vg2.kaltmiete_eur.stelle?.seite, vg2.kaution_eur.stelle?.wort?.startsWith('2.100'), vg2.bk_vz_eur.stand].join() === '2,true,fehlt', JSON.stringify(vg2));
     // ---------- what the house still needs, and is everything complete? ----------
     const vs = await rufe('versicherung_anlegen', { objekt_id: og.objekt_id, art: 'Wohngebäude', gesellschaft: 'Beispiel AG', police: 'WG-1', beitrag_eur: 812.4 });
     const zl = await rufe('zaehler_anlegen', { objekt_id: og.objekt_id, einheit_id: og.id, art: 'strom', nummer: 'S-77', stand: 1200, datum: '2026-05-01' });

@@ -354,3 +354,9 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Dabei gefunden und behoben:** Postfach las Verträge wie Rechnungen (F-154), Ampelfenster ließ die Seite durchscheinen (F-156).
 - **Tests:** Testlauf 1020, Rechentest 816, Server 305, Sicherung 43, Claude 37, FinTS 23, alle grün; Archivtest ohne Fehler. Klicktest in Auswahl: 149 Seiten, 36 Knöpfe, 6 Dialoge, 0 Fehler.
 - **Nicht geprüft:** echte Verträge, das betroffene Gerät, echtes iPhone mit Safari, Ordner ins Fenster ziehen mit der Maus (nur die Auswahl über den Knopf).
+
+## Lesen und Vergleichen (E-42, F-160, F-161, 2026-12-28, noch nicht veröffentlicht)
+- **Gebaut:** Vergleichsansicht (`src/views/VorschlagVergleich.tsx`, `electron/claudeVergleich.cjs`), Lesen von Office-Dateien, Entschlüssler für Scans, Erklärung der Arten unter „Objekte“.
+- **Nachgespielt** im echten Fenster (1400 und 390 Pixel) mit erfundenen Unterlagen: Person, Mietvertrag, gedrehte Seiten, Word-Datei, Übernehmen mit Sprung zum nächsten Vorschlag, drei Scanformate.
+- **Tests:** Testlauf 1027, Rechentest 816, Server 305, Sicherung 43, Claude 89, Lesetest 19, FinTS 23, alle grün; Archivtest ohne Fehler. Klicktest in Auswahl: 149 Seiten, 68 Knöpfe, 8 Dialoge, 0 Fehler (vor dem Anheben der Version).
+- **Nicht geprüft:** die echten Scans und Office-Dateien aus dem Postfach, echtes iPhone mit Safari, fertig gepackte Mac-App und Server-Image.

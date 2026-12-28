@@ -81,7 +81,7 @@ export function OriginalUndFormular(props: { id: number; datei: string; klasse: 
   const xml = /\.xml$/i.test(props.datei) && d?.erechnung ? <ERechnungAnsicht e={JSON.parse(d.erechnung)} /> : undefined;
   return (
     <div className={`${props.klasse}${gross ? ' orig-gross' : ''}`}>
-      <Original datei={props.datei} layout={d?.layout} marke={marke} gross={gross} onGross={setGross} ansicht={xml} />
+      <Original datei={props.datei} layout={d?.layout} lesetext={d?.text} marke={marke} gross={gross} onGross={setGross} ansicht={xml} />
       <div className="dok-rechts">
         {props.oben}
         <DokumentFormular key={`${props.id}${d?.analyse ?? ''}`} id={props.id} postfach={props.postfach} onFertig={props.onFertig} onMarke={setMarke} />
