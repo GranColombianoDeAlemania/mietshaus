@@ -19,8 +19,8 @@
 - Release davor (2026-12-25): 0.40.0, Datenbank aus 0.39.0 geöffnet (Schema 70 unverändert) in Ordnung. Enthält: E-31 (wer macht welchen Schritt, Cockpit in drei Gruppen) mit F-112, F-136, F-137; E-32 (Aufrechnung, Erstattung, Protokoll speichert selbst) mit F-138 bis F-147.
 - Release davor (2026-12-25): 0.40.1, enthält F-148 (Grundsystem des Server-Images erneuert, npm entfernt). Sonst unverändert.
 - Release davor (2026-12-26): 0.41.0, Datenbank aus 0.40.1 geöffnet (Schema 70 auf 71) in Ordnung. Enthält: E-33 (Reparaturen selbst machen), E-34 (Übergaben löschen und ändern, Dokumente am Handy), E-35 (alle Häuser zuerst, Handy-Fehler), E-36 (Handy-App neu geordnet).
-- Neuester Release (2026-12-27): 0.42.0, Datenbank aus 0.41.0 geöffnet (Schema 71 auf 72) in Ordnung. Enthält: E-38 (Assistent für neue Häuser und Einheiten) und F-149 (Sicherung vor Wiederherstellung wird nie überschrieben). E-37: Werkzeug `scripts/leeren.cjs`, nicht Teil der App.
-- Noch nicht veröffentlicht (2026-12-28): F-150 bis F-156 und E-39 nach den beiden Fehlermeldungen zu 0.42.0.
+- Voriger Release (2026-12-27): 0.42.0, Datenbank aus 0.41.0 geöffnet (Schema 71 auf 72) in Ordnung. Enthält: E-38 (Assistent für neue Häuser und Einheiten) und F-149 (Sicherung vor Wiederherstellung wird nie überschrieben). E-37: Werkzeug `scripts/leeren.cjs`, nicht Teil der App.
+- Neuester Release (2026-12-28): 0.42.1, Datenbank aus 0.42.0 geöffnet (Schema 72 unverändert) in Ordnung. Enthält: E-39 und F-150 bis F-156 nach den beiden Fehlermeldungen zu 0.42.0. Der Rauchtest des Server-Images liest jetzt auch eine gescannte PDF.
 
 ## Nächste Schritte
 1. Runde 2: Hintergrundjobs gegen laufende Anfragen – Doppelanlagen, Kontext

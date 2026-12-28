@@ -38,3 +38,13 @@ for i in $(seq 1 90); do
 done
 echo "$DOK" | grep -q '"betrag_ct":4890' || { echo "OCR fehlgeschlagen: $DOK"; exit 1; }
 echo "OCR ok"
+
+# The same receipt as a scanned PDF: read in a process of its own (F-151), which has to start in the locked-down container.
+ID=$(curl -fsS -b "$KEKS" -H 'X-Mietshaus: 1' -H 'Content-Type: application/octet-stream' --data-binary @scripts/testdaten/beleg-scan.pdf \
+  "$URL/api/hochladen?name=beleg-scan.pdf&opt=%7B%7D" | sed -E 's/.*"id":([0-9]+).*/\1/')
+for i in $(seq 1 90); do
+  DOK=$(curl -fsS -b "$KEKS" -H 'X-Mietshaus: 1' -H 'Content-Type: application/json' -d "{\"fn\":\"dokument\",\"args\":[$ID]}" "$URL/api/call")
+  echo "$DOK" | grep -q '"analyse":"fertig"' && break; sleep 1
+done
+echo "$DOK" | grep -q '"betrag_ct":4890' || { echo "Gescanntes PDF nicht gelesen: $DOK"; exit 1; }
+echo "PDF ok"

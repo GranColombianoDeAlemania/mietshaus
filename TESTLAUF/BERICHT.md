@@ -348,7 +348,7 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Tests:** Testlauf 1000, Rechentest 816, Server 304, Sicherung 43, Claude 37, FinTS 23, alle grün. Voller Klicktest für 0.42.0: 149 Seiten, 1154 Knöpfe, 215 Dialoge, 0 Fehler, dazu die Handy-Runde mit 114 Seiten. Datenbank aus 0.41.0 geöffnet (Schema 71 auf 72), alle Zeilen gleich.
 - **Nicht geprüft:** echte Unterlagen der vier Arten (alle Prüftexte sind erfunden), echtes iPhone mit Safari.
 
-## Meldungen zu 0.42.0: Lesen, Hochladen, Warteschlange (E-39, F-150 bis F-156, 2026-12-28, noch nicht veröffentlicht)
+## Meldungen zu 0.42.0: Lesen, Hochladen, Warteschlange (E-39, F-150 bis F-156, 2026-12-28, veröffentlicht mit 0.42.1)
 - **Gemeldet:** falsche Angaben aus Verträgen, springendes Original, Ordner und mehrere Dateien nicht hochladbar, sieben festhängende Änderungen auf einem Gerät.
 - **Nachgespielt** im echten Fenster (1440 und 390 Pixel) mit erfundenen Unterlagen: drei PDFs auf einmal, Ordner mit Unterordner, unlesbare und nicht durchkommende Datei, Verwerfen, 16 Felder überfahren, Klick ins Feld.
 - **Dabei gefunden und behoben:** Postfach las Verträge wie Rechnungen (F-154), Ampelfenster ließ die Seite durchscheinen (F-156).

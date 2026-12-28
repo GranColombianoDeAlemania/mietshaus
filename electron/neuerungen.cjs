@@ -3,6 +3,17 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.42.1',
+    punkte: [
+      'Unterlagen: Mietverträge und andere Verträge werden deutlich zuverlässiger gelesen. Unsichere Werte stehen nicht mehr im Feld, sondern als „Vorschlag“ zum Antippen.',
+      'Hochladen: Mehrere Dateien auf einmal und ganze Ordner mit Unterordnern gehen jetzt, mit Fortschritt. Eine unlesbare Datei hält die anderen nicht mehr auf.',
+      'Wartende Änderungen: Hängt etwas auf deinem Gerät fest, tippe oben rechts auf den runden Punkt. Jeder Eintrag lässt sich noch einmal senden oder verwerfen.',
+      'Original neben dem Formular: Es springt nicht mehr, wenn du mit der Maus über die Felder fährst. Ein Klick ins Feld führt zur Stelle.',
+      'Verbindung: Der Server antwortet auch, während er Dokumente liest.',
+      'Postfach: Bei neuen Verträgen trägt Mietshaus keine geratenen Beträge und Absender mehr ein.',
+    ],
+  },
+  {
     version: '0.42.0',
     punkte: [
       'Neues Haus, neue Einheiten: Ein Assistent führt in wenigen Schritten durch Anschrift, Einheiten, Mieter und Anfangsstände. Alle Wohnungen stehen in einer Tabelle, Zeilen lassen sich kopieren.',
