@@ -278,9 +278,13 @@ async function starten(o) {
     res.end(JSON.stringify(wert ?? null));
   };
   const lesen = (req, max = MAX_UPLOAD) => new Promise((ok, nein) => {
-    const teile = [];
+    let teile = [];
     let n = 0;
-    req.on('data', (c) => { n += c.length; if (n > max) { nein(new Fehler(413, 'Die Datei ist zu groß.')); req.destroy(); } else teile.push(c); });
+    // Too large: the answer goes out at once and the rest is read and thrown away. Hanging up instead looks like a lost
+    // connection to the sender, who then tries again and again (F-152).
+    const zuGross = () => { teile = []; nein(new Fehler(413, `Die Datei ist zu groß (höchstens ${Math.round(max / 1024 / 1024)} MB).`)); };
+    if (Number(req.headers['content-length']) > max) zuGross();
+    req.on('data', (c) => { n += c.length; if (n > 5 * max) req.destroy(); else if (n > max) zuGross(); else teile.push(c); });
     req.on('end', () => ok(Buffer.concat(teile)));
     req.on('error', nein);
   });

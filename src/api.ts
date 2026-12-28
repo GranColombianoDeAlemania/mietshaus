@@ -29,8 +29,9 @@ declare global {
       dokumentOeffnen: (datei: string) => Promise<string>;
       dokumentLoeschen: (id: number | number[]) => Promise<void>;
       // dokument: several files may become one document of several pages (the user is asked).
-      importieren: (files: FileList | File[], opt?: Row, art?: { dokument?: boolean }) => Promise<Hochgeladen[]>;
-      dateienImportieren: (opt?: Row, art?: { dokument?: boolean }) => Promise<Hochgeladen[]>;
+      // ordner: a whole folder, each file on its own.
+      importieren: (files: FileList | File[], opt?: Row, art?: { dokument?: boolean; ordner?: boolean }) => Promise<Hochgeladen[]>;
+      dateienImportieren: (opt?: Row, art?: { dokument?: boolean; ordner?: boolean }) => Promise<Hochgeladen[]>;
       // On a phone the camera opens at once; on a computer it is a picker for images.
       fotoAufnehmen: (opt?: Row, art?: { video?: boolean; mediathek?: boolean }) => Promise<Hochgeladen[]>;
       fotoMitStandort: () => Promise<(Hochgeladen & { objekt?: string })[]>;

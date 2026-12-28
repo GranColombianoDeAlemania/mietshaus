@@ -5,6 +5,7 @@
 const ortszeit = require('./zeit.cjs');
 const { datumDe } = require('./zeit.cjs');
 const { stammdatenLesen, unterlagenArt } = require('./stammdatenlesen.cjs');
+const { textAusLayout } = require('./textlage.cjs');
 const { zeileSql, dokumentOhne } = require('./welt.cjs');
 
 const vortag = (iso) => new Date(Date.parse(iso) - 864e5).toISOString().slice(0, 10);
@@ -260,7 +261,7 @@ module.exports = function anlegen({ db, all, get, tx, wl, bh, alle }) {
       const d = get('SELECT id, titel, datei, typ, text, layout FROM dokumente WHERE id = ?', dokumentId);
       if (!d) throw new Error('Dokument nicht gefunden.');
       const { text, ...rest } = d;
-      return { ...rest, layout: json(d.layout), text: !!text, ...stammdatenLesen(text, art, d.typ) };
+      return { ...rest, layout: json(d.layout), text: !!text, ...stammdatenLesen(textAusLayout(text, json(d.layout)), art, d.typ) };
     },
     einrichtungStand: (objektId) => stand(objektId),
     einrichtungAufgaben: (objektId, keys) => tx(() => { wl.zugriff('objekt', objektId); return aufgabenAnlegen(objektId, keys); }),

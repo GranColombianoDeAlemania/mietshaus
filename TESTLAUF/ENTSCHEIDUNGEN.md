@@ -394,3 +394,11 @@ Von mir festgelegt:
 - „Neues Objekt“ und „Neue Einheiten“ öffnen den Assistenten. Die ausführlichen Formulare bleiben zum Bearbeiten.
 - Angefangene Eingaben bleiben im selben Browser-Tab erhalten und verschwinden beim Abmelden.
 - Im gemischten Haus trägt man je Einheit Mieter oder Eigentümer ein, den anderen danach von Hand.
+
+## E-39 · Lesen, Hochladen und Warteschlange nach den Meldungen vom 2026-12-28
+Von mir festgelegt:
+- Lieber leer als falsch: Nur sichere Werte stehen im Feld, unsichere als Knopf „Vorschlag“.
+- Überfahren bewegt das Original nie, nur ein Klick ins Feld. Das ändert die frühere Vorgabe „drüber schweben“: Markiert wird weiter beim Schweben.
+- Mehrere PDFs sind immer mehrere Dokumente. Nur bei Fotos fragt die Software nach einem gemeinsamen Dokument.
+- Ab 21 Dateien aus einem Ordner fragt sie vorher nach.
+- Eine Datei, die trotz erreichbarem Server dreimal nicht durchgeht, wird markiert statt endlos wiederholt.

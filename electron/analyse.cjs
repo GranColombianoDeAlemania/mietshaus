@@ -6,7 +6,8 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 
 const erechnung = require('./erechnung.cjs');
-const { pdfLesen } = require('./pdf.cjs');
+const { pdfGetrenntLesen } = require('./pdfprozess.cjs');
+const { unterlagenArt } = require('./stammdatenlesen.cjs');
 const bildmasse = require('./bildmasse.cjs');
 
 const BILDER = new Set(['.png', '.jpg', '.jpeg', '.tif', '.tiff', '.bmp', '.webp', '.gif']);
@@ -75,7 +76,9 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
     const ext = path.extname(datei).toLowerCase();
     const voll = path.join(dokumentOrdner(), datei);
     if (ext === '.pdf') {
-      const r = await pdfLesen(fs.readFileSync(voll));
+      const r = await pdfGetrenntLesen(voll);
+      // Leases, deeds, loans … are forms: their label and value belong side by side, as on the page (F-150).
+      const unterlage = !!unterlagenArt(r.seiten.map((s) => s.text).join('\n\f\n'));
       let ocrNoetig = false;
       let layout = null;
       const stellen = [];
@@ -91,7 +94,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
           if (!seiten.length) layout = o.zeilen;
           stellen.push(...stellenVon(png, o.zeilen, s.nr));
           seiten.push(o.text);
-        } else seiten.push(s.text);
+        } else seiten.push((unterlage || s.formular) && s.lage ? s.lage : s.text);
       }
       // An embedded e-invoice gives the exact invoice data.
       const e = r.xml ? erechnung.lesen(r.xml) : null;

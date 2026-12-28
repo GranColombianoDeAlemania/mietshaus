@@ -97,6 +97,9 @@ function client(adresse) {
   pruefe('F-082 kaputte Adresse wird 400', (await anna.anfrage('/%')).status === 400);
   pruefe('F-082 kaputte Angaben beim Hochladen werden 400', (await anna.anfrage('/api/hochladen?name=a.txt&opt=%7B', { methode: 'POST', roh: 'x' })).status === 400
     && (await anna.anfrage('/api/ablegen?name=a.txt&meta=%7B', { methode: 'POST', roh: 'x' })).status === 400);
+  // F-152: too large is answered, not hung up on – else the sender takes it for a lost connection and tries for ever.
+  const zuGross = await anna.anfrage('/api/call', { methode: 'POST', roh: Buffer.alloc(24 * 1024 * 1024, 32) }).then(async (r) => [r.status, (await r.json()).fehler], (e) => [0, String(e)]);
+  pruefe('F-152 zu große Sendung wird mit 413 beantwortet', zuGross[0] === 413 && /höchstens 20 MB/.test(zuGross[1]), zuGross);
   // F-083: any file name can be uploaded; limits count bytes (Linux), „ü“ has two. The ending stays, no server path in the answer.
   const langerName = 'ü'.repeat(200) + '.pdf', hoch = [];
   for (const [i, name] of ['.', '..', 'a\u0000b\nc.pdf', langerName].entries()) {

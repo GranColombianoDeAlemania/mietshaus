@@ -8,6 +8,12 @@ import * as ausgang from './ausgang';
 import { bestaetigen } from './frage';
 
 const TEXT = { gruen: 'Verbunden – alles aktuell', gelb: 'Arbeitet …', rot: 'Keine Verbindung zum Server', grau: 'Lokal auf diesem Mac' };
+// Throws waiting entries away after asking.
+async function verwerfen(l: ausgang.Eintrag[]) {
+  const was = l.length === 1 ? `„${l[0].titel}“` : `Alle ${l.length} Einträge`;
+  if (!await bestaetigen(`${was} wirklich verwerfen? Was noch nicht auf dem Server ist, geht dann verloren.`, { titel: 'Verwerfen', ja: l.length === 1 ? 'Verwerfen' : 'Alle verwerfen' })) return;
+  for (const e of l) await ausgang.verwerfen(e.nr!);
+}
 const vorher = (iso: string) => {
   const s = Math.max(0, Math.round((Date.now() - new Date(iso.replace(' ', 'T')).getTime()) / 1000));
   return s < 60 ? 'gerade eben' : s < 3600 ? `vor ${Math.round(s / 60)} Min.` : s < 86400 ? `vor ${Math.round(s / 3600)} Std.` : new Date(iso.replace(' ', 'T')).toLocaleString('de-DE');
@@ -22,7 +28,7 @@ export function Ampel(props: { benutzer?: string | null }) {
   useEffect(() => verbindungBeobachten(setV), []);
   const [wartend, setWartend] = useState<ausgang.Eintrag[]>([]);
   useEffect(() => ausgang.beobachten((_, l) => setWartend(l.sort((a, b) => a.nr! - b.nr!))), []);
-  const stockt = wartend.find((e) => e.status !== 'wartet');
+  const stockt = wartend.find((e) => e.status === 'konflikt') ?? wartend.find((e) => e.status !== 'wartet');
   useEffect(() => { const t = setInterval(() => setTakt((x) => x + 1), 2000); return () => clearInterval(t); }, []);
   const roh = v ? farbe(v) : 'gelb';
   useEffect(() => { setGelbAb(roh === 'gelb' ? (gelbAb ?? Date.now()) : null); }, [roh]);
@@ -51,21 +57,22 @@ export function Ampel(props: { benutzer?: string | null }) {
           {!!wartend.length && (
             <div className="ausgang">
               <b>{wartend.length} {wartend.length === 1 ? 'Änderung wartet' : 'Änderungen warten'} auf diesem Gerät</b>
-              {stockt && <p className="klein fehlertext">{stockt.status === 'konflikt' ? 'Der Server hat eine Rückfrage' : 'Der Server hat eine Änderung abgelehnt'} – die übrigen warten dahinter, damit die Reihenfolge stimmt.</p>}
+              {stockt && <p className="klein fehlertext">{stockt.status === 'konflikt' ? 'Der Server hat eine Rückfrage.' : 'Nicht alles ließ sich übertragen.'} Entscheide beim markierten Eintrag, ob du ihn noch einmal sendest oder verwirfst.</p>}
               <ul>
-                {wartend.slice(0, 8).map((e) => (
+                {wartend.map((e) => (
                   <li key={e.nr} className={e.status !== 'wartet' ? 'stockt' : ''}>
-                    <span>{e.titel} <span className="hinweis">· {new Date(e.zeit).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+                    <span>{e.titel} <span className="hinweis">· {new Date(e.zeit).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}{ausgang.wirdUebertragen(e.nr) ? ' · wird übertragen' : ''}</span>
                       {e.meldung && <span className="klein fehlertext"><br />{e.meldung}</span>}</span>
                     {e.status === 'konflikt' && <button className="klein" onClick={() => ausgang.trotzdem(e.nr!)}>{e.konflikt ? 'Meine speichern' : 'Ja, so speichern'}</button>}
-                    {e.status !== 'wartet' && <button className="klein" onClick={async () => {
-                      if (await bestaetigen(`„${e.titel}“ wirklich verwerfen? Diese Änderung geht dann verloren.`, { titel: 'Änderung verwerfen', ja: 'Verwerfen' })) await ausgang.verwerfen(e.nr!);
-                    }}>Verwerfen</button>}
+                    {e.status === 'fehler' && <button className="klein" onClick={() => ausgang.trotzdem(e.nr!)}>Noch einmal</button>}
+                    <button className="klein" onClick={() => verwerfen([e])}>Verwerfen</button>
                   </li>
                 ))}
-                {wartend.length > 8 && <li className="hinweis">… und {wartend.length - 8} weitere</li>}
               </ul>
-              {f !== 'rot' && !stockt && <button className="klein" onClick={() => ausgang.senden()}>Jetzt übertragen</button>}
+              <div className="buttons">
+                {f !== 'rot' && wartend.some((e) => e.status === 'wartet') && <button className="klein" onClick={() => ausgang.senden()}>Jetzt übertragen</button>}
+                {wartend.length > 1 && <button className="klein" onClick={() => verwerfen(wartend)}>Alle verwerfen</button>}
+              </div>
             </div>
           )}
           <div className="buttons">

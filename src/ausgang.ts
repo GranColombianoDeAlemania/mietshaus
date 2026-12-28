@@ -2,7 +2,8 @@
 // IndexedDB and sent later, in their order, each with its key – the server does every change only once (table
 // vorgangsschluessel). New records get a provisional number (-1000001, -1000002 …); later changes that refer to it are
 // rewritten to the real number when sending. Nothing is dropped silently: logging out keeps the entries, a conflict
-// or an error stops the sending and waits for the user (send anyway, or discard after asking).
+// or an error waits for the user (send again, or discard after asking). A change that got stuck holds the changes after
+// it, their order counts; a file that got stuck holds only what refers to it (F-152).
 import { schreiben } from './speicher';
 const DB = 'mietshaus-ausgang';
 const VORLAEUFIG_AB = -1_000_000;
@@ -25,6 +26,7 @@ export type Eintrag = {
   meldung?: string;
   konflikt?: boolean;
   bestaetigen?: string;
+  versuche?: number;
 };
 
 // Calls that change data and may wait for the connection; everything else needs the server (or a kept answer).
@@ -93,16 +95,28 @@ export function umschreiben<T>(x: T, z = zuordnung()): T {
   return x;
 }
 
+// The provisional numbers in x whose record is not on the server yet.
+function offeneNummern(x: unknown, z = zuordnung()): number[] {
+  if (istVorlaeufig(x)) return z[String(x)] ? [] : [x as number];
+  if (!x || typeof x !== 'object' || x instanceof Blob) return [];
+  return Object.values(x).flatMap((y) => offeneNummern(y, z));
+}
+
 // ---------- state ----------
 let benutzer: () => string | null = () => null;
 let anzahl = 0;
+let aenderungen = 0; // how many of them are changes, not files
 const beobachter = new Set<(n: number, liste: Eintrag[]) => void>();
 async function melden() {
   const l = await liste();
   anzahl = l.length;
+  aenderungen = l.filter((e) => e.art === 'call').length;
   for (const b of beobachter) b(anzahl, l);
 }
 export const wartend = () => anzahl;
+// Whether a new change has to queue: behind waiting changes, or because it refers to something not yet on the server.
+export const mussAnstehen = (args: unknown) => aenderungen > 0 || offeneNummern(args).length > 0;
+export const brauchtAnderes = (args: unknown) => offeneNummern(args).length > 0;
 export function beobachten(fn: (n: number, liste: Eintrag[]) => void) { beobachter.add(fn); melden(); return () => { beobachter.delete(fn); }; }
 
 export async function liste(): Promise<Eintrag[]> {
@@ -126,13 +140,17 @@ export async function ablegen(e: Omit<Eintrag, 'zeit' | 'status' | 'titel' | 'be
   return vorlaeufig ?? true;
 }
 
+// The entry on its way to the server right now.
+let unterwegs: number | null = null;
+export const wirdUebertragen = (nr?: number) => unterwegs != null && unterwegs === nr;
+
 export async function verwerfen(nr: number) { await vorgang('readwrite', (s) => s.delete(nr)); await melden(); }
-// After a conflict or a question of the server: send once more, overwriting or confirmed.
+// After a conflict or a question of the server: send once more, overwriting or confirmed. After an error: simply again.
 export async function trotzdem(nr: number) {
   const e = await vorgang<Eintrag>('readonly', (s) => s.get(nr));
   if (!e) return;
   const kopf = { ...(e.kopf ?? {}), ...(e.konflikt ? { 'X-Ueberschreiben': '1' } : {}), ...(e.bestaetigen ? { 'X-Bestaetigt': '1' } : {}) };
-  await vorgang('readwrite', (s) => s.put({ ...e, kopf, status: 'wartet', meldung: undefined }));
+  await vorgang('readwrite', (s) => s.put({ ...e, kopf, status: 'wartet', meldung: undefined, versuche: 0 }));
   await melden();
   senden();
 }
@@ -142,6 +160,8 @@ type Wege = {
   rufen: (fn: string, args: unknown[], kopf: Record<string, string>, schluessel: string) => Promise<unknown>;
   hochladen: (blob: Blob, name: string, opt: Record<string, unknown>, kopf?: Record<string, string>) => Promise<{ id: number; datei?: string | null }>;
   aktualisiert: () => void;
+  // Whether the server answers at all: tells a file that does not get through from a missing connection.
+  erreichbar: () => Promise<boolean>;
 };
 let wege: Wege | null = null;
 let laeuft = false;
@@ -154,36 +174,78 @@ export function einrichten(w: Wege & { benutzer: () => string | null }) {
   setInterval(() => { if (anzahl) senden(); }, 20_000);
 }
 
-// Sends what waits, oldest first. Without a connection it stops and tries again later; a conflict or an error stops it
-// at that entry (marked), so nothing after it overtakes it.
+// Reads the first byte: a folder, or a file moved or deleted since, cannot be read. Such a request fails like a missing
+// connection and would be tried again for ever.
+export async function lesbar(b: Blob) {
+  try { await (b.slice ? b.slice(0, 1) : b).arrayBuffer?.(); return true; } catch { return false; }
+}
+const NICHT_LESBAR = 'Die Datei ist auf diesem Gerät nicht mehr lesbar. Wähle sie noch einmal aus.';
+const VERSUCHE = 3;
+
+// The next entry that may go: files as soon as what they refer to is there, changes in their order.
+function naechster(l: Eintrag[], ausgelassen: Set<number>): { e: Eintrag; verwaist: boolean } | null {
+  let gehalten = false;
+  for (const e of l.sort((a, b) => a.nr! - b.nr!)) {
+    const aenderung = e.art === 'call';
+    if (aenderung && gehalten) continue;
+    const fehlt = e.status === 'wartet' && !ausgelassen.has(e.nr!) ? offeneNummern(aenderung ? e.args : e.opt) : null;
+    if (fehlt && !fehlt.length) return { e, verwaist: false };
+    // What it refers to was discarded: it can never go.
+    if (fehlt?.some((n) => !l.some((x) => x.vorlaeufig === n))) return { e, verwaist: true };
+    if (aenderung) gehalten = true;
+  }
+  return null;
+}
+
+async function uebertragen(w: Wege, e: Eintrag) {
+  if (e.art === 'upload') {
+    if (!await lesbar(e.blob!)) throw new Error(NICHT_LESBAR);
+    const r = await w.hochladen(e.blob!, e.name!, umschreiben(e.opt ?? {}), e.kopf);
+    if (e.vorlaeufig) zuordnen(e.vorlaeufig, r.id, r.datei);
+  } else {
+    const wert = await w.rufen(e.fn!, umschreiben(e.args ?? []), e.kopf ?? {}, e.schluessel);
+    if (e.vorlaeufig && typeof wert === 'number') zuordnen(e.vorlaeufig, wert);
+  }
+}
+
+// Sends what waits, oldest first. Without a connection (or logged out) it stops and tries again later. A conflict or an
+// error marks the entry. A file that does not get through although the server answers is left after a few tries.
 export async function senden() {
   if (laeuft || !wege) return;
   laeuft = true;
   let gesendet = 0;
+  const ausgelassen = new Set<number>();
+  // Only while the entry still exists: it may have been discarded meanwhile.
+  const vermerken = async (e: Eintrag, neu: Partial<Eintrag>) => {
+    if (await vorgang('readonly', (s) => s.get(e.nr!))) await vorgang('readwrite', (s) => s.put({ ...e, ...neu }));
+  };
   try {
     for (;;) {
-      const l = await liste();
-      const e = l.sort((a, b) => a.nr! - b.nr!)[0];
-      if (!e || e.status !== 'wartet') break;
+      const n = naechster(await liste(), ausgelassen);
+      if (!n) break;
+      const { e } = n;
+      if (n.verwaist) { await vermerken(e, { status: 'fehler', meldung: 'Gehört zu etwas, das verworfen wurde.' }); continue; }
+      unterwegs = e.nr!;
+      await melden();
       try {
-        if (e.art === 'upload') {
-          const r = await wege.hochladen(e.blob!, e.name!, umschreiben(e.opt ?? {}), e.kopf);
-          if (e.vorlaeufig) zuordnen(e.vorlaeufig, r.id, r.datei);
-        } else {
-          const wert = await wege.rufen(e.fn!, umschreiben(e.args ?? []), e.kopf ?? {}, e.schluessel);
-          if (e.vorlaeufig && typeof wert === 'number') zuordnen(e.vorlaeufig, wert);
-        }
+        await uebertragen(wege, e);
         await vorgang('readwrite', (s) => s.delete(e.nr!));
         gesendet++;
       } catch (x: any) {
-        if (x?.status === 0) break;
-        await vorgang('readwrite', (s) => s.put({ ...e, status: x?.konflikt || x?.bestaetigen ? 'konflikt' : 'fehler', meldung: String(x?.message ?? x),
-          konflikt: !!x?.konflikt, bestaetigen: x?.bestaetigen }));
-        break;
+        if (x?.status === 401) break;
+        if (x?.status === 0) {
+          if (e.art !== 'upload' || !await wege.erreichbar()) break;
+          const versuche = (e.versuche ?? 0) + 1;
+          ausgelassen.add(e.nr!);
+          await vermerken(e, versuche < VERSUCHE ? { versuche } : { versuche, status: 'fehler', meldung: 'Die Datei kommt nicht durch, obwohl der Server erreichbar ist. Versuche es später noch einmal.' });
+          continue;
+        }
+        await vermerken(e, { status: x?.konflikt || x?.bestaetigen ? 'konflikt' : 'fehler', meldung: String(x?.message ?? x), konflikt: !!x?.konflikt, bestaetigen: x?.bestaetigen });
       }
     }
   } finally {
     laeuft = false;
+    unterwegs = null;
     await melden();
     if (gesendet) wege.aktualisiert();
   }

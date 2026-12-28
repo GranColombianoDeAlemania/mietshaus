@@ -3,7 +3,8 @@
 // native menus and save dialogs, Claude Desktop) comes from window.hvDesktop, which the Mac app's preload provides;
 // a browser gets an equivalent (print dialog, download, its own small menu).
 import type { Row } from './api';
-import { bestaetigen, frage } from './frage';
+import { bestaetigen, frage, hinweis } from './frage';
+import { istBeiwerk } from './dateien';
 import * as offline from './offline';
 import * as ausgang from './ausgang';
 import { mehrseitig } from './Seiten';
@@ -123,6 +124,12 @@ export async function anfrage(pfad: string, opt: { methode?: string; json?: unkn
   zustand.wegSeit = null;
   zustand.kontaktAm = Date.now();
   melden();
+  // A gateway in front of the server (Tailscale) answers for it while it restarts; the server's own errors are JSON.
+  if ([502, 503, 504].includes(r.status) && !/json/.test(r.headers.get('content-type') ?? '')) {
+    zustand.wegSeit ??= Date.now();
+    melden();
+    throw new HttpFehler(0, 'Der Mietshaus-Server startet gerade neu oder ist nicht erreichbar.');
+  }
   if (!r.ok) {
     let text = `Fehler ${r.status}`;
     let konflikt, bestaetigen;
@@ -189,14 +196,15 @@ async function speichern(inhalt: string | Uint8Array, name: string, filter?: Dat
 // Hidden file input, resolved with the chosen files (an empty list when cancelled).
 // kamera: the phone opens its camera directly (rear camera); elsewhere only images can be chosen. video: videos too (the
 // phone's camera then offers photo and video). medien: images (and videos) from the library, no camera.
-export function dateienWaehlen(opt: { mehrere?: boolean; endungen?: string[]; kamera?: boolean; video?: boolean; medien?: boolean } = {}): Promise<File[]> {
+export function dateienWaehlen(opt: { mehrere?: boolean; ordner?: boolean; endungen?: string[]; kamera?: boolean; video?: boolean; medien?: boolean } = {}): Promise<File[]> {
   return new Promise((ok) => {
     const i = Object.assign(document.createElement('input'), { type: 'file', multiple: !!opt.mehrere });
     if (opt.endungen?.length) i.accept = opt.endungen.map((e) => `.${e}`).join(',');
     if (opt.kamera || opt.medien) i.accept = opt.video ? 'image/*,video/*' : 'image/*';
+    if (opt.ordner) i.webkitdirectory = true;
     if (opt.kamera) i.setAttribute('capture', 'environment');
     i.style.display = 'none';
-    i.onchange = () => { ok([...(i.files ?? [])]); i.remove(); };
+    i.onchange = () => { ok([...(i.files ?? [])].filter((f) => !opt.ordner || !istBeiwerk(f.webkitRelativePath))); i.remove(); };
     i.addEventListener('cancel', () => { ok([]); i.remove(); });
     document.body.append(i);
     i.click();
@@ -254,25 +262,49 @@ const base64 = async (f: File) => {
 };
 
 const hochladenDirekt = async (f: Blob, name: string, opt: Row, kopf?: Record<string, string>) =>
-  (await anfrage(`/api/hochladen?name=${encodeURIComponent(name)}&opt=${encodeURIComponent(JSON.stringify(opt))}`, { roh: f, typ: 'application/octet-stream', kopf })).json();
-// Without a connection (or while changes wait) a file is kept on this device and sent later; until then it has a
-// provisional number and a preview from the device.
+  (await anfrage(`/api/hochladen?name=${encodeURIComponent(name)}&opt=${encodeURIComponent(JSON.stringify(opt))}`, { roh: f, typ: 'application/octet-stream', kopf, zeitlimit: 120_000 + f.size / 50 })).json(); // at least 50 KB a second
+const MAX_DATEI = 300 * 1024 * 1024; // as on the server
+const erreichbar = async () => { try { await anfrage('/api/status', { zeitlimit: 5000 }); return true; } catch (e) { return e instanceof HttpFehler && e.status !== 0; } };
+// Without a connection a file is kept on this device and sent later; until then it has a provisional number and a
+// preview from the device. One file that does not work does not stop the others.
 async function hochladen(files: FileList | File[], opt0: Row = {}) {
   const opt = ausgang.umschreiben(opt0);
   const ergebnis: { id: number; doppelt: boolean; name: string; datei?: string | null; vorschau?: string; offline?: boolean }[] = [];
-  for (const f of [...files]) {
-    try {
-      if (ausgang.wartend() > 0) throw new HttpFehler(0, 'wartet');
-      ergebnis.push(...(await hochladenDirekt(f, f.name, opt)));
-    } catch (e) {
-      if (!(e instanceof HttpFehler) || e.status !== 0) throw e;
-      // Kept with the world it was added in (a document without house belongs to that world's inbox).
-      const id = await ausgang.ablegen({ art: 'upload', blob: f, name: f.name, opt, kopf: weltKopf(), schluessel: zufall(), titel: `Datei „${f.name}“` }) as number;
-      ergebnis.push({ id, doppelt: false, name: f.name, datei: null, vorschau: URL.createObjectURL(f), offline: true });
-      offlineGemerkt();
+  const alle = [...files], nicht: string[] = [];
+  let weg = zustand.wegSeit != null && Date.now() - zustand.wegSeit > 10_000;
+  try {
+    for (const [i, f] of alle.entries()) {
+      if (alle.length > 1) fortschritt(`Lädt ${i + 1} von ${alle.length} hoch …`);
+      try {
+        if (!await ausgang.lesbar(f)) throw new Error('lässt sich auf diesem Gerät nicht lesen');
+        if (f.size > MAX_DATEI) throw new Error('ist größer als 300 MB');
+        if (weg || ausgang.brauchtAnderes(opt)) throw new HttpFehler(0, 'wartet');
+        ergebnis.push(...(await hochladenDirekt(f, f.name, opt)));
+      } catch (e) {
+        if (!(e instanceof HttpFehler) || e.status !== 0) { nicht.push(`„${f.name}“: ${e instanceof Error ? e.message : e}`); continue; }
+        weg ||= !await erreichbar();
+        // Its bytes are kept, not the way to the file (which may be moved before the connection is back), with the world
+        // it was added in (a document without house belongs to that world's inbox).
+        const blob = new Blob([await f.arrayBuffer()], { type: f.type });
+        const id = await ausgang.ablegen({ art: 'upload', blob, name: f.name, opt, kopf: weltKopf(), schluessel: zufall(), titel: `Datei „${f.name}“` }) as number;
+        ergebnis.push({ id, doppelt: false, name: f.name, datei: null, vorschau: URL.createObjectURL(f), offline: true });
+        if (weg) offlineGemerkt();
+      }
     }
+  } finally { if (alle.length > 1) fortschritt(null); }
+  if (nicht.length) {
+    const text = `${nicht.length === 1 ? 'Eine Datei wurde' : `${nicht.length} Dateien wurden`} nicht hochgeladen. ${nicht.slice(0, 5).join('; ')}${nicht.length > 5 ? ` und ${nicht.length - 5} weitere` : ''}.`;
+    if (!ergebnis.length) throw new Error(text);
+    await hinweis(text);
   }
   return ergebnis;
+}
+const fortschritt = (text: string | null) => { window.dispatchEvent(new CustomEvent('hv-fortschritt', { detail: text })); };
+// A folder can hold more than one thinks: how many files it is, before they go.
+async function ordnerFragen(files: File[]) {
+  if (!files.length) { await hinweis('In diesem Ordner liegen keine Dateien.'); return null; }
+  if (files.length > 20 && !await bestaetigen(`In dem Ordner liegen ${files.length} Dateien. Alle hochladen?`, { titel: 'Ganzer Ordner', ja: 'Alle hochladen' })) return null;
+  return files;
 }
 // Said once a minute at most, not with every change.
 let zuletztGesagt = 0;
@@ -327,10 +359,11 @@ export function brueckeEinrichten() {
     },
     hochladen: async (blob, name, opt, kopf) => {
       const [r] = await hochladenDirekt(blob, name, opt, kopf);
-      const d2 = await jsonVon('/api/call', { fn: 'dokument', args: [r.id] }).catch(() => null);
+      const d2 = await anfrage('/api/call', { json: { fn: 'dokument', args: [r.id] }, zeitlimit: 60_000 }).then((x) => x.json()).catch(() => null);
       return { id: r.id, datei: d2?.wert?.datei ?? null };
     },
     aktualisiert: () => { for (const fn of hoerer.get('aktualisiert') ?? []) fn(null); },
+    erreichbar,
   });
   window.hv = {
     plattform: d?.plattform ?? 'web',
@@ -342,7 +375,7 @@ export function brueckeEinrichten() {
       // Provisional numbers of records made offline and sent meanwhile are replaced by the real ones.
       const args = ausgang.umschreiben(args0);
       // While changes wait on this device, a new change queues behind them – their order counts.
-      if (ausgang.schreibend(fn) && ausgang.wartend() > 0) {
+      if (ausgang.schreibend(fn) && ausgang.mussAnstehen(args)) {
         const v = await ausgang.ablegen({ art: 'call', fn, args, kopf: welt, schluessel: zufall() });
         ausgang.senden();
         return v;
@@ -418,12 +451,12 @@ export function brueckeEinrichten() {
     },
     dokumentLoeschen: async (id) => { await anfrage('/api/dokument-loeschen', { json: { id } }); },
     importieren: async (files, opt, art) => {
-      const liste = art?.dokument ? await mehrseitig([...files]) : [...files];
+      const liste = art?.ordner ? await ordnerFragen([...files]) : art?.dokument ? await mehrseitig([...files]) : [...files];
       return liste?.length ? hochladen(liste, opt) : [];
     },
     dateienImportieren: async (opt, art) => {
-      const files = await dateienWaehlen({ mehrere: true });
-      const liste = art?.dokument && files.length ? await mehrseitig(files) : files;
+      const files = await dateienWaehlen({ mehrere: true, ordner: art?.ordner });
+      const liste = art?.ordner ? await ordnerFragen(files) : art?.dokument && files.length ? await mehrseitig(files) : files;
       return liste?.length ? hochladen(liste, opt) : [];
     },
     fotoAufnehmen: async (opt, art) => {

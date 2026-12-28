@@ -4080,6 +4080,73 @@ async function ausgangskorb() {
   gleich('E-32 mit Empfang geht alles in dieser Reihenfolge hinaus, jedes mit eigenem Schlüssel', [gesendet.map((g) => g[3]), (await A.liste()).length], [['s3', 's4', 's7', 's8', 's9', 's10'], 0]);
 }
 
+// F-150/F-151: a lease as a form to fill in, read in a process of its own while everything else goes on.
+async function formularLesen() {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const inhalt = 'BT /F1 12 Tf 50 700 Td (Mietvertrag, Muster fuer Wohnungen zum Ausfuellen) Tj 0 -40 Td (Grundmiete monatlich) Tj 0 -40 Td (Kaution) Tj ET';
+  const feld = (name, wert, y) => `<< /Type /Annot /Subtype /Widget /FT /Tx /T (${name}) /V (${wert}) /Rect [250 ${y} 400 ${y + 16}] /DA (/F1 12 Tf 0 g) >>`;
+  const obj = ['<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R 7 0 R] /DR << /Font << /F1 5 0 R >> >> >> >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R /Annots [6 0 R 7 0 R] >>', `<< /Length ${inhalt.length} >>\nstream\n${inhalt}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', feld('kaution', '1.650,00 EUR', 617), feld('miete', '550,00 EUR', 657)];
+  let s = '%PDF-1.4\n';
+  const off = obj.map((o, i) => { const at = s.length; s += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; }), x = s.length;
+  s += `xref\n0 ${obj.length + 1}\n0000000000 65535 f \n${off.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${obj.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'testlauf-formular-')), datei = path.join(ordner, 'formular.pdf');
+  fs.writeFileSync(datei, s, 'latin1');
+  const { pdfGetrenntLesen } = require('../electron/pdfprozess.cjs');
+  const [seite] = (await pdfGetrenntLesen(datei)).seiten;
+  const { stammdatenLesen } = require('../electron/stammdatenlesen.cjs');
+  gleich('F-150 ausgefülltes PDF-Formular: Werte stehen neben ihrer Beschriftung', [seite.formular, stammdatenLesen(seite.lage).felder.kaltmiete_ct?.wert, stammdatenLesen(seite.lage).felder.kaution_ct?.wert], [true, 55000, 165000]);
+  gleich('F-151 PDF, das sich nicht lesen lässt: Meldung statt Stillstand', await pdfGetrenntLesen(path.join(ordner, 'fehlt.pdf')).then(() => 'gelesen', (e) => /ENOENT/.test(e.message)), true);
+  fs.rmSync(ordner, { recursive: true });
+}
+
+// F-153: a folder dropped in is opened with everything in it, in the portions the browser hands out.
+async function ordnerAblegen() {
+  const { ausAblage } = oberflaechenModul('src/dateien.ts', ['ausAblage']);
+  const datei = (fullPath) => ({ isFile: true, isDirectory: false, fullPath, file: (ok) => ok({ name: fullPath.split('/').pop() }) });
+  const ordner = (fullPath, ...teile) => ({ isFile: false, isDirectory: true, fullPath, createReader: () => ({ readEntries: (ok) => ok(teile.shift() ?? []) }) });
+  const d = (l, files) => ({ files, items: l.map((e) => ({ kind: 'file', webkitGetAsEntry: () => e })) });
+  const haus = ordner('/Haus', [datei('/Haus/1.pdf'), datei('/Haus/.DS_Store')], [ordner('/Haus/Alt', [datei('/Haus/Alt/2.pdf')])]);
+  const r = await ausAblage(d([haus, datei('/3.pdf')], [{ name: 'Haus' }, { name: '3.pdf' }]));
+  gleich('F-153 abgelegter Ordner: alle Dateien, auch aus Unterordnern', [r.ordner, r.dateien.map((f) => f.name)], [true, ['1.pdf', '2.pdf', '3.pdf']]);
+  gleich('F-153 einzelne Dateien bleiben, wie sie sind', await ausAblage(d([datei('/a.pdf')], [{ name: 'a.pdf' }])), { dateien: [{ name: 'a.pdf' }], ordner: false });
+}
+
+// F-152: a file that cannot go through (a folder dropped in, a file moved away, too large) must not hold everything else.
+async function ausgangUnlesbar() {
+  let nr = 0;
+  const zeilen = new Map(), danach = (wert) => { const a = { result: wert }; queueMicrotask(() => a.onsuccess?.()); return a; };
+  const speicher = { add: (e) => { zeilen.set(++nr, { ...e, nr }); return danach(nr); }, put: (e) => { zeilen.set(e.nr, e); return danach(e.nr); },
+    delete: (n) => { zeilen.delete(n); return danach(); }, get: (n) => danach(zeilen.get(n)), getAll: () => danach([...zeilen.values()]) };
+  const merk = new Map();
+  const A = oberflaechenModul('src/ausgang.ts', ['ablegen', 'liste', 'senden', 'einrichten', 'verwerfen'], { indexedDB: { open: () => danach({ transaction: () => ({ objectStore: () => speicher }) }) },
+    schreiben: (k, v) => merk.set(k, v), localStorage: { getItem: (k) => merk.get(k) ?? null }, window: { addEventListener() {} }, setInterval() {}, Blob });
+  const gut = (t) => new Blob([t]), kaputt = { size: 9, arrayBuffer: async () => { throw new Error('NotReadableError'); } };
+  const oben = [], gerufen = [];
+  let online = true;
+  A.einrichten({ benutzer: () => 'anna', aktualisiert() {}, erreichbar: async () => online,
+    hochladen: async (b, name) => { if (!online || name === 'kommt-nie.pdf') throw Object.assign(new Error('weg'), { status: 0 }); if (name === 'gross.pdf') throw Object.assign(new Error('Die Datei ist zu groß.'), { status: 413 }); oben.push(name); return { id: oben.length + 100, datei: name }; },
+    rufen: async (fn, args) => { gerufen.push([fn, args[0].id ?? args[0]]); return true; } });
+  const datei = (name, blob = gut('x')) => A.ablegen({ art: 'upload', blob, name, opt: {}, schluessel: name });
+  const ordner = await datei('Ordner', kaputt);
+  await datei('gross.pdf'); await datei('a.pdf'); const b = await datei('b.pdf');
+  await A.ablegen({ art: 'call', fn: 'dokumentSpeichern', args: [{ id: ordner }], schluessel: 'k1' });
+  await A.senden();
+  const stand = async () => (await A.liste()).map((e) => [e.name ?? e.fn, e.status]);
+  gleich('F-152 unlesbare und zu große Datei halten die übrigen nicht auf', [oben, await stand()], [['a.pdf', 'b.pdf'], [['Ordner', 'fehler'], ['gross.pdf', 'fehler'], ['dokumentSpeichern', 'wartet']]]);
+  gleich('F-152 Meldung sagt, was los ist', (await A.liste()).slice(0, 2).map((e) => e.meldung), ['Die Datei ist auf diesem Gerät nicht mehr lesbar. Wähle sie noch einmal aus.', 'Die Datei ist zu groß.']);
+  for (const e of await A.liste()) await A.verwerfen(e.nr);
+  await A.ablegen({ art: 'call', fn: 'dokumentSpeichern', args: [{ id: b }], schluessel: 'k2' }); await A.senden();
+  gleich('F-152 Änderung an einer schon übertragenen Datei trägt deren echte Nummer', gerufen, [['dokumentSpeichern', 102]]);
+  await datei('kommt-nie.pdf'); await datei('c.pdf');
+  await A.senden(); const nach1 = await stand(); await A.senden(); await A.senden();
+  gleich('F-152 Server da, Datei kommt nicht durch: nach drei Versuchen Schluss, die nächste geht gleich', [nach1, await stand(), oben.at(-1)], [[['kommt-nie.pdf', 'wartet']], [['kommt-nie.pdf', 'fehler']], 'c.pdf']);
+  for (const e of await A.liste()) await A.verwerfen(e.nr);
+  online = false; await datei('d.pdf'); for (let i = 0; i < 5; i++) await A.senden();
+  gleich('F-152 ohne Server wartet die Datei weiter, ohne Fehler', await stand(), [['d.pdf', 'wartet']]);
+}
+
 async function postfach() {
   const fs = require('node:fs'), path = require('node:path');
   const { imapServer, smtpServer } = require('./mailserver.cjs');
@@ -4345,6 +4412,51 @@ Stand der Erhaltungsrücklage 48.500,00 EUR`);
   gleich('E-38 leerer oder kaputter Text', [stammdatenLesen(null).art, stammdatenLesen('', 'mietvertrag').felder, stammdatenLesen('Mietvertrag\n'.repeat(20000)).art], [null, {}, 'mietvertrag']);
 }
 
+// ---------- F-154: contracts in the inbox are not read like invoices ----------
+{
+  const r = open(':memory:'), t = api(r), alle = require('./testdaten/unterlagen.cjs');
+  const lies = (text) => { const { id } = t.dokumentNeu({ titel: 'x', name: 'x.pdf', datei: `${Math.random()}.pdf`, groesse: 1 }); t.analyseSpeichern(id, text, 1, false); const d = t.dokument(id); return [d.typ, d.betrag_ct, d.absender, d.rechnungsnr, d.faellig, d.iban]; };
+  const text = (n) => alle.find((x) => x.n.startsWith(n)).t;
+  gleich('F-154 Mietvertrag im Postfach: weder Betrag noch Absender geraten', lies(text('Formular Verband')), ['Mietvertrag', null, null, null, null, null]);
+  gleich('F-154 Kaufvertrag: der Kaufpreis', lies(text('K1')).slice(0, 3), ['Vertrag', 24500000, null]);
+  gleich('F-154 Versicherungsschein: Gesellschaft, Beitrag und Nummer', lies(text('V1')).slice(0, 4), ['Versicherung', 94468, 'Test Versicherungen AG', 'GEB-88 1234 567']);
+  gleich('F-154 Darlehen: Bank und Vertragsnummer, kein Rechnungsbetrag', lies(text('D1')).slice(0, 4), ['Vertrag', null, 'Sparkasse Musterland', '600 123 4567']);
+  gleich('F-154 eine Rechnung bleibt eine Rechnung', lies('Muster Haustechnik GmbH\nRechnung Nr. 4711\nWartung in der Wohnung Mieter Muster\nGesamtbetrag 119,00 EUR').slice(0, 4), ['Rechnung', 11900, 'Muster Haustechnik GmbH', '4711']);
+}
+
+// ---------- F-150: 28 invented papers in the layouts in use; rather empty than wrong ----------
+{
+  const { stammdatenLesen } = require('../electron/stammdatenlesen.cjs');
+  const falschGelesen = [], leer = [], falscheArt = [];
+  let n = 0;
+  for (const d of require('./testdaten/unterlagen.cjs')) {
+    const x = stammdatenLesen(d.t, d.art ? null : 'mietvertrag');
+    if (d.art && x.art !== d.art) falscheArt.push(d.n);
+    for (const [k, soll] of Object.entries(d.s)) {
+      n++;
+      const f = x.felder[k], w = f?.wert ?? null, ist = w && typeof w === 'object' ? w.firma ?? `${w.vorname} ${w.nachname}`.trim() : w;
+      if (soll === 'unsicher' ? !f?.sicher : ist === soll) continue;
+      (ist == null ? leer : falschGelesen).push(`${d.n}: ${k} = ${ist}, richtig ${soll}`);
+    }
+  }
+  gleich(`F-150 Unterlagen: von ${n} Angaben keine falsch, Art immer erkannt`, [falschGelesen, falscheArt], [[], []]);
+  gleich('F-150 was sich nicht sicher zuordnen lässt, bleibt leer', leer, ['Spalten getrennt (PDF-Reihenfolge): beginn = null, richtig 2022-07-01', 'V3 Bündel: gesellschaft = null, richtig Beispiel Assekuranz VVaG', 'D3 Fließtext: zinssatz = null, richtig 4.1']);
+
+  // The lines as the eye sees them: labels stored first, values later; a scan line by line with its places.
+  const { zeilenAus, textAusLayout } = require('../electron/textlage.cjs');
+  const st = (t, x, y) => ({ t, x, y, b: t.length * 5, h: 10 });
+  gleich('F-150 Beschriftung und Wert stehen wieder nebeneinander', zeilenAus([st('Kaltmiete', 0, 10), st('Kaution', 0, 30), st('550,00 EUR', 200, 11), st('1.650,00 EUR', 200, 31)]), 'Kaltmiete   550,00 EUR\nKaution   1.650,00 EUR');
+  const z = (t, x, y, s = 1) => ({ s, t, x, y, b: t.length * 0.008, h: 0.015 });
+  gleich('F-150 Scan: Zeilen nach ihrer Lage, Seiten ohne Lage wie gelesen', textAusLayout('a\n\f\nSeite zwei', [z('Kaltmiete', 0.1, 0.2), z('Kaution', 0.1, 0.3), z('550,00 EUR', 0.6, 0.2)]).split('\f').map((x) => x.trim()), ['Kaltmiete   550,00 EUR\nKaution', 'Seite zwei']);
+  const { kaesten } = oberflaechenModul('src/fundstelle.ts', ['kaesten']);
+  const p = (t, x, y) => ({ t, x, y, b: 0.1, h: 0.02 });
+  gleich('F-150 Markierung findet den Wert, der weit weg von seiner Beschriftung gespeichert ist', kaesten([p('Miete', 0.1, 0.1), p('Kaution', 0.1, 0.2), p('500,00', 0.5, 0.2), p('500,00', 0.5, 0.1)], { zeile: 'Miete   500,00', wort: '500,00', sicher: true }).map((k) => k.y), [0.1]);
+
+  // F-153: folders and what computers put into them.
+  const { istBeiwerk } = oberflaechenModul('src/dateien.ts', ['istBeiwerk']);
+  gleich('F-153 Ordner: versteckte Dateien bleiben draußen', ['Haus/Mietvertrag.pdf', 'Haus/.DS_Store', 'Haus/Thumbs.db', 'Haus/~$Brief.docx', '__MACOSX/Haus/._Vertrag.pdf', 'Haus/.git/config', '/Haus/a.b.pdf'].filter((x) => !istBeiwerk(x)), ['Haus/Mietvertrag.pdf', '/Haus/a.b.pdf']);
+}
+
 // ---------- E-38: papers from the inbox and the draft of the assistant ----------
 {
   const r = open(':memory:'), t = api(r);
@@ -4401,6 +4513,9 @@ robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e);
   .then(girocodeWieImBrowser).catch((e) => { falsch++; console.log('FEHLER GiroCode im Browser:', e.message); })
   .then(postfach).catch((e) => { falsch++; console.log('FEHLER E-32 Postfach:', e); })
   .then(() => ausgangskorb()).catch((e) => { falsch++; console.log('FEHLER E-32 Ausgangskorb:', e); })
+  .then(() => formularLesen()).catch((e) => { falsch++; console.log('FEHLER F-150 Formular:', e); })
+  .then(() => ordnerAblegen()).catch((e) => { falsch++; console.log('FEHLER F-153 Ordner:', e); })
+  .then(() => ausgangUnlesbar()).catch((e) => { falsch++; console.log('FEHLER F-152 Ausgangskorb:', e); })
   .then(() => bankdateien()).catch((e) => { falsch++; console.log('FEHLER E-32 Bankdateien:', e); })
   .then(kopierenPruefen).catch((e) => { falsch++; console.log('FEHLER F-079 Kopieren:', e); })
   .then(async () => gleich('B-02/F-015 Zufallsfolgen (8 Saaten): Summe = Saldo, jeder Posten 0 < offen ≤ Soll', await zufallsfolgen, SAATEN.map((x) => `Folge ${x}: 0`).sort())).finally(() => {

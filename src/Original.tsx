@@ -35,6 +35,16 @@ function Seite(props: { breite: number; verhaeltnis: number; drehung: number; ma
   );
 }
 
+// Which place to mark for a form: the one under the pointer, else that of the field being edited. Only clicking into a
+// field moves the original; following every movement of the mouse made it jump back and forth.
+export function useMarke() {
+  const [schwebt, setSchwebt] = useState<Fundstelle | null>(null);
+  const [fokus, setFokus] = useState<Fundstelle | null>(null);
+  const an = (s: Fundstelle | null) => (s?.wort ? s : null);
+  const holen = (s: Fundstelle | null) => { setSchwebt(null); setFokus(an(s) && { ...s!, holen: true }); };
+  return { marke: schwebt ?? fokus, holen, bei: (s: Fundstelle | null) => ({ onMouseEnter: () => setSchwebt(an(s)), onMouseLeave: () => setSchwebt(null), onFocus: () => holen(s), onBlur: () => setFokus(null) }) };
+}
+
 // Draws a PDF page once it comes near the visible part, again after enlarging (the old picture stays until then).
 function PdfSeite(props: { pdf: PDFDocumentProxy; nr: number; breite: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -82,7 +92,8 @@ export function Original(props: Props) {
   const [masse, setMasse] = useState<number[]>([]); // width / height per page
   const [text, setText] = useState<string | null>(null);
   const [kaputt, setKaputt] = useState(false);
-  const [stelle, setStelle] = useState<{ seite: number; kaesten: Kasten[] } | null>(null);
+  const [stelle, setStelle] = useState<{ seite: number; kaesten: Kasten[]; marke: Fundstelle } | null>(null);
+  const [ausserhalb, setAusserhalb] = useState<'oben' | 'unten' | null>(null);
   const [seite, setSeite] = useState(1);
   const bild = istBild(datei), istPdf = /\.pdf$/i.test(datei), video = /\.(mp4|m4v|mov|webm)$/i.test(datei);
   const schrift = !props.ansicht && istText(datei);
@@ -190,21 +201,34 @@ export function Original(props: Props) {
           const h = Math.hypot(m[2], m[3]);
           return [{ t: x.str, x: m[4] / v.width, y: (m[5] - h) / v.height, b: x.width / v.width, h: (h * 1.15) / v.height }];
         });
+        // What was filled into a form is not part of the page's text.
+        for (const a of await page.getAnnotations()) {
+          if (typeof a.fieldValue !== 'string' || !a.fieldValue.trim()) continue;
+          const [x1, y1] = v.convertToViewportPoint(a.rect[0], a.rect[1]) as number[], [x2, y2] = v.convertToViewportPoint(a.rect[2], a.rect[3]) as number[];
+          stuecke.push({ t: a.fieldValue, x: Math.min(x1, x2) / v.width, y: Math.min(y1, y2) / v.height, b: Math.abs(x2 - x1) / v.width, h: Math.abs(y2 - y1) / v.height });
+        }
       }
       const k = kaesten(stuecke, marke);
-      if (!weg) setStelle(k.length ? { seite: nr, kaesten: k } : null);
+      if (!weg) setStelle(k.length ? { seite: nr, kaesten: k, marke } : null);
     })().catch(() => { if (!weg) setStelle(null); });
     return () => { weg = true; };
   }, [marke, pdf, props.layout, schrift]);
-  // Bring it into view – within the original only, the form stays where it is.
+  // A field clicked into brings its place into view, once and within the original only. Pointing at a field never moves
+  // the original; a place out of view is announced.
+  const geholt = useRef<Fundstelle | null>(null);
   useEffect(() => {
+    setAusserhalb(null);
     const el = feld.current, m = el?.querySelector('.orig-marke, mark');
-    if (!el || !m) return;
+    if (!el || !m || !marke || (!schrift && stelle?.marke !== marke)) return;
     const a = el.getBoundingClientRect(), b = m.getBoundingClientRect();
-    if (b.top >= a.top + 20 && b.bottom <= a.bottom - 20 && b.left >= a.left && b.right <= a.right) return;
-    el.scrollTo({ top: el.scrollTop + b.top - a.top - el.clientHeight / 2, left: b.left >= a.left && b.right <= a.right ? el.scrollLeft : el.scrollLeft + b.left - a.left - el.clientWidth / 3,
+    const quer = b.left >= a.left && b.right <= a.right;
+    if (b.top >= a.top + 20 && b.bottom <= a.bottom - 20 && quer) { geholt.current = marke; return; }
+    if (!marke.holen) { setAusserhalb(b.top < a.top + 20 ? 'oben' : 'unten'); return; }
+    if (geholt.current === marke) return;
+    geholt.current = marke;
+    el.scrollTo({ top: el.scrollTop + b.top - a.top - el.clientHeight / 2, left: quer ? el.scrollLeft : el.scrollLeft + b.left - a.left - el.clientWidth / 3,
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  }, [stelle, marke, text]);
+  }, [stelle, marke, text, schrift]);
 
   // Esc leaves the large view (a window around it stays open).
   const { gross, onGross } = props;
@@ -295,6 +319,7 @@ export function Original(props: Props) {
         onDoubleClick={(e) => { if (zoombar && !schrift) vergroessern(zoom > 1.05 ? 1 : 2.5, e.clientX, e.clientY); }}>
         {inhalt}
       </div>
+      {ausserhalb && <p className={`orig-ausserhalb ${ausserhalb}`}>{ausserhalb === 'oben' ? <I.ArrowUp size={14} /> : <I.ArrowDown size={14} />} Steht weiter {ausserhalb}. Ins Feld klicken, um dorthin zu springen.</p>}
     </div>
   );
 }

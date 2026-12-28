@@ -97,10 +97,11 @@ export function SeitenHost() {
   return <SeitenFenster {...o} fertig={(r) => { setO(null); o.fertig(r); }} />;
 }
 
-// Several files chosen or dropped for the inbox: one document of several pages, or each on its own?
+// Several photos chosen or dropped for the inbox: one document of several pages, or each on its own? PDFs are documents of
+// their own; they can be joined in the inbox.
 // Returns the files to upload (one PDF, or the files as they were), or null when cancelled.
 export async function mehrseitig(dateien: File[], opt: { name?: string } = {}): Promise<File[] | null> {
-  if (dateien.length < 2 || !dateien.every(seitenTauglich)) return dateien;
+  if (dateien.length < 2 || !dateien.every(seitenTauglich) || dateien.some(istPdf)) return dateien;
   const n = dateien.length;
   const wahl = await frage({
     titel: `${n} Dateien`,

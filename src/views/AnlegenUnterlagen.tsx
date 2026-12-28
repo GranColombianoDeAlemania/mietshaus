@@ -6,7 +6,8 @@ import { call, datum, fehler, type Row } from '../api';
 import { ctText, einheitLeer, nameAusPerson, zahlText, type Entwurf } from '../anlegen';
 import type { Fundstelle } from '../fundstelle';
 import { dateiSymbol } from '../icons';
-import { Original } from '../Original';
+import { Original, useMarke } from '../Original';
+import { ordnerWaehlbar } from '../Hochladen';
 import { Fenster, FensterTitel } from '../ui';
 import { useLoad } from '../useLoad';
 import { Eingabe, type Typ } from './Anlegen';
@@ -42,10 +43,9 @@ export function Unterlagen(props: { e: Entwurf; onUebernehmen: Uebernahme; onEnt
   const passt = (d: Row) => !!d.art || drin.has(d.id) || d.liest;
   const liste = (docs ?? []).filter((d) => alle || passt(d));
   const rest = (docs ?? []).filter((d) => !passt(d)).length;
-  async function dazu(files: FileList | null) {
-    if (!files?.length) return;
+  async function dazu(ordner: boolean) {
     setLaedt(true);
-    try { await window.hv.importieren(files, { status: 'postfach' }, { dokument: true }); reload(); } catch (x) { fehler(x); } finally { setLaedt(false); }
+    try { await window.hv.dateienImportieren({ status: 'postfach' }, { dokument: true, ordner }); reload(); } catch (x) { fehler(x); } finally { setLaedt(false); }
   }
   return <div className="panel">
     <h3>Liegen Unterlagen bereit?</h3>
@@ -56,7 +56,8 @@ export function Unterlagen(props: { e: Entwurf; onUebernehmen: Uebernahme; onEnt
           : <button disabled={d.liest} onClick={() => setOffen(d)}>Angaben ansehen</button>}</li>); })}</ul>}
     {docs && !liste.length && <p className="klein hinweis">Im Postfach liegt gerade nichts davon.</p>}
     <div className="buttons">
-      <label className="button icon"><I.Upload size={15} />{laedt ? 'Wird geladen …' : 'Dokumente hinzufügen'}<input type="file" multiple accept=".pdf,image/*,.txt,.docx" disabled={laedt} onChange={(x) => { void dazu(x.target.files); x.target.value = ''; }} /></label>
+      <button className="icon" disabled={laedt} onClick={() => dazu(false)}><I.Upload size={15} />{laedt ? 'Wird geladen …' : 'Dokumente hinzufügen'}</button>
+      {ordnerWaehlbar() && <button className="icon" disabled={laedt} onClick={() => dazu(true)}><I.FolderUp size={15} />Ganzen Ordner</button>}
       {(rest > 0 || alle) && <button className="link" onClick={() => setAlle(!alle)}>{alle ? 'Nur passende zeigen' : `Auch die übrigen im Postfach zeigen (${rest})`}</button>}
     </div>
     {offen && <Angaben dok={offen} e={props.e} onClose={() => setOffen(null)} onUebernehmen={(...a) => { props.onUebernehmen(...a); setOffen(null); }} />}
@@ -68,14 +69,15 @@ function Angaben(props: { dok: Row; e: Entwurf; onClose: () => void; onUebernehm
   const [art, setArt] = useState<string>(dok.art ?? 'mietvertrag');
   const [d] = useLoad<Row>(() => call('dokumentAngaben', dok.id, art), [dok.id, art]);
   const [w, setW] = useState<Row>({});
-  const [marke, setMarke] = useState<Fundstelle | null>(null);
+  const { marke, holen, bei } = useMarke();
   const [gross, setGross] = useState(false);
   const [ziel, setZiel] = useState('');
   const [an, setAn] = useState<Set<number>>(new Set());
   const bereit = d?.id === dok.id && (d?.art === art || !d?.text);
   useEffect(() => {
     if (!bereit) return;
-    setW(Object.fromEntries(FELDER[art].map(([k, g, , typ]) => [k, alsText(typ, d!.felder[g]?.wert)])));
+    // Rather empty than wrong: what is not certain is only offered below its field.
+    setW(Object.fromEntries(FELDER[art].map(([k, g, , typ]) => [k, d!.felder[g]?.sicher ? alsText(typ, d!.felder[g].wert) : ''])));
     setAn(new Set(d!.einheiten.map((_: Row, i: number) => i)));
   }, [bereit, art]);
   const felder = FELDER[art].filter(([k]) => !(art === 'weg' && d?.einheiten?.length && ['bezeichnung', 'mea', 'hausgeld', 'ruecklage'].includes(k)) && !(e.objekt_id && ['strasse', 'plz', 'ort', 'baujahr'].includes(k)));
@@ -98,14 +100,14 @@ function Angaben(props: { dok: Row; e: Entwurf; onClose: () => void; onUebernehm
             {d.hinweise.map((h: string) => <p key={h} className="hinweis anl-tipp"><I.Info size={16} /><span>{h}</span></p>)}
             {art === 'mietvertrag' && e.bestand && <p className="hinweis klein">Wurde die Miete seit dem Vertrag erhöht, trage hier die heutige ein. Die Miete davor fragt Mietshaus unter „Anfangsstände“ ab.</p>}
             {d.einheiten.length > 0 && art === 'weg' && <table className="kompakt"><thead><tr><th>Einheit</th><th className="num">MEA</th><th className="num">m²</th><th className="num">Hausgeld</th><th className="num">Rücklage</th></tr></thead>
-              <tbody>{d.einheiten.map((x: Row, i: number) => <tr key={i} onMouseEnter={() => setMarke({ ...x.ort, sicher: true })} onMouseLeave={() => setMarke(null)}>
+              <tbody>{d.einheiten.map((x: Row, i: number) => <tr key={i} {...bei({ ...x.ort, sicher: true })} onClick={() => holen({ ...x.ort, sicher: true })}>
                 <td><label className="check"><input type="checkbox" checked={an.has(i)} onChange={() => setAn((s) => { const n = new Set(s); if (!n.delete(i)) n.add(i); return n; })} /><span>{x.bezeichnung}</span></label></td>
                 <td className="num">{zahlText(x.mea)}</td><td className="num">{zahlText(x.wohnflaeche)}</td><td className="num">{ctText(x.hausgeld_ct)}</td><td className="num">{ctText(x.ruecklage_ct)}</td></tr>)}</tbody></table>}
-            <div className="maske zwei">{felder.map(([k, g, label, typ]) => { const s = stelle(g), unsicher = s && !s.sicher && alsText(typ, d.felder[g].wert) === w[k]; return (
+            <div className="maske zwei">{felder.map(([k, g, label, typ]) => { const s = stelle(g), vorschlag = s && !s.sicher ? alsText(typ, d.felder[g].wert) : ''; return (
               <label key={k} className={[s?.wort ? 'hat-stelle' : '', ['strasse', 'name', 'name2', 'bezeichnung', 'gesellschaft', 'bank'].includes(k) ? 'breit' : ''].filter(Boolean).join(' ') || undefined}
-                onMouseEnter={() => setMarke(s)} onMouseLeave={() => setMarke(null)}>{label}{typ === 'geld' ? ' (€)' : ''}
-                <Eingabe label={label} typ={typ} wert={w[k]} onChange={(v) => setW({ ...w, [k]: v })} onFocus={() => setMarke(s)} onBlur={() => setMarke(null)} />
-                {unsicher && <span className="stelle-grund offen">Bitte prüfen</span>}</label>); })}</div>
+                {...bei(s)}>{label}{typ === 'geld' ? ' (€)' : ''}
+                <Eingabe label={label} typ={typ} wert={w[k]} onChange={(v) => setW({ ...w, [k]: v })} />
+                {vorschlag && vorschlag !== w[k] && <button type="button" className="link anl-vorschlag" title="Nicht sicher erkannt: vergleiche den Wert mit dem Original" onClick={() => setW({ ...w, [k]: vorschlag })}>Vorschlag: {typ === 'datum' ? datum(vorschlag) : vorschlag}</button>}</label>); })}</div>
           </>}
           <div className="buttons"><button onClick={props.onClose}>Abbrechen</button><span className="spacer" />
             <button className="primary" disabled={!d || leer} onClick={() => props.onUebernehmen({ id: dok.id, titel: dok.titel }, art, w, ziel ? Number(ziel) : null, (d!.einheiten as Row[]).filter((_, i) => an.has(i)))}>Übernehmen</button></div>

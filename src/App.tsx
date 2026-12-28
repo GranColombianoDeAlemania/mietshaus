@@ -26,6 +26,8 @@ import { useKurzzeilen } from './kurzzeilen';
 import { DETAILSEITEN, NaviContext, zielAusKey, type Ort, type PfadTeil, type Ziel } from './navi';
 import * as I from 'lucide-react';
 import { schreiben } from './speicher';
+import { ausAblage } from './dateien';
+import { Fortschritt } from './Hochladen';
 
 // Pages load when first opened (one chunk per view file); the most used ones are fetched in the background after start.
 const ansicht = <M,>(laden: () => Promise<M>, name: keyof M) => lazy(() => laden().then((m) => ({ default: m[name] as unknown as ComponentType<any> })));
@@ -592,6 +594,7 @@ export default function App(props: { benutzer?: Row | null }) {
     if (internZiehen.current && !e.dataTransfer.getData('application/x-hv-dokument')) { internZiehen.current = false; return; }
     internZiehen.current = false;
     const dokId = e.dataTransfer.getData('application/x-hv-dokument');
+    const { dateien, ordner } = await ausAblage(e.dataTransfer);
     if (z) {
       const key = z.getAttribute('data-ziel')!;
       const zuordnung = await zielZuordnung(key);
@@ -599,13 +602,13 @@ export default function App(props: { benutzer?: Row | null }) {
         await call('dokumentZuordnen', Number(dokId), zuordnung.felder);
         return melden(`Dokument ${zuordnung.label} zugeordnet.`);
       }
-      if (!e.dataTransfer.files.length) return;
-      const r = await window.hv.importieren(e.dataTransfer.files, { ...zuordnung.felder, status: 'abgelegt' }, { dokument: true });
+      if (!dateien.length && !ordner) return;
+      const r = await window.hv.importieren(dateien, { ...zuordnung.felder, status: 'abgelegt' }, { dokument: true, ordner });
       if (!r.length) return;
       return melden(`${r.length} Datei(en) ${zuordnung.label} abgelegt.`);
     }
-    if (!e.dataTransfer.files.length) return;
-    const r = await window.hv.importieren(e.dataTransfer.files, {}, { dokument: true });
+    if (!dateien.length && !ordner) return;
+    const r = await window.hv.importieren(dateien, {}, { dokument: true, ordner });
     if (!r.length) return;
     const neu = r.filter((x) => !x.doppelt).length;
     melden(`${neu} Dokument(e) ins Postfach gelegt${r.length - neu ? `, ${r.length - neu} waren schon vorhanden` : ''}.`);
@@ -870,7 +873,8 @@ export default function App(props: { benutzer?: Row | null }) {
           <button onClick={() => setMenueOffen(true)} aria-expanded={menueOffen}><Bild name="mehr" groesse={28} ersatz={I.Menu} /><span>Mehr</span></button>
         </nav>
         <footer>{meldung ? <b>{meldung}</b> : objekt && mitHauswahl ? (modus === 'projekt' ? `Projekt: ${objekt.titel}${objekt.objekt ? ` · ${objekt.objekt}` : ''}` : `${objekt.bezeichnung} · ${OBJEKT_ART[objekt.art]}`) : ''}</footer>
-        {ziehen && <div className="dropzone">Dateien loslassen – sie landen im Postfach. Auf eine Person, Einheit oder Buchung ziehen, um sie dort abzulegen.</div>}
+        <Fortschritt />
+        {ziehen && <div className="dropzone">Dateien oder Ordner loslassen – sie landen im Postfach. Auf eine Person, Einheit oder Buchung ziehen, um sie dort abzulegen.</div>}
         <Vorschaukarte />
         {dokOffen && <Suspense fallback={null}><DokumentDialog id={dokOffen.id} datei={dokOffen.datei} onClose={() => setDokOffen(null)} /></Suspense>}
         <Jago befehle={befehle} modus={modus} objektId={objektId} />

@@ -2,7 +2,9 @@ const ortszeit = require('./zeit.cjs');
 const belege = require('./belege.cjs');
 const brief = require('./briefart.cjs');
 const { fundstellen } = require('./fundstellen.cjs');
+const { stammdatenLesen } = require('./stammdatenlesen.cjs');
 const { ZAHLWEG, AUSZUG_AM, UEBERWEISUNG_AM } = require('./zahlweg.cjs');
+const { textAusLayout } = require('./textlage.cjs');
 const { KW, objektSql, zeileSql, dokumentOhne, weltVonArt } = require('./welt.cjs');
 // Documents of the world being worked in (electron/welt.cjs): by project, else house, else the world they were sorted to.
 const IN_WELT = (a) => zeileSql(a, dokumentOhne(a));
@@ -71,6 +73,24 @@ function felderErkennen(text, eigene = []) {
   if (zeilen.length) f.absender = zeilen.find((z) => /gmbh|ag\b|kg\b|e\.k\.|stadtwerke|werke|amt|versicherung|bank|gbr|ohg|ug\b/i.test(z)) ?? zeilen[0];
   if (f.absender) f.absender = f.absender.slice(0, 80);
   return f;
+}
+
+// A lease, a deed or a policy is no invoice: its largest amount is nothing to pay, its first line not the sender (F-154).
+// Only what such a paper really says is taken, by its own rules; ohneSteller: no sender's letterhead is looked for.
+const KEINE_UNTERLAGE = ['Rechnung', 'Gutschrift', 'Mahnung', 'Angebot', 'Abrechnung', 'Kontoauszug', 'Bescheid', 'Protokoll', ...brief.BRIEFARTEN];
+function unterlageErkennen(text, f, gesetzt, layout) {
+  // „Versicherungsschein“ alone in a line is the heading of one, whatever damages its text speaks of.
+  if (!gesetzt && /^\s*versicherungs(?:schein|police)\s*$/im.test(text.slice(0, 1500))) f.typ = 'Versicherung';
+  const typ = gesetzt ?? f.typ;
+  if (KEINE_UNTERLAGE.includes(typ)) return false;
+  const x = stammdatenLesen(textAusLayout(text, layout), null, typ), sicher = (k) => (x.felder[k]?.sicher ? x.felder[k].wert : undefined);
+  const lesbar = { mietvertrag: {}, kauf: { betrag_ct: sicher('kaufpreis_ct') }, darlehen: { absender: sicher('bank'), rechnungsnr: sicher('vertragsnr') },
+    versicherung: { absender: sicher('gesellschaft'), rechnungsnr: sicher('police'), betrag_ct: sicher('beitrag_ct'), faellig: sicher('faellig') } }[x.art];
+  if (!lesbar) return false;
+  for (const k of ['betrag_ct', 'faellig', 'absender', 'rechnungsnr', 'iban']) delete f[k];
+  Object.assign(f, Object.fromEntries(Object.entries(lesbar).filter(([, v]) => v !== undefined)));
+  f.typ ??= { mietvertrag: 'Mietvertrag', versicherung: 'Versicherung' }[x.art] ?? 'Vertrag';
+  return true;
 }
 
 const json = (s) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
@@ -453,10 +473,11 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
           .run(`${er.gutschrift ? 'Gutschrift' : 'Rechnung'} ${er.verkaeufer?.name ?? ''} ${er.nummer ?? ''}`.replace(/\s+/g, ' ').trim(), id);
       } else {
         // Sender from letterhead and imprint; for invoices also VAT, line items and the labour share.
+        const unterlage = unterlageErkennen(text ?? '', f, d?.typ ?? null, stellen);
         const typ = d?.typ ?? f.typ;
         // A tenant's letter has a writer, not an invoice sender.
         const mieterpost = brief.MIETERPOST.includes(typ);
-        const steller = mieterpost ? null : gelernt(belege.stellerErkennen(text ?? '', eigen, layout), id);
+        const steller = mieterpost || unterlage ? null : gelernt(belege.stellerErkennen(text ?? '', eigen, layout), id);
         if (mieterpost && z.person_id) f.absender = nameVon(z.person_id) ?? f.absender;
         const rechnung = ['Rechnung', 'Gutschrift', 'Angebot', 'Mahnung'].includes(typ);
         const brutto = d?.betrag_ct ?? f.betrag_ct ?? null;

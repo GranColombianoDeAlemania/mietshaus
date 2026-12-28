@@ -1498,3 +1498,62 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Gibt es den Namen schon, bekommt die neue Sicherung eine Nummer.
 - **Beleg:** Prüfung im Sicherungstest über den echten Server, vor der Änderung rot.
 - **Status:** behoben, noch nicht veröffentlicht.
+
+## F-150 · Angaben aus Verträgen falsch übernommen
+- **Schwere:** hoch · **Typ:** BUG (gemeldet am 2026-12-28 mit 0.42.0).
+- **Ort:** electron/stammdatenlesen.cjs; neu electron/mietvertraglesen.cjs, lesehilfe.cjs, textlage.cjs.
+- **Ablauf:** Die Regeln suchten einzelne Wörter im ganzen Text. Vermieter und Mieter, Anschrift und Wohnung, Miete und Nebenbeträge wurden verwechselt und trotzdem als sicher eingetragen.
+- **Fix:** Der Mietvertrag wird nach Abschnitten gelesen (wer, was, wie viel), Formulare nach der Lage auf der Seite und samt ausgefüllten Feldern. Widerspricht sich etwas, bleibt das Feld leer und der Wert ist nur ein Vorschlag.
+- **Beleg:** Erfundene Unterlagen. Mietverträge: vorher 26 von 121 Angaben falsch oder fehlend, jetzt 1 fehlend, 0 falsch. Zwei weitere Sätze, die beim Schreiben der Regeln nicht vorlagen: 19 von 85 und 13 von 68 vorher; beim ersten Blick auf den dritten Satz 6 falsch oder fehlend, nach der Korrektur 0. Andere vier Arten: 16 von 73 vorher, jetzt 0; zweiter Satz 8 von 31 vorher, jetzt 2 fehlend.
+- **Rest:** Mit echten Verträgen nicht geprüft.
+- **Status:** behoben, noch nicht veröffentlicht.
+
+## F-151 · Server steht still, während er Dokumente liest
+- **Schwere:** hoch · **Typ:** BUG.
+- **Ort:** electron/analyse.cjs, pdf.cjs; neu pdfprozess.cjs.
+- **Ablauf:** PDF-Seiten wurden im Hauptprozess gelesen. Bei mehreren Scans antwortete der Server so lange nicht, dass Geräte die Verbindung für abgebrochen hielten.
+- **Fix:** Das Lesen läuft in einem eigenen Prozess mit niedriger Priorität.
+- **Beleg:** Acht gescannte Seiten: längster Stillstand 2039 ms vorher, 1 ms nachher.
+- **Status:** behoben, noch nicht veröffentlicht.
+
+## F-152 · Wartende Änderungen hängen fest
+- **Schwere:** hoch · **Typ:** BUG (gemeldet: „7 Änderungen auf diesem Gerät“).
+- **Ort:** src/ausgang.ts, bruecke.tsx, Ampel.tsx, server/server.cjs.
+- **Ablauf:** Eine Datei, die nicht mehr lesbar oder zu groß war, sah aus wie ein Verbindungsabbruch. Sie blieb vorn in der Warteschlange und hielt alles dahinter auf. Verwerfen ging nur bei gemeldeten Fehlern.
+- **Fix:** Solche Dateien werden mit Grund markiert, der Rest geht durch. Jeder Eintrag lässt sich verwerfen oder noch einmal senden, dazu „Alle verwerfen“. Der Server antwortet bei zu großen Dateien mit einer klaren Meldung.
+- **Beleg:** Testlauf, Servertest (zu große Datei) und Nachspielen im Fenster. Der alte Server gab auf eine zu große Datei in über 120 s keine Antwort.
+- **Rest:** Das betroffene Gerät selbst lag nicht vor. Welche der Ursachen dort zutraf, ist nicht belegt.
+- **Status:** behoben, noch nicht veröffentlicht.
+
+## F-153 · Ganze Ordner und mehrere Dateien lassen sich nicht hochladen
+- **Schwere:** hoch · **Typ:** BUG (gemeldet am 2026-12-28).
+- **Ort:** src/bruecke.tsx, Seiten.tsx, App.tsx, views/Archiv.tsx; neu src/dateien.ts, Hochladen.tsx.
+- **Ablauf:** Ein Ordner kam als unlesbare Datei an. Scheiterte eine Datei, brach der ganze Vorgang ab. Bei mehreren PDFs fragte die Software, ob es ein Dokument sei.
+- **Fix:** Ordner samt Unterordnern lassen sich auswählen oder ins Fenster ziehen, mit Fortschritt. Eine schlechte Datei hält die anderen nicht auf. Die Frage kommt nur noch bei Fotos.
+- **Beleg:** Im Fenster drei PDFs auf einmal und ein Ordner mit Unterordner: alle sechs Dokumente im Postfach, keine Beidateien.
+- **Status:** behoben, noch nicht veröffentlicht.
+
+## F-154 · Postfach liest Verträge wie Rechnungen
+- **Schwere:** mittel · **Typ:** BUG (beim Nachspielen gefunden).
+- **Ort:** electron/archiv.cjs, `unterlageErkennen`.
+- **Ablauf:** Bei einem Mietvertrag stand die größte Zahl als Betrag und die erste Zeile als Absender, zum Beispiel 5,00 € Mahnkosten.
+- **Fix:** Verträge, Policen und Darlehen werden nach ihren eigenen Regeln gelesen. Was dort nicht steht, bleibt leer.
+- **Beleg:** Fünf Prüfungen im Testlauf, darunter eine Rechnung, die unverändert bleibt.
+- **Rest:** Gilt für neu gelesene Dokumente. Vorhandene ändern sich nicht von selbst.
+- **Status:** behoben, noch nicht veröffentlicht.
+
+## F-155 · Original springt beim Überfahren der Felder
+- **Schwere:** mittel · **Typ:** BUG (gemeldet am 2026-12-28).
+- **Ort:** src/Original.tsx, src/fundstelle.ts.
+- **Ablauf:** Jedes überfahrene Feld rollte das Original zu seiner Fundstelle.
+- **Fix:** Überfahren markiert nur. Liegt die Stelle außerhalb, steht ein Hinweis da. Ein Klick ins Feld springt einmal.
+- **Beleg:** Im Fenster 16 Felder überfahren, das Original bewegte sich 0-mal; ein Klick sprang zur Stelle.
+- **Status:** behoben, noch nicht veröffentlicht.
+
+## F-156 · Ampelfenster lässt die Seite durchscheinen
+- **Schwere:** niedrig · **Typ:** BUG (beim Nachspielen gefunden).
+- **Ort:** src/styles.css.
+- **Ablauf:** Im Glas-Stil lagen Teile der Seite über der offenen Liste und machten sie unleserlich.
+- **Fix:** Die Kopfleiste liegt jetzt über der Seite.
+- **Beleg:** Bild vorher und nachher.
+- **Status:** behoben, noch nicht veröffentlicht.

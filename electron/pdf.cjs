@@ -13,10 +13,33 @@ const MAX_OCR_SEITEN = 50;
 // Scale for a page of b × h points: about 200 dpi, which Tesseract reads well, but never more than MAX_PIXEL.
 const renderFaktor = (b, h) => Math.min(2.8, Math.sqrt(MAX_PIXEL / Math.max(1, b * h)));
 
+const { zeilenAus } = require('./textlage.cjs');
+
+// What is filled in on a page that is a form; it is not part of the page's text.
+const ausgefuellt = (felder) => felder.filter((a) => a.subtype === 'Widget' && !a.password && !a.hidden && ['Tx', 'Ch'].includes(a.fieldType))
+  .map((a) => ({ rect: a.rect, wert: [a.fieldValue].flat().filter((x) => typeof x === 'string').join(', ').trim() })).filter((a) => a.wert);
+// The page line by line as it looks, with what was filled in at its place. null: turned text, its order stays as stored.
+function wieGesehen(items, felder) {
+  const stuecke = [];
+  for (const i of items) {
+    if (!('str' in i) || !i.str.trim()) continue;
+    const [a, b, , d, x, y] = i.transform;
+    if (Math.abs(b) > Math.abs(a) * 0.1) return null;
+    const h = Math.abs(d) || i.height || 10;
+    stuecke.push({ t: i.str, x, y: -(y + h * 0.35), b: i.width, h });
+  }
+  for (const f of felder) {
+    const [x1, y1, x2, y2] = f.rect, zeilen = f.wert.split(/\r\n?|\n/), h = Math.min(14, (y2 - y1) / zeilen.length);
+    zeilen.forEach((t, k) => stuecke.push({ t, x: x1, y: -(y2 - (y2 - y1) * (k + 0.5) / zeilen.length), b: Math.min(x2 - x1, t.length * h * 0.5), h }));
+  }
+  return zeilenAus(stuecke);
+}
+
 let pdfjs = null;
 const laden = async () => (pdfjs ??= await import('pdfjs-dist/legacy/build/pdf.mjs'));
 
-// daten: Buffer or Uint8Array of the PDF. Returns { seiten: [{ nr, text, bild?: Buffer }], xml, ohneOcr } – ohneOcr:
+// daten: Buffer or Uint8Array of the PDF. Returns { seiten: [{ nr, text, lage?, formular?, bild?: Buffer }], xml, ohneOcr } –
+// lage: the text line by line as it looks (formular: with what was filled in); ohneOcr:
 // scanned pages past MAX_OCR_SEITEN that were not rendered.
 async function pdfLesen(daten) {
   const { getDocument } = await laden();
@@ -45,7 +68,8 @@ async function pdfLesen(daten) {
       // Keep line breaks: pdf.js marks the end of a line with hasEOL.
       const text = inhalt.items.map((i) => ('str' in i ? i.str + (i.hasEOL ? '\n' : ' ') : '')).join('').replace(/[ \t]+\n/g, '\n');
       if (text.replace(/\s/g, '').length >= MIN_ZEICHEN) {
-        seiten.push({ nr, text });
+        const felder = ausgefuellt(await page.getAnnotations().catch(() => []));
+        seiten.push({ nr, text, lage: wieGesehen(inhalt.items, felder), formular: felder.length > 0 });
         page.cleanup();
         continue;
       }

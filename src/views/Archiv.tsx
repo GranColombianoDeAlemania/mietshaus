@@ -9,6 +9,7 @@ import { istGebucht, rechnungenUeberweisen, zahlText } from '../ueberweisen';
 import { bestaetigen, hinweis } from '../frage';
 import { emailSchreiben } from '../Mail';
 import { BelegFoto } from '../Foto';
+import { OrdnerKnopf } from '../Hochladen';
 import { seitenBearbeiten, seitenTauglich } from '../Seiten';
 import { SYMBOL } from '../icons';
 import { Arbeitskorb } from '../Arbeitskorb';
@@ -150,7 +151,7 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
     const s = stellen?.[k];
     return {
       onMouseEnter: () => props.onMarke(s?.wort ? s : null), onMouseLeave: () => props.onMarke(fokus && stellen?.[fokus]?.wort ? stellen[fokus] : null),
-      onFocus: () => { setFokus(k); props.onMarke(s?.wort ? s : null); }, onBlur: () => { setFokus(null); props.onMarke(null); },
+      onFocus: () => { setFokus(k); props.onMarke(s?.wort ? { ...s, holen: true } : null); }, onBlur: () => { setFokus(null); props.onMarke(null); },
       className: s?.wort ? 'hat-stelle' : undefined,
     };
   };
@@ -376,7 +377,8 @@ export function Postfach() {
         {!!bekannt?.length && <button onClick={bekannteBuchen} title="Rechnungen von Absendern, die schon mindestens zweimal gleich gebucht wurden">{bekannt.length} bekannte Rechnung{bekannt.length === 1 ? '' : 'en'} buchen</button>}
         <button className="link" onClick={() => setKorbOffen(true)} title="Gelöschte Dokumente, 30 Tage wiederherstellbar">Papierkorb{korb ? ` (${korb})` : ''}</button>
         <BelegFoto onFertig={reload} />
-        <button className="primary" onClick={() => window.hv.dateienImportieren({}, { dokument: true }).then(reload)}>Dateien hinzufügen…</button>
+        <OrdnerKnopf fertig={reload} />
+        <button className="primary" onClick={() => window.hv.dateienImportieren({}, { dokument: true }).then(reload, fehler)}>Dateien hinzufügen…</button>
       </div>
       {!!anderswo && (
         <p className="hinweis klein welt-hinweis">
@@ -571,7 +573,7 @@ export function Archiv(props: { objekte: Row[] }) {
         <select aria-label="Jahr" value={jahr} onChange={(e) => setJahr(e.target.value)}><option value="">alle Jahre</option>{Array.from({ length: 12 }, (_, i) => diesesJahr() - i).map((j) => <option key={j}>{j}</option>)}</select>
         <span className="spacer" />
         <span className="hinweis klein">{liste?.length ?? 0} Treffer</span>
-        <button onClick={() => window.hv.dateienImportieren({ status: 'abgelegt', objekt_id: hausId }, { dokument: true }).then(reload)}>Direkt ablegen…</button>
+        <button onClick={() => window.hv.dateienImportieren({ status: 'abgelegt', objekt_id: hausId }, { dokument: true }).then(reload, fehler)}>Direkt ablegen…</button>
       </div>
       <table>
         <thead><tr><th>Datum</th><th>Titel</th><th>Typ</th><th>Objekt / Person</th><th className="num">Betrag</th><th /></tr></thead>
