@@ -22,7 +22,7 @@
 - Voriger Release (2026-12-27): 0.42.0, Datenbank aus 0.41.0 geöffnet (Schema 71 auf 72) in Ordnung. Enthält: E-38 (Assistent für neue Häuser und Einheiten) und F-149 (Sicherung vor Wiederherstellung wird nie überschrieben). E-37: Werkzeug `scripts/leeren.cjs`, nicht Teil der App.
 - Neuester Release (2026-12-28): 0.42.1, Datenbank aus 0.42.0 geöffnet (Schema 72 unverändert) in Ordnung. Enthält: E-39 und F-150 bis F-156 nach den beiden Fehlermeldungen zu 0.42.0. Der Rauchtest des Server-Images liest jetzt auch eine gescannte PDF.
 - Veröffentlicht (2026-12-28): 0.43.0 mit E-40, E-41 und F-157 bis F-159. Server-Image fertig; die Mac-App fehlt noch, weil GitHub keinen Mac-Rechner zuteilt.
-- Bereit, nicht veröffentlicht (2026-12-28): 0.43.1 mit E-42, F-160 und F-161.
+- Neuester Release (2026-12-28): 0.43.1, Datenbank aus 0.43.0 geöffnet (Schema 73 unverändert) in Ordnung. Enthält: E-42, F-160 und F-161.
 
 ## Nächste Schritte
 1. Runde 2: Hintergrundjobs gegen laufende Anfragen – Doppelanlagen, Kontext

@@ -1589,7 +1589,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Zusatzdateien angegeben, für das Fenster mit ausgeliefert (2,8 MB). Dort wird die Fassung ohne WebAssembly benutzt, die Sicherheitsregel der Seite bleibt unverändert.
 - **Beleg:** `scripts/lesetest.cjs`: drei erfundene PDFs, vorher 6 Prüfungen falsch, danach richtig. Im Fenster dieselben drei Dateien nachgemessen.
 - **Rest:** Ob jede der weißen Seiten im echten Postfach diese Ursache hat, zeigt erst das Nachlesen.
-- **Status:** behoben, noch nicht veröffentlicht.
+- **Status:** behoben, veröffentlicht mit 0.43.1.
 
 ## F-161 · Word, Excel und LibreOffice kommen ohne Text ins Archiv
 - **Schwere:** mittel · **Typ:** Lücke.
@@ -1597,4 +1597,4 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** docx, xlsx, odt, ott, ods, sxw, sxc und rtf werden gelesen, ohne neue Abhängigkeit. Grenze beim Entpacken: 50 MB je Teil. Im Original erscheint der Text ohne Gestaltung.
 - **Rest:** Altes .doc und .xls bleibt ungelesen (als PDF speichern).
 - **Beleg:** `scripts/lesetest.cjs`.
-- **Status:** behoben, noch nicht veröffentlicht.
+- **Status:** behoben, veröffentlicht mit 0.43.1.
