@@ -1557,3 +1557,27 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Die Kopfleiste liegt jetzt über der Seite.
 - **Beleg:** Bild vorher und nachher.
 - **Status:** behoben mit 0.42.1.
+
+## F-157 · Claude bekommt Seiten in falscher Reihenfolge und zu große Bilder
+- **Schwere:** mittel · **Typ:** BUG (beim Bauen gefunden).
+- **Ort:** electron/mcpWerkzeuge.cjs, jetzt electron/seitenbild.cjs.
+- **Ablauf:** Seitenbilder waren nach Text sortiert, Seite 10 kam vor Seite 2. Große Handyfotos gingen unverkleinert hinaus.
+- **Fix:** Sortierung nach Seitenzahl, höchstens 6 Bilder und 600 KB je Aufruf, weitere Seiten einzeln abrufbar.
+- **Beleg:** Claude-Test.
+- **Status:** behoben, noch nicht veröffentlicht.
+
+## F-158 · „Neuer Mieter lässt sich nicht speichern“
+- **Schwere:** mittel · **Typ:** BUG (gemeldet am 2026-12-28, Meldung 4).
+- **Ort:** src/ui.tsx (`Auswahl`), src/Form.tsx.
+- **Ablauf:** Der Beginn in der Zukunft war in drei nachgestellten Fällen kein Hindernis. Gefunden wurde ein anderer Weg: Name tippen, ohne Auswahl weitergehen. Der Text verschwand, „Speichern“ blieb grau, den Grund nannte nur der Mauszeiger-Hinweis.
+- **Fix:** Der getippte Name bleibt als Hinweis stehen. Jedes Formular nennt sichtbar, was fehlt.
+- **Beleg:** Im Fenster nachgestellt, Bild und Hinweistexte.
+- **Rest:** Ob das der gemeldete Fall war, ist nicht bestätigt.
+- **Status:** behoben, noch nicht veröffentlicht.
+
+## F-159 · Vertrag mit Jahr „0027“ wird still gespeichert
+- **Schwere:** mittel · **Typ:** BUG (beim Nachspielen von F-158 gefunden).
+- **Ort:** electron/db.cjs, `save`; src/Form.tsx.
+- **Fix:** Beginn und Ende brauchen ein vierstelliges, sinnvolles Jahr.
+- **Beleg:** Zwei Prüfungen im Testlauf.
+- **Status:** behoben, noch nicht veröffentlicht.

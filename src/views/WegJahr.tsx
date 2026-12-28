@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import * as I from 'lucide-react';
 import { call, datum, euro, fehler, heute, zahl, type Row } from '../api';
+import { Merkfeld } from '../Merkfeld';
 import { useLoad } from '../useLoad';
 import { Dialog } from '../ui';
 import { FormDialog, type Field } from '../Form';
@@ -96,7 +97,7 @@ function BeschlussDialog(props: { s: Row; onClose: () => void; onFertig: () => v
       {!id && <div className="maske zwei">
         <label>Beschlossen am<input type="date" max={heute()} value={f.datum} onChange={(e) => setF({ ...f, datum: e.target.value })} /></label>
         <label>Art<select value={f.art} onChange={(e) => setF({ ...f, art: e.target.value })}><option value="versammlung">Versammlung</option><option value="umlauf">Umlaufbeschluss</option></select></label>
-        <label className="breit">Ort<input value={f.ort} onChange={(e) => setF({ ...f, ort: e.target.value })} /></label>
+        <label className="breit">Ort<Merkfeld art="versammlungsort" value={f.ort ?? ''} onChange={(v) => setF({ ...f, ort: v })} /></label>
         <label className="breit">Wortlaut<textarea rows={8} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} /></label>
       </div>}
     </Dialog>

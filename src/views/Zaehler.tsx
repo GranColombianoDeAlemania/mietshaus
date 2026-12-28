@@ -28,7 +28,7 @@ export function Zaehler(props: { objekt: Row }) {
     { key: 'art', label: 'Art', type: 'select', required: true, options: ZAEHLER_ARTEN },
     { key: 'einheit_id', label: 'Einheit (leer = Hauptzähler)', type: 'select', options: (einheiten ?? []).map((e) => [e.id, `${e.nr} – ${e.bezeichnung}`]) },
     { key: 'nummer', label: 'Zählernummer' },
-    { key: 'ort', label: 'Einbauort (z. B. Bad, Küche)' },
+    { key: 'ort', label: 'Einbauort (z. B. Bad, Küche)', werte: 'zaehlerort' },
     { key: 'einheit', label: 'Maßeinheit (m³, kWh, Einh.)' },
     { key: 'faktor', label: 'Umrechnungsfaktor', type: 'number' },
     { key: 'einbau', label: 'Eingebaut am', type: 'date', section: 'Daten' },

@@ -1,6 +1,7 @@
 // Document inbox, archive with full-text search and the invoice overview.
 import { useEffect, useState, type ReactNode } from 'react';
 import { betrag, call, datum, diesesJahr, euro, fehler, heute, parseCent, personName, zahl, type Row, objekteDerWelt } from '../api';
+import { Merkfeld, werteArt } from '../Merkfeld';
 import { useLoad } from '../useLoad';
 import { Dialog, Fenster, FensterTitel, KontoSelect, Leer } from '../ui';
 import { L, useNavi } from '../navi';
@@ -170,7 +171,7 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
   };
   const feld = (k: string, breit = false) => { const z = zeigen(k); return { ...z, className: [breit && 'breit', z.className].filter(Boolean).join(' ') || undefined }; };
   const text = (k: string, l: string, typ = 'text') => (
-    <label key={k} {...feld(k)}>{l}<input type={typ} value={f[k] ?? ''} onChange={(e) => set(k, e.target.value)} />{pruefen(k)}</label>
+    <label key={k} {...feld(k)}>{l}{werteArt(k) ? <Merkfeld art={werteArt(k)!} value={f[k] ?? ''} onChange={(v) => set(k, v)} /> : <input type={typ} value={f[k] ?? ''} onChange={(e) => set(k, e.target.value)} />}{pruefen(k)}</label>
   );
   const artOffen = props.postfach && d.analyse === 'fertig' && !f.typ;
 
@@ -243,7 +244,7 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
         {text('betrag', 'Betrag (€)')}
         {text('rechnungsnr', 'Rechnungs-/\u200bAktenzeichen')}
         {text('faellig', 'Fällig am', 'date')}
-        <label {...feld('iban', true)}>IBAN<input value={f.iban ?? ''} onChange={(e) => set('iban', e.target.value)} />{pruefen('iban')}</label>
+        <label {...feld('iban', true)}>IBAN<Merkfeld art="iban" value={f.iban ?? ''} onChange={(v) => set('iban', v)} />{pruefen('iban')}</label>
         <label className="breit">Zusammenfassung / Notiz<textarea rows={2} value={f.zusammenfassung ?? f.notiz ?? ''} onChange={(e) => set('zusammenfassung', e.target.value)} /></label>
         {f.stichworte && <p className="breit chips klein" title="Von der lokalen Bildsuche erkannt – die Suche findet das Foto mit diesen Wörtern">Im Bild erkannt: {f.stichworte.split(', ').map((w: string) => <span key={w} className="chip">{w}</span>)}</p>}
       </div>

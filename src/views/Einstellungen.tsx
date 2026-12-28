@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { call, fehler, type Row } from '../api';
+import { Merkfeld, werteArt } from '../Merkfeld';
 import { abmelden, anfrage, dateienWaehlen, passkeyHinzufuegen, passkeyMoeglich } from '../bruecke';
 import { nachricht, type Einladung } from '../einladung';
 import { kopieren } from '../kopieren';
@@ -138,12 +139,12 @@ export function Einstellungen() {
                 <input aria-label="Hausnummer" placeholder="Nr." value={teil(1)} onChange={(ev) => setzeTeil(1, ev.target.value)} />
               </span></label>
             ) : (
-              <label key={k}>{l}<input value={wert(k)} inputMode={k === 'verwalter_plz' ? 'numeric' : undefined} onChange={(ev) => {
+              <label key={k}>{l}{werteArt(k.replace('verwalter_', '')) ? <Merkfeld art={werteArt(k.replace('verwalter_', ''))!} value={wert(k)} onChange={(v) => setWerte({ ...werte, [k]: v })} /> : <input value={wert(k)} inputMode={k === 'verwalter_plz' ? 'numeric' : undefined} onChange={(ev) => {
                 const v = ev.target.value;
                 setWerte({ ...werte, [k]: v });
                 // A postcode fills an empty place.
                 if (k === 'verwalter_plz') orteZurPlz(v).then((orte) => orte.length === 1 && setWerte((w) => (String(w.verwalter_ort ?? e?.verwalter_ort ?? '').trim() ? w : { ...w, verwalter_ort: orte[0] })));
-              }} /></label>
+              }} />}</label>
             ))}
           </div>
           <div className="buttons">
@@ -245,14 +246,14 @@ function ClaudeVerbindung() {
       <h3>Claude Desktop</h3>
       <p className="hinweis">
         Verbindet Mietshaus mit der Claude-Desktop-App (dein Claude-Abo genügt, kein API-Schlüssel nötig). Danach kannst du in
-        Claude z. B. sagen: „Arbeite das Postfach im Mietshaus ab“ – Claude liest die Dokumente, legt sie ab und überträgt Rechnungen,
-        Verträge, Zählerstände und Termine ins Programm. Alles, was Claude ändert, steht im Änderungsprotokoll und lässt sich dort rückgängig machen.
+        Claude z. B. sagen: „Arbeite das Postfach im Mietshaus ab“ – Claude liest die Dokumente (ihr Inhalt geht dafür an
+        Anthropic), ordnet Seiten, die zusammengehören, und schlägt vor, was ins Programm kommt. Du bestätigst jeden Vorschlag unter „Vorschläge von Claude“; was du selbst eingetragen hast, bleibt stehen.
       </p>
       <label className="check">
         <input type="checkbox" checked={e?.claude_freigabe !== '0'} onChange={async (ev) => {
           await call('setzeEinstellungen', { claude_freigabe: ev.target.checked ? '1' : '0' });
           ladeE();
-        }} /> Buchungen, Verträge und Änderungen an Personen (z. B. Bankverbindung) erst nach meiner Freigabe übernehmen (empfohlen)
+        }} /> Alles, was Claude ablegt oder einträgt, erst nach meiner Freigabe übernehmen (empfohlen)
       </label>
       {st && (
         <p>{st.verbunden ? <b className="meldung"><SYMBOL.erledigt size={15} /> Verbunden.</b> : st.installiert ? 'Noch nicht verbunden.' : 'Claude Desktop scheint nicht installiert zu sein (claude.ai/download).'}</p>

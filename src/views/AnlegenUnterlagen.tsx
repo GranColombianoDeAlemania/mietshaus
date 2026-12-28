@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import * as I from 'lucide-react';
 import { call, datum, fehler, type Row } from '../api';
+import { werteArt } from '../Merkfeld';
 import { ctText, einheitLeer, nameAusPerson, zahlText, type Entwurf } from '../anlegen';
 import type { Fundstelle } from '../fundstelle';
 import { dateiSymbol } from '../icons';
@@ -106,7 +107,7 @@ function Angaben(props: { dok: Row; e: Entwurf; onClose: () => void; onUebernehm
             <div className="maske zwei">{felder.map(([k, g, label, typ]) => { const s = stelle(g), vorschlag = s && !s.sicher ? alsText(typ, d.felder[g].wert) : ''; return (
               <label key={k} className={[s?.wort ? 'hat-stelle' : '', ['strasse', 'name', 'name2', 'bezeichnung', 'gesellschaft', 'bank'].includes(k) ? 'breit' : ''].filter(Boolean).join(' ') || undefined}
                 {...bei(s)}>{label}{typ === 'geld' ? ' (€)' : ''}
-                <Eingabe label={label} typ={typ} wert={w[k]} onChange={(v) => setW({ ...w, [k]: v })} />
+                <Eingabe label={label} typ={typ} werte={typ ? undefined : werteArt(k)} wert={w[k]} onChange={(v) => setW({ ...w, [k]: v })} />
                 {vorschlag && vorschlag !== w[k] && <button type="button" className="link anl-vorschlag" title="Nicht sicher erkannt: vergleiche den Wert mit dem Original" onClick={() => setW({ ...w, [k]: vorschlag })}>Vorschlag: {typ === 'datum' ? datum(vorschlag) : vorschlag}</button>}</label>); })}</div>
           </>}
           <div className="buttons"><button onClick={props.onClose}>Abbrechen</button><span className="spacer" />

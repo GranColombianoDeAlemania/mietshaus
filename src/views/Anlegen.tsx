@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import * as I from 'lucide-react';
 import { call, datum, euro, fehlerText, heute, parseCent, personName, type Modus, type Row } from '../api';
+import { Merkfeld, werteArt } from '../Merkfeld';
 import { alsAufruf, ausgefuellt, buecherAb, einheitLeer, entwurfBegonnen, entwurfLaden, entwurfMerken, genutzteEinheiten, gleicheAnschrift, hausName, jahresbeginn, kopie, maengel, monatsersterNach, neueEinheit, neuerEntwurf,
   restschuld, uebernehmen, vertragDa, vorStichtag, vortagText, ctText, type Einheit, type Entwurf } from '../anlegen';
 import { bestaetigen } from '../frage';
@@ -23,8 +24,10 @@ const NUTZUNG: Record<string, [string, string][]> = {
 
 export type Typ = 'text' | 'geld' | 'zahl' | 'datum' | [string, string][];
 // One input without its label; label is read out and shown above it on the phone.
-export function Eingabe(props: { label: string; wert: unknown; typ?: Typ; onChange: (v: string) => void; platzhalter?: string; liste?: string; ziffern?: boolean; [k: `on${string}`]: any }) {
-  const { label, wert, typ = 'text', onChange, platzhalter, liste, ziffern, ...rest } = props;
+// werte: the kind of values entered elsewhere that are offered (Merkfeld).
+export function Eingabe(props: { werte?: string; dazu?: (d: Row) => void; label: string; wert: unknown; typ?: Typ; onChange: (v: string) => void; platzhalter?: string; liste?: string; ziffern?: boolean; [k: `on${string}`]: any }) {
+  const { label, wert, typ = 'text', onChange, platzhalter, liste, ziffern, werte, dazu, ...rest } = props;
+  if (werte) return <Merkfeld art={werte} label={label} value={String(wert ?? '')} platzhalter={platzhalter} onChange={(v, d) => { onChange(v); if (d) dazu?.(d); }} {...rest} />;
   if (Array.isArray(typ)) return <select aria-label={label} value={String(wert ?? '')} onChange={(e) => onChange(e.target.value)} {...rest}>{typ.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
   return <input aria-label={label} type={typ === 'datum' ? 'date' : 'text'} inputMode={typ === 'geld' || typ === 'zahl' ? 'decimal' : ziffern ? 'numeric' : undefined} className={typ === 'geld' || typ === 'zahl' ? 'num' : undefined}
     value={String(wert ?? '')} placeholder={platzhalter} list={liste} onChange={(e) => onChange(e.target.value)} {...rest} />;
@@ -33,7 +36,7 @@ type Feld = { key: string; label: string; typ?: Typ; breit?: boolean; platzhalte
 export function Felder(props: { felder: Feld[]; werte: Row; onChange: (k: string, v: string) => void }) {
   return <div className="maske">{props.felder.map((f) => (
     <label key={f.key} className={f.breit ? 'breit' : undefined}>{f.label}{f.typ === 'geld' ? ' (€)' : ''}
-      <Eingabe label={f.label} typ={f.typ} wert={props.werte[f.key]} platzhalter={f.platzhalter} onChange={(v) => props.onChange(f.key, v)} /></label>
+      <Eingabe label={f.label} typ={f.typ} werte={f.typ ? undefined : werteArt(f.key)} dazu={(d) => { for (const [k, v] of Object.entries(d)) if (props.felder.some((x) => x.key === k) && !props.werte[k]) props.onChange(k, v as string); }} wert={props.werte[f.key]} platzhalter={f.platzhalter} onChange={(v) => props.onChange(f.key, v)} /></label>
   ))}</div>;
 }
 
@@ -177,7 +180,7 @@ function Haus(props: { e: Entwurf; haus: (k: string, v: string) => void; setze: 
     <div className="panel">
       <h3>Anschrift</h3>
       <div className="maske">
-        <label className="breit">Straße und Hausnummer<Eingabe label="Straße und Hausnummer" wert={h.strasse} onChange={(v) => haus('strasse', v)} /></label>
+        <label className="breit">Straße und Hausnummer<Eingabe label="Straße und Hausnummer" werte="strasse" wert={h.strasse} onChange={(v) => haus('strasse', v)} /></label>
         <label>PLZ<Eingabe label="PLZ" wert={h.plz} onChange={plz} ziffern /></label>
         <label>Ort<Eingabe label="Ort" wert={h.ort} liste="anl-orte" onChange={(v) => haus('ort', v)} /><datalist id="anl-orte">{orte.map((o) => <option key={o} value={o} />)}</datalist></label>
         <label className="breit">Name in Mietshaus<Eingabe label="Name in Mietshaus" wert={h.bezeichnung} platzhalter={h.strasse || 'z. B. Birkenweg 4'} onChange={(v) => haus('bezeichnung', v)} /></label>

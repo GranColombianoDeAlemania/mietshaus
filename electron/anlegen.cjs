@@ -100,9 +100,10 @@ module.exports = function anlegen({ db, all, get, tx, wl, bh, alle }) {
   }
 
   // ---------- what is still missing ----------
+  // A house that did not come through the assistant is checked as a whole when asked for (E-41).
+  const GANZES_HAUS = { haus: true };
   // Each entry: what, what it is needed for, and where it is entered. felder: columns of the house a small form can take.
-  function fehlend(objektId) {
-    const s = einrichtung(objektId);
+  function fehlend(objektId, s = einrichtung(objektId)) {
     if (!s) return [];
     const o = get('SELECT * FROM objekte WHERE id = ?', objektId);
     const t = ortszeit.heute(), miete = o.art !== 'weg', weg = o.art !== 'miete';
@@ -154,8 +155,8 @@ module.exports = function anlegen({ db, all, get, tx, wl, bh, alle }) {
   }
 
   const aufgabeText = (objektId, f) => ({ titel: `${f.titel} nachtragen`, beschreibung: `${f.wofuer}${f.links?.length ? `\n\nBetrifft: ${f.links.map((l) => l.text).join(', ')}` : ''}\n\nEintragen: Steckbrief des Hauses, Liste „Fehlt noch“.` });
-  function aufgabenAnlegen(objektId, keys, f = fehlend(objektId)) {
-    const s = einrichtung(objektId);
+  function aufgabenAnlegen(objektId, keys, f = fehlend(objektId, einrichtung(objektId) ?? GANZES_HAUS)) {
+    const s = einrichtung(objektId) ?? { ...GANZES_HAUS };
     if (!s) return 0;
     s.aufgaben ??= {};
     let neu = 0;
@@ -187,14 +188,14 @@ module.exports = function anlegen({ db, all, get, tx, wl, bh, alle }) {
       return n;
     });
   }
-  const stand = (objektId) => {
+  const stand = (objektId, jedes = false) => {
     wl.zugriff('objekt', objektId);
-    const s = einrichtung(objektId);
+    const s = einrichtung(objektId) ?? (jedes ? GANZES_HAUS : null);
     if (!s) return null;
     abgleich(objektId);
-    const aufgaben = einrichtung(objektId).aufgaben ?? {};
+    const aufgaben = einrichtung(objektId)?.aufgaben ?? {};
     return { bestand: !!s.bestand, stichtag: s.stichtag ?? null, entfaellt: (s.entfaellt ?? []).length,
-      offen: fehlend(objektId).map((f) => ({ ...f, aufgabe_id: aufgaben[f.key] ?? null })) };
+      offen: fehlend(objektId, s).map((f) => ({ ...f, aufgabe_id: aufgaben[f.key] ?? null })) };
   };
 
   return {
@@ -263,13 +264,20 @@ module.exports = function anlegen({ db, all, get, tx, wl, bh, alle }) {
       const { text, ...rest } = d;
       return { ...rest, layout: json(d.layout), text: !!text, ...stammdatenLesen(textAusLayout(text, json(d.layout)), art, d.typ) };
     },
-    einrichtungStand: (objektId) => stand(objektId),
+    einrichtungStand: (objektId, jedes = false) => stand(objektId, jedes),
+    // Is everything there? Per house what is missing, which papers the archive has, and papers with a gap.
+    vollstaendigkeit: (objektId = null) => { const haeuser = all(`SELECT id, bezeichnung FROM objekte o WHERE archiviert IS NULL AND (?1 IS NULL OR id = ?1) ORDER BY bezeichnung`, objektId)
+      .filter((o) => !wl.aktuelle() || ['beide', wl.aktuelle()].includes(wl.von('objekt', o.id))).map((o) => ({ ...o, offen: stand(o.id, true).offen,
+        unterlagen: Object.fromEntries(all(`SELECT coalesce(typ, 'ohne Art') AS typ, count(*) AS n FROM dokumente WHERE objekt_id = ? AND status = 'abgelegt' GROUP BY 1 ORDER BY 1`, o.id).map((d) => [d.typ, d.n])),
+        unvollstaendig: all(`SELECT id, titel, notiz FROM dokumente WHERE objekt_id = ? AND status <> 'papierkorb' AND notiz LIKE '%Unvollständig: %'`, o.id) }));
+      const ohneHaus = objektId ? [] : all(`SELECT id, titel, notiz FROM dokumente d WHERE objekt_id IS NULL AND status <> 'papierkorb' AND notiz LIKE '%Unvollständig: %' AND ${zeileSql('d', dokumentOhne('d'))}`);
+      return ohneHaus.length ? [...haeuser, { id: null, bezeichnung: 'Ohne Haus', offen: [], unterlagen: {}, unvollstaendig: ohneHaus }] : haeuser;
+    },
     einrichtungAufgaben: (objektId, keys) => tx(() => { wl.zugriff('objekt', objektId); return aufgabenAnlegen(objektId, keys); }),
     // „Trifft nicht zu“: the entry leaves the list and its task is closed; without a key everything left out comes back.
     einrichtungEntfaellt: (objektId, key) => tx(() => {
       wl.zugriff('objekt', objektId);
-      const s = einrichtung(objektId);
-      if (!s) return null;
+      const s = einrichtung(objektId) ?? { ...GANZES_HAUS };
       s.entfaellt = key ? [...new Set([...(s.entfaellt ?? []), key])] : [];
       merken(objektId, s);
       return stand(objektId);

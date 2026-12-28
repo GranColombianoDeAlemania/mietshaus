@@ -841,6 +841,10 @@ ol.schritte li.jetzt { background: var(--accent-soft); border-radius: var(--radi
 .kontowahl input { width: 100%; }
 .kontowahl-liste { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 2px); min-width: 260px; max-height: 320px; overflow-y: auto;
   background: var(--panel); border: 1px solid var(--line-stark); border-radius: 8px; box-shadow: var(--schatten-gross); padding: 4px 0; }
+.merkfeld { display: block; }
+.merkfeld .kontowahl-liste, .merkfeld .option { display: block; }
+.anl-tabelle .merkfeld .kontowahl-liste { min-width: 220px; }
+.form-fehlt { margin: 10px 0 0; text-align: right; }
 .kontowahl-liste .gruppe { padding: 6px 10px 2px; font-size: var(--klein-3); font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .kontowahl-liste .option { padding: 5px 10px; font-size: var(--klein-2); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kontowahl-liste .option.markiert { background: var(--accent-soft); }
@@ -849,7 +853,18 @@ ol.schritte li.jetzt { background: var(--accent-soft); border-radius: var(--radi
 .kontowahl-liste .option.neu { color: var(--accent-text, var(--accent)); font-weight: 600; border-top: 1px solid var(--line); }
 .leerseite.ablagezone { border: 1.5px dashed var(--line-stark); border-radius: var(--radius); padding: 28px 24px; text-align: center; max-width: 620px; margin: 24px auto; }
 .vorschlagliste { list-style: none; margin: 12px 0 0; padding: 0; }
-.vorschlagliste pre { white-space: pre-wrap; font-size: var(--klein-3); margin: 6px 0 0; }
+.vorschlagliste > li { overflow-wrap: anywhere; }
+.vorschlag-belege { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.vorschlag-abweichung .check { display: flex; align-items: flex-start; margin-top: 6px; }
+.vorschlag-seiten { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 20px; }
+.vorschlag-seiten ol, .vorschlag-seiten ul { margin: 4px 0 0; padding-left: 20px; }
+.vorschlag-seiten > .hinweis { grid-column: 1 / -1; margin: 0; }
+.vorschlag-angaben, .vorschlag-angaben dl { margin: 6px 0 0; }
+.vorschlag-angaben > div { display: flex; gap: 8px; padding: 2px 0; }
+.vorschlag-angaben dt { flex: 0 0 130px; color: var(--muted); }
+.vorschlag-angaben dd { margin: 0; min-width: 0; }
+.vorschlag-haus { margin-top: 20px; }
+.vorschlag-auftrag textarea { width: 100%; }
 
 /* Start screen of the server (login, first user). */
 .anmelden { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg); }

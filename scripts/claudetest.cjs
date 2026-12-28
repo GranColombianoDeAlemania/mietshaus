@@ -38,7 +38,9 @@ const wirft = (name, fn, muster) => {
   pruefe('IBAN-Änderung wird Vorschlag', /Vorschlag \d+ angelegt.*DE02120300000000202051 → DE89370400440532013000/.test(t2), t2);
   pruefe('… IBAN unverändert', db.get('personen', p).iban === 'DE02120300000000202051');
   const t3 = await rufe('person_anlegen', { vorname: 'Kai', nachname: 'Neu' });
-  pruefe('Person anlegen bleibt direkt', /^Person angelegt/.test(t3), t3);
+  // E-40 (2026-12-28): the owner wants every change of Claude's as a proposal first, also people and filing.
+  pruefe('Person anlegen wird Vorschlag', /^Vorschlag \d+ angelegt/.test(t3) && !db.personen().some((x) => x.nachname === 'Neu'), t3);
+  pruefe('Person nach dem Übernehmen da', /^Person angelegt/.test(db.vorschlagUebernehmen(Number(/\d+/.exec(t3)[0]))) && db.personen().some((x) => x.nachname === 'Neu'));
 
   const offen = db.vorschlaege('offen');
   pruefe('Zwei offene Vorschläge', offen.length === 2, offen.length);
@@ -67,8 +69,15 @@ const wirft = (name, fn, muster) => {
     mwst: [{ satz: 19, netto_eur: 200, steuer_eur: 38 }],
     positionen: [{ text: 'Malerarbeiten Treppenhaus', menge: 4, einheit: 'Std', betrag_eur: 160, art: 'arbeit' }, { text: 'Farbe', betrag_eur: 40, art: 'material' }],
     arbeitskosten_eur: 190.4 });
+  pruefe('dokument_ablegen: erst Vorschlag, das Dokument bleibt im Postfach', /^Vorschlag \d+ angelegt/.test(t7) && db.dokument(dok).status === 'postfach' && db.dokument(dok).absender == null, t7);
+  // The invoice can be proposed for booking before the filing is accepted.
+  const tFrueh = await rufe('rechnung_buchen', { dokument_id: dok, kosten_konto_id: kt[45100], text: 'früh' });
+  pruefe('rechnung_buchen kennt die vorgeschlagene Ablage', /238,00\s€/.test(tFrueh) && /Teststraße 1/.test(tFrueh), tFrueh);
+  wirft('… aber erst nach dem Ablegen', () => db.vorschlagUebernehmen(Number(/\d+/.exec(tFrueh)[0])), /ablegen/i);
+  db.vorschlagVerwerfen(Number(/\d+/.exec(tFrueh)[0]));
+  const e7 = db.vorschlagUebernehmen(Number(/\d+/.exec(t7)[0]));
   const gd = db.dokument(dok);
-  pruefe('dokument_ablegen: Rechnungssteller, MwSt, Positionen, Arbeitsanteil', /abgelegt/.test(t7) && gd.absender === 'Maler Weiß e.K.' && gd.steller.ust_id === 'DE987654321'
+  pruefe('dokument_ablegen: Rechnungssteller, MwSt, Positionen, Arbeitsanteil', /abgelegt/.test(e7) && gd.status === 'abgelegt' && gd.absender === 'Maler Weiß e.K.' && gd.steller.ust_id === 'DE987654321'
     && gd.ust_ct === 3800 && gd.netto_ct === 20000 && gd.positionen.length === 2 && gd.lohn_ct === 19040, JSON.stringify(gd).slice(0, 300));
   await rufe('rechnung_buchen', { dokument_id: dok, kosten_konto_id: kt[45100] });
   const vRechnung = db.vorschlaege('offen').find((x) => x.werkzeug === 'rechnung_buchen');
@@ -95,9 +104,131 @@ const wirft = (name, fn, muster) => {
   pruefe('weg_kosten_uebernehmen: 410,25 € vom Hausgeld auf Hausmeister zum 31.12.', [bW?.betrag_ct, bW?.datum, bW?.soll, bW?.haben].join() === '41025,2026-12-31,45100,hausgeld_weg', `${JSON.stringify(bW)} ${wk.erg}`);
   const dok2 = db.dokumentNeu({ titel: 'Doppelt', datei: 'doppelt.pdf', name: 'doppelt.pdf', groesse: 1, sha256: 'scan-2' }).id;
   const t8 = await rufe('dokument_loeschen', { ids: [dok2] });
-  pruefe('dokument_loeschen: in den Papierkorb', /Papierkorb/.test(t8) && db.dokument(dok2).status === 'papierkorb', t8);
+  pruefe('dokument_loeschen: erst Vorschlag', /^Vorschlag \d+ angelegt/.test(t8) && db.dokument(dok2).status === 'postfach', t8);
+  const e8 = db.vorschlagUebernehmen(Number(/\d+/.exec(t8)[0]));
+  pruefe('dokument_loeschen: in den Papierkorb', /Papierkorb/.test(e8) && db.dokument(dok2).status === 'papierkorb', e8);
   const t9 = await client.callTool({ name: 'dokument_loeschen', arguments: { ids: [dok] } });
   pruefe('dokument_loeschen: gebuchter Beleg bleibt', t9.isError && db.dokument(dok).status === 'abgelegt', JSON.stringify(t9.content));
+
+  // ---------- 1b. papers in a muddle (E-40): pages joined, scans split, all of it as proposals ----------
+  {
+    const nr = (t) => { const n = Number(/Vorschlag (\d+)/.exec(t)?.[1]); if (!n) console.log('Kein Vorschlag:', t); return n; };
+    const seite = (name, seiten = 1, extra = {}) => { const id = db.dokumentNeu({ titel: name, datei: name, name, groesse: 1, sha256: `mix-${name}` }).id;
+      raw.prepare("UPDATE dokumente SET analyse = 'fertig', seiten = ?, text = ?, ocr = 1, erechnung = ? WHERE id = ?").run(seiten, `${name} Anfang`, extra.erechnung ?? null, id); return id; };
+    const s2 = seite('IMG_2.jpg'), s1 = seite('IMG_1.jpg'), stapel = seite('Stapel.pdf', 4), einzel = seite('IMG_9.jpg'), erech = seite('erechnung.pdf', 1, { erechnung: '{}' });
+    const post = JSON.parse(await rufe('postfach_liste', {}));
+    const pStapel = post.dokumente.find((d) => d.id === stapel);
+    pruefe('postfach_liste: Seitenzahl, Textanfang und Gesamtzahl', pStapel?.seiten === 4 && /Stapel\.pdf Anfang/.test(pStapel.anfang) && post.gesamt === post.dokumente.length, JSON.stringify(pStapel));
+    const haus = await rufe('objekt_anlegen', { bezeichnung: 'Birkenweg 4', art: 'miete', strasse: 'Birkenweg 4', plz: '10115', ort: 'Berlin', einheiten: [{ bezeichnung: 'EG' }, { bezeichnung: 'OG', wohnflaeche: 71.5 }] });
+    const pers = await rufe('person_anlegen', { vorname: 'Ida', nachname: 'Birke' });
+    const plan = { ergebnisse: [
+      { titel: 'Mietvertrag Birke', typ: 'Mietvertrag', objekt_id: `V${nr(haus)}`, einheit_id: `V${nr(haus)}.2`, person_id: `V${nr(pers)}`, datum: '2026-05-01', seiten: [{ dokument_id: s1 }, { dokument_id: s2, drehen: 90 }, { dokument_id: stapel, seite: 3 }] },
+      { titel: 'Bauplan', typ: 'Plan / Grundriss', objekt_id: `V${nr(haus)}`, seiten: [{ dokument_id: stapel, seite: 1 }, { dokument_id: stapel, seite: 2 }] }],
+      weglassen: [{ dokument_id: stapel, seite: 4, grund: 'leer' }] };
+    const fehlt = await rufe('seiten_ordnen', { ergebnisse: plan.ergebnisse });
+    pruefe('seiten_ordnen: keine Seite geht verloren', /Seite 4.*Stapel\.pdf/.test(fehlt), fehlt);
+    const doppelt = await rufe('seiten_ordnen', { ergebnisse: [{ titel: 'x', seiten: [{ dokument_id: s1 }, { dokument_id: s1 }] }] });
+    pruefe('seiten_ordnen: keine Seite doppelt', /doppelt/.test(doppelt), doppelt);
+    pruefe('seiten_ordnen: Seite gibt es nicht', /nur 1 Seite/.test(await rufe('seiten_ordnen', { ergebnisse: [{ titel: 'x', seiten: [{ dokument_id: s1, seite: 2 }] }] })));
+    pruefe('seiten_ordnen: E-Rechnung bleibt ganz', /E-Rechnung/.test(await rufe('seiten_ordnen', { ergebnisse: [{ titel: 'x', seiten: [{ dokument_id: erech }, { dokument_id: s1 }] }] })));
+    pruefe('seiten_ordnen: gebuchter Beleg bleibt', /gebucht/i.test(await rufe('seiten_ordnen', { ergebnisse: [{ titel: 'x', seiten: [{ dokument_id: dok }, { dokument_id: s1 }] }] })));
+    pruefe('Falscher Bezug wird abgelehnt', /kein/.test(await rufe('dokument_ablegen', { id: einzel, person_id: `V${nr(haus)}` })) && /gibt es nicht/.test(await rufe('dokument_ablegen', { id: einzel, person_id: 'V9999' })));
+    const ord = await rufe('seiten_ordnen', plan);
+    pruefe('seiten_ordnen: Vorschlag nennt beide Dokumente', /^Vorschlag \d+ angelegt/.test(ord) && /Mietvertrag Birke/.test(ord) && /Bauplan/.test(ord) && /Ida Birke/.test(ord) && /Birkenweg 4/.test(ord), ord);
+    pruefe('Derselbe Vorschlag nicht zweimal', nr(await rufe('seiten_ordnen', plan)) === nr(ord));
+    pruefe('Ein Dokument steckt nur in einem Vorschlag', /steckt schon/.test(await rufe('dokument_ablegen', { id: s1, typ: 'Foto' })));
+    pruefe('postfach_liste zeigt, was schon vorgeschlagen ist', JSON.parse(await rufe('postfach_liste', {})).dokumente.find((d) => d.id === s1).offener_vorschlag === nr(ord));
+    const mv2 = await rufe('mietvertrag_anlegen', { einheit_id: `V${nr(haus)}.2`, person_id: `V${nr(pers)}`, beginn: '2026-05-01', kaltmiete_eur: 700 });
+    pruefe('Mietvertrag auf vorgeschlagene Wohnung und Person', /Ida Birke/.test(mv2) && /OG/.test(mv2), mv2);
+    wirft('Reihenfolge: erst das Haus', () => db.vorschlagUebernehmen(nr(mv2)), new RegExp(`Vorschlag ${nr(haus)}`));
+    db.vorschlagUebernehmen(nr(haus)); db.vorschlagUebernehmen(nr(pers)); db.vorschlagUebernehmen(nr(mv2));
+    const og = raw.prepare("SELECT e.id, e.objekt_id, e.wohnflaeche FROM einheiten e JOIN objekte o ON o.id = e.objekt_id WHERE o.bezeichnung = 'Birkenweg 4' AND e.bezeichnung = 'OG'").get();
+    const ida = db.personen().find((x) => x.nachname === 'Birke');
+    pruefe('Mietvertrag hängt an neuer Wohnung und Person', og.wohnflaeche === 71.5 && raw.prepare('SELECT person_id FROM mietverhaeltnisse WHERE einheit_id = ?').get(og.id)?.person_id === ida.id);
+    wirft('seiten_ordnen wird in der App gebaut', () => db.vorschlagUebernehmen(nr(ord)), /Seiten/);
+    const bau = db.seitenplan(nr(ord));
+    pruefe('Bauplan der Seiten: Reihenfolge, Drehung, Dateien', bau.ergebnisse[0].seiten.map((x) => `${x.datei}:${x.seite}:${x.drehen}`).join() === 'IMG_1.jpg:1:0,IMG_2.jpg:1:90,Stapel.pdf:3:0' && bau.ergebnisse.every((x) => x.ganz == null), JSON.stringify(bau));
+    const n1 = db.dokumentNeu({ titel: 'neu1', datei: 'neu1.pdf', name: 'neu1.pdf', groesse: 1, sha256: 'neu1' }).id, n2 = db.dokumentNeu({ titel: 'neu2', datei: 'neu2.pdf', name: 'neu2.pdf', groesse: 1, sha256: 'neu2' }).id;
+    wirft('Zahl der gebauten Dokumente muss stimmen', () => db.seitenplanUebernehmen(nr(ord), [n1]), /2/);
+    db.seitenplanUebernehmen(nr(ord), [n1, n2]);
+    const d1 = db.dokument(n1), d2 = db.dokument(n2);
+    pruefe('Neue Dokumente richtig abgelegt', [d1.titel, d1.typ, d1.objekt_id, d1.einheit_id, d1.person_id, d1.datum, d1.status].join() === ['Mietvertrag Birke', 'Mietvertrag', og.objekt_id, og.id, ida.id, '2026-05-01', 'abgelegt'].join()
+      && d2.typ === 'Plan / Grundriss' && d2.status === 'abgelegt' && d2.person_id == null, JSON.stringify([d1.titel, d2.titel]));
+    pruefe('Alte Seiten im Papierkorb, nichts endgültig weg', [s1, s2, stapel].every((id) => db.dokument(id).status === 'papierkorb'));
+    // One page out of a pile and the rest stays as it was: a whole file in its own order is not rebuilt.
+    const ganz = seite('Ganz.pdf', 2), dazu = seite('Dazu.jpg');
+    const o2 = await rufe('seiten_ordnen', { ergebnisse: [{ titel: 'Ganz', typ: 'Vertrag', seiten: [{ dokument_id: ganz, seite: 1 }, { dokument_id: ganz, seite: 2 }] }, { titel: 'Dazu', typ: 'Foto', seiten: [{ dokument_id: dazu }] }] });
+    pruefe('Unveränderte Dateien werden nicht neu gebaut', db.seitenplan(nr(o2)).ergebnisse.map((x) => x.ganz).join() === [ganz, dazu].join());
+    db.seitenplanUebernehmen(nr(o2), [ganz, dazu]);
+    pruefe('… und bleiben erhalten', db.dokument(ganz).status === 'abgelegt' && db.dokument(ganz).titel === 'Ganz' && db.dokument(dazu).status === 'abgelegt');
+    // A discarded proposal another one builds on.
+    const pw = await rufe('person_anlegen', { nachname: 'Weg' }); const dw = await rufe('dokument_ablegen', { id: einzel, person_id: `V${nr(pw)}` });
+    db.vorschlagVerwerfen(nr(pw));
+    wirft('Baut auf verworfenem Vorschlag auf', () => db.vorschlagUebernehmen(nr(dw)), /verworfen/);
+    const dw2 = await rufe('dokument_ablegen', { id: einzel, titel: 'Neu bestimmt' });
+    pruefe('Neuer Ablagevorschlag ersetzt den alten', /ersetzt/.test(dw2) && db.vorschlaege('verworfen').some((v) => v.id === nr(dw)), dw2);
+    db.vorschlagVerwerfen(nr(dw2));
+    // Large phone photos reach Claude smaller (Claude Desktop refuses results over about 1 MB); every page can be asked for.
+    const { createCanvas } = require('@napi-rs/canvas');
+    const c = createCanvas(4000, 3000), g = c.getContext('2d'); for (let i = 0; i < 9000; i++) { g.fillStyle = `hsl(${i * 37 % 360} 80% 50%)`; g.fillRect(i * 71 % 4000, i * 131 % 3000, 60, 60); }
+    fs.mkdirSync(path.join(ordner, 'dokumente', 'vorschau'), { recursive: true });
+    fs.writeFileSync(path.join(ordner, 'dokumente', 'gross.jpg'), c.toBuffer('image/jpeg', 95));
+    const gross = seite('gross.jpg');
+    const bilder = (await client.callTool({ name: 'dokument_lesen', arguments: { id: gross } })).content.filter((x) => x.type === 'image');
+    pruefe('Großes Foto kommt verkleinert', bilder.length === 1 && bilder[0].data.length < 900_000 && bilder[0].mimeType === 'image/jpeg', bilder[0]?.data.length);
+    const lang = seite('lang.pdf', 12); raw.prepare('UPDATE dokumente SET text = ? WHERE id = ?').run(Array.from({ length: 12 }, (_, i) => `Text ${i + 1}`).join('\n\f\n'), lang);
+    const k = createCanvas(40, 40); for (let i = 1; i <= 12; i++) fs.writeFileSync(path.join(ordner, 'dokumente', 'vorschau', `lang-${i}.png`), k.toBuffer('image/png'));
+    const beschriftet = (r) => r.content.filter((x, i, l) => x.type === 'text' && l[i + 1]?.type === 'image').map((x) => x.text).join();
+    pruefe('Seitenbilder in der richtigen Reihenfolge', beschriftet(await client.callTool({ name: 'dokument_lesen', arguments: { id: lang } })) === 'Seite 1:,Seite 2:,Seite 3:,Seite 4:,Seite 5:,Seite 6:');
+    const teil = await client.callTool({ name: 'dokument_lesen', arguments: { id: lang, seiten: [10, 11] } });
+    pruefe('Einzelne Seiten lesen', beschriftet(teil) === 'Seite 10:,Seite 11:' && /Seite 10 ===\\nText 10/.test(teil.content[0].text) && !/Text 9/.test(teil.content[0].text), teil.content[0].text.slice(-300));
+    // ---------- what was entered by hand stays (E-41) ----------
+    const hand = db.save('personen', { vorname: 'Uwe', nachname: 'Hand', telefon: '030 1', iban: 'DE02120300000000202051' });
+    const pa = await rufe('person_aendern', { id: hand, telefon: '030 2', email: 'uwe@example.org', iban: 'DE89370400440532013000', quelle_dokument_id: lang });
+    const ans = db.vorschlagAnsichten([nr(pa)])[0];
+    pruefe('Abweichung von der Handeingabe wird gezeigt, mit Beleg', ans.abweichungen.map((x) => `${x.feld}:${x.alt}:${x.neu}`).join() === 'telefon:030 1:030 2,iban:DE02120300000000202051:DE89370400440532013000' && ans.dokumente[0]?.id === lang, JSON.stringify(ans));
+    pruefe('Claude erfährt, was stehen bleibt', /Bleibt wie eingetragen.*Telefon/.test(pa), pa);
+    db.vorschlagUebernehmen(nr(pa));
+    const uwe = db.get('personen', hand);
+    pruefe('Übernehmen ergänzt nur Leeres', [uwe.telefon, uwe.email, uwe.iban].join() === '030 1,uwe@example.org,DE02120300000000202051', JSON.stringify(uwe));
+    const pb = await rufe('person_aendern', { id: hand, telefon: '030 2', mobil: '0170 1' });
+    db.vorschlagUebernehmen(nr(pb), { ersetzen: ['telefon'] });
+    pruefe('Ersetzt wird nur, was der Nutzer anhakt', [db.get('personen', hand).telefon, db.get('personen', hand).mobil].join() === '030 2,0170 1');
+    const he = await rufe('haus_ergaenzen', { id: o, ort: 'Hamburg', baujahr: 1961, kaufpreis_eur: 250000.5 });
+    db.vorschlagUebernehmen(nr(he));
+    const h = db.get('objekte', o);
+    pruefe('Haus: leere Felder gefüllt, Ort bleibt', [h.ort, h.baujahr, h.kaufpreis_ct].join() === 'Berlin,1961,25000050', JSON.stringify([h.ort, h.baujahr, h.kaufpreis_ct]));
+    const mvid = raw.prepare('SELECT id FROM mietverhaeltnisse WHERE einheit_id = ?').get(og.id).id;
+    db.vorschlagUebernehmen(nr(await rufe('mietvertrag_ergaenzen', { id: mvid, kaltmiete_eur: 999, bk_vz_eur: 120, kaution_eur: 2100 })));
+    const mvn = db.get('mietverhaeltnisse', mvid);
+    pruefe('Vertrag: 0 € gilt als leer, die Miete bleibt', [mvn.kaltmiete_ct, mvn.bk_vz_ct, mvn.kaution_ct].join() === '70000,12000,210000', JSON.stringify(mvn));
+    pruefe('Kein zweiter Mietvertrag für dieselbe Person', /gibt es schon/.test(await rufe('mietvertrag_anlegen', { einheit_id: og.id, person_id: ida.id, beginn: '2026-05-01', kaltmiete_eur: 700 })));
+    // On a document only what the user entered stays; what Mietshaus read by itself may be corrected.
+    const re = db.dokumentNeu({ titel: 're', datei: 're.pdf', name: 're.pdf', groesse: 1, sha256: 're' }).id;
+    db.analyseSpeichern(re, 'Rechnung Nr. 4711 vom 01.03.2026\nMaler Weiss GmbH\nGesamtbetrag 119,00 €', 1, false, null, null, null, null);
+    db.dokumentSpeichern({ id: re, rechnungsnr: '4712' });
+    const rv = await rufe('dokument_ablegen', { id: re, betrag_eur: 191, rechnungsnr: '9999', absender: 'Maler Weiß GmbH', titel: 'Malerrechnung', unvollstaendig: 'Seite 2 fehlt' });
+    pruefe('Dokument: nur die Handeingabe weicht ab', db.vorschlagAnsichten([nr(rv)])[0].abweichungen.map((x) => x.feld).join() === 'rechnungsnr', JSON.stringify(db.vorschlagAnsichten([nr(rv)])[0].abweichungen));
+    db.vorschlagUebernehmen(nr(rv));
+    const dre = db.dokument(re);
+    pruefe('Dokument: Erkanntes berichtigt, Handeingabe bleibt, Lücke vermerkt', [dre.betrag_ct, dre.rechnungsnr, dre.absender, dre.titel].join() === '19100,4712,Maler Weiß GmbH,Malerrechnung' && /Unvollständig: Seite 2 fehlt/.test(dre.notiz), JSON.stringify([dre.betrag_ct, dre.rechnungsnr, dre.absender, dre.titel, dre.notiz]));
+    // ---------- what the house still needs, and is everything complete? ----------
+    const vs = await rufe('versicherung_anlegen', { objekt_id: og.objekt_id, art: 'Wohngebäude', gesellschaft: 'Beispiel AG', police: 'WG-1', beitrag_eur: 812.4 });
+    const zl = await rufe('zaehler_anlegen', { objekt_id: og.objekt_id, einheit_id: og.id, art: 'strom', nummer: 'S-77', stand: 1200, datum: '2026-05-01' });
+    const dl = await rufe('darlehen_anlegen', { objekt_id: og.objekt_id, bank: 'Beispielbank', betrag_eur: 100000, zinssatz: 3.1, tilgung_satz: 2, erste_rate: '2026-06-30' });
+    const luecken = async () => JSON.parse(await rufe('vollstaendigkeit', { objekt_id: og.objekt_id }))[0];
+    const vorherL = await luecken();
+    for (const x of [vs, zl, dl]) db.vorschlagUebernehmen(nr(x));
+    const nachherL = await luecken(), keys = (l) => l.fehlt.map((f) => f.angabe);
+    pruefe('Vollständigkeit: Versicherung und Zähler fehlen nicht mehr', keys(vorherL).includes('Gebäudeversicherung') && keys(vorherL).includes('Zähler mit Stand') && !keys(nachherL).includes('Gebäudeversicherung') && !keys(nachherL).includes('Zähler mit Stand'), JSON.stringify(nachherL));
+    pruefe('Vollständigkeit: Unterlagen im Archiv und Fehlendes', nachherL.unterlagen_im_archiv.Mietvertrag === 1 && keys(nachherL).includes('Wohnfläche'), JSON.stringify(nachherL));
+    pruefe('Vollständigkeit: unvollständige Dokumente', JSON.parse(await rufe('vollstaendigkeit', {})).some((x) => (x.unvollstaendige_dokumente ?? []).some((d) => d.id === re)));
+    pruefe('Darlehen und Zählerstand stehen im Programm', raw.prepare('SELECT betrag_ct FROM darlehen WHERE vertragsnr IS NULL AND objekt_id = ?').get(og.objekt_id)?.betrag_ct === 10000000 && raw.prepare("SELECT s.stand FROM zaehlerstaende s JOIN zaehler z ON z.id = s.zaehler_id WHERE z.nummer = 'S-77'").get()?.stand === 1200);
+    pruefe('Dieselbe Police nicht zweimal', /gibt es schon/.test(await rufe('versicherung_anlegen', { objekt_id: og.objekt_id, art: 'Wohngebäude', police: 'WG-1' })));
+    const termin = await rufe('termin_anlegen', { titel: 'Ablesung', datum: '2027-01-10' });
+    pruefe('Auch Termine erst als Vorschlag', /^Vorschlag/.test(termin) && !raw.prepare("SELECT 1 FROM termine WHERE titel = 'Ablesung'").get());
+    db.vorschlagUebernehmen(nr(termin)); pruefe('… danach im Kalender', !!raw.prepare("SELECT 1 FROM termine WHERE titel = 'Ablesung'").get());
+  }
   await client.close();
 
   // ---------- 2. undo ----------
@@ -157,8 +288,14 @@ const wirft = (name, fn, muster) => {
     const liste = JSON.parse((await c2.callTool({ name: 'objekte_liste', arguments: {} })).content[0].text);
     pruefe('Claude liest über den Server', liste.some((x) => x.bezeichnung === 'Serverstraße 2'));
     const t5 = (await c2.callTool({ name: 'person_anlegen', arguments: { vorname: 'Lea', nachname: 'Server' } })).content[0].text;
-    pruefe('Claude schreibt über den Server', /^Person angelegt/.test(t5), t5);
+    pruefe('Claude schlägt über den Server vor', /^Vorschlag \d+ angelegt/.test(t5), t5);
     const sraw = srv.raw();
+    const uebernommen = await ruf('vorschlagUebernehmen', Number(/\d+/.exec(t5)[0]));
+    pruefe('… und nach der Freigabe steht die Person da', /^Person angelegt/.test(uebernommen ?? ''), uebernommen);
+    // With the approval switched off Claude still writes directly, in the user's name.
+    await ruf('setzeEinstellungen', { claude_freigabe: '0' });
+    await c2.callTool({ name: 'person_anlegen', arguments: { vorname: 'Lea', nachname: 'Direkt' } });
+    await ruf('setzeEinstellungen', { claude_freigabe: '1' });
     const eintrag = sraw.prepare(`SELECT quelle, benutzer FROM protokoll WHERE tabelle = 'personen' ORDER BY id DESC LIMIT 1`).get();
     pruefe('… als Claude für Eva protokolliert', eintrag?.quelle === 'claude' && eintrag?.benutzer === 1, JSON.stringify(eintrag));
     const kt2 = Object.fromEntries((await ruf('konten', so)).map((k) => [k.nr, k.id]));

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as I from 'lucide-react';
 import { call, datum, fehler, heute, type Row } from '../api';
+import { Merkfeld } from '../Merkfeld';
 import { useLoad } from '../useLoad';
 import { L } from '../navi';
 import { Dialog } from '../ui';
@@ -126,7 +127,7 @@ export function BegehungEditor(props: { id: number; onClose: () => void }) {
       <fieldset disabled={fertig} className="begehung">
         <div className="maske zwei">
           <label>Datum<input type="date" value={b.datum} onChange={(e) => aendern({ datum: e.target.value })} /></label>
-          <label>Anwesend<input value={b.teilnehmer ?? ''} placeholder="z. B. Hausmeister Kraus" onChange={(e) => aendern({ teilnehmer: e.target.value })} /></label>
+          <label>Anwesend<Merkfeld art="name" value={b.teilnehmer ?? ''} platzhalter="z. B. Hausmeister Kraus" onChange={(v) => aendern({ teilnehmer: v })} /></label>
         </div>
         {b.bereiche.map((r: Row, i: number) => (
           <div key={i} className={`raum bereich${r.zustand ? ` z-${r.zustand}` : ''}`}>

@@ -20,9 +20,9 @@ const norm = (s) => String(s ?? '').toLowerCase()
 const ftsAbfrage = (q) => norm(q).split(/[^a-z0-9@.]+/).filter((w) => w.length > 1).map((w) => `"${w.replace(/"/g, '')}"*`).join(' AND ');
 
 const TYPEN = ['Rechnung', 'Gutschrift', 'Mahnung', 'Mietvertrag', 'Vertrag', 'Bescheid', 'Abrechnung', 'Kontoauszug', 'Angebot',
-  'Protokoll', 'Schriftverkehr', ...brief.BRIEFARTEN, 'Zählerablesung', 'Versicherung', 'Plan / Grundriss', 'Foto', 'Sonstiges'];
+  'Protokoll', 'Schriftverkehr', ...brief.BRIEFARTEN, 'Zählerablesung', 'Versicherung', 'Plan / Grundriss', 'Genehmigung', 'Foto', 'Sonstiges'];
 // Kept in the recycle bin until deleted by hand: contracts, notices of assessment and notices of termination.
-const AUFBEWAHREN = ['Mietvertrag', 'Vertrag', 'Bescheid', 'Kündigung'];
+const AUFBEWAHREN = ['Mietvertrag', 'Vertrag', 'Bescheid', 'Kündigung', 'Genehmigung'];
 
 const betragAus = (s) => Math.round(Number(s.replace(/\./g, '').replace(',', '.')) * 100);
 
@@ -519,6 +519,18 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       if (d && !d.titel) db.prepare('UPDATE dokumente SET titel = ? WHERE id = ?').run(d.name ?? 'Dokument', id);
       indexieren(id);
     }),
+    // Which values of a document Mietshaus read by itself: they were empty before a reading and unchanged since (E-41).
+    selbstErkannt: (id) => {
+      const d = get('SELECT * FROM dokumente WHERE id = ?', id);
+      if (!d) return () => false;
+      const gesetzt = JSON.parse(d.gelesen ?? '{}').gesetzt ?? {}, gelesen = new Map();
+      for (const p of all(`SELECT alt, neu FROM protokoll WHERE tabelle = 'dokumente' AND datensatz = ? AND aktion = 'geändert' ORDER BY id`, id)) {
+        const alt = JSON.parse(p.alt), neu = JSON.parse(p.neu);
+        if (!(alt.analyse === 'läuft' || (alt.analyse !== 'fertig' && neu.analyse === 'fertig'))) continue;
+        for (const k of Object.keys(neu)) if (alt[k] == null && neu[k] != null) gelesen.set(k, neu[k]);
+      }
+      return (k) => d[k] != null && (gelesen.get(k) === d[k] || gesetzt[k] === d[k]);
+    },
     analyseFehler: (id, meldung) => db.prepare(`UPDATE dokumente SET analyse = ? WHERE id = ?`).run(`fehler: ${meldung}`.slice(0, 300), id),
     analyseZuruecksetzen: (id) => db.prepare(`UPDATE dokumente SET analyse = 'offen' WHERE id = ?`).run(id),
     zuAnalysieren: () => all(`SELECT id, datei, name FROM dokumente WHERE analyse = 'offen' ORDER BY id`),

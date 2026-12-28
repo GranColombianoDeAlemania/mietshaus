@@ -6,7 +6,7 @@ import { Bild, type SymbolName } from './Symbol';
 import { fehlerMerken } from './diagnose';
 
 // Folds case and umlauts, so "uberw" finds "Überweisung".
-const falten = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
+export const falten = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
 
 // Account picker with search: type a number or part of the name, choose with the arrow keys and Enter (or the mouse).
 // Long charts of accounts made a plain select slow to use.
@@ -92,6 +92,8 @@ export function Auswahl(props: {
   label?: string;
 }) {
   const [suche, setSuche] = useState<string | null>(null);
+  // Typed but never chosen: the text would vanish without a word, and the form could not be saved.
+  const [vergessen, setVergessen] = useState('');
   const [markiert, setMarkiert] = useState(0);
   const liste = useRef<HTMLDivElement>(null);
   const gewaehlt = props.options.find(([v]) => String(v) === String(props.value ?? ''));
@@ -102,8 +104,8 @@ export function Auswahl(props: {
 
   useEffect(() => { liste.current?.querySelector('.markiert')?.scrollIntoView({ block: 'nearest' }); }, [markiert, offen]);
 
-  const waehlen = (v: string | number) => { props.onChange(String(v)); setSuche(null); };
-  const neu = () => { const text = suche ?? ''; setSuche(null); props.neu?.onClick(text); };
+  const waehlen = (v: string | number) => { props.onChange(String(v)); setSuche(null); setVergessen(''); };
+  const neu = () => { const text = suche ?? ''; setSuche(null); setVergessen(''); props.neu?.onClick(text); };
   const taste = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -124,9 +126,10 @@ export function Auswahl(props: {
     <div className={`kontowahl${props.marke && gewaehlt && !offen && props.marke(gewaehlt[0]) ? ' mit-marke' : ''}`}>
       <input value={offen ? suche : gewaehlt?.[1] ?? ''} placeholder={props.platzhalter ?? (props.pflicht ? '– bitte wählen –' : props.leer ?? '–')} disabled={props.disabled}
         role="combobox" aria-expanded={offen} aria-autocomplete="list" title={gewaehlt?.[1]} aria-label={props.label}
-        onFocus={(e) => { setSuche(''); setMarkiert(Math.max(0, treffer.findIndex(([v]) => String(v) === String(props.value ?? '')))); e.currentTarget.select(); }}
+        onFocus={(e) => { setSuche(vergessen); setVergessen(''); setMarkiert(Math.max(0, treffer.findIndex(([v]) => String(v) === String(props.value ?? '')))); e.currentTarget.select(); }}
         onChange={(e) => { setSuche(e.target.value); setMarkiert(0); }}
-        onBlur={() => setSuche(null)} onKeyDown={taste} />
+        onBlur={() => { setVergessen(suche?.trim() ? suche : ''); setSuche(null); }} onKeyDown={taste} />
+      {vergessen && !offen && <span className="klein fehlertext" role="status">„{vergessen}“ ist noch nicht ausgewählt. Bitte in der Liste anklicken{props.neu ? ' oder neu anlegen' : ''}.</span>}
       {props.marke && gewaehlt && !offen && (() => { const m = props.marke!(gewaehlt[0]); return m ? <span className={`zuord-marke ${m.art}`}>{m.text}</span> : null; })()}
       {offen && (
         <div className="kontowahl-liste" ref={liste} role="listbox" onMouseDown={(e) => e.preventDefault()}>

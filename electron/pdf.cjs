@@ -94,4 +94,27 @@ async function pdfLesen(daten) {
   }
 }
 
-module.exports = { pdfLesen, renderFaktor, MAX_PIXEL, MAX_OCR_SEITEN };
+// Single pages as pictures, also those with a text layer: a plan or a form says little without its lines.
+async function pdfSeitenZeichnen(daten, nummern) {
+  const { getDocument } = await laden();
+  const { createCanvas } = require('@napi-rs/canvas');
+  const aufgabe = getDocument({ data: new Uint8Array(daten), isEvalSupported: false, useSystemFonts: false, verbosity: 0 });
+  const pdf = await aufgabe.promise;
+  try {
+    const bilder = [];
+    for (const nr of nummern.filter((n) => n >= 1 && n <= pdf.numPages)) {
+      const page = await pdf.getPage(nr);
+      const eins = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(2.8, 1500 / Math.max(eins.width, eins.height)) });
+      const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+      await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
+      bilder.push({ nr, bild: canvas.toBuffer('image/png') });
+      page.cleanup();
+    }
+    return bilder;
+  } finally {
+    await aufgabe.destroy();
+  }
+}
+
+module.exports = { pdfLesen, pdfSeitenZeichnen, renderFaktor, MAX_PIXEL, MAX_OCR_SEITEN };

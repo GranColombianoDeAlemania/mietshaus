@@ -402,3 +402,19 @@ Von mir festgelegt:
 - Mehrere PDFs sind immer mehrere Dokumente. Nur bei Fotos fragt die Software nach einem gemeinsamen Dokument.
 - Ab 21 Dateien aus einem Ordner fragt sie vorher nach.
 - Eine Datei, die trotz erreichbarem Server dreimal nicht durchgeht, wird markiert statt endlos wiederholt.
+
+## E-40 · Claude pflegt das Postfach ein (Katalog vom 2026-12-28)
+Vom Eigentümer entschieden:
+- Claude darf alle Unterlagen lesen. Der Lauf passiert in einem eigenen Chat, nicht im Entwicklungs-Chat.
+- Alles ist zuerst ein Vorschlag, auch Ablegen, Zusammensetzen und Anlegen.
+- Mieten 2026 mit einem Klick als Eingang buchen (Meldung 3): nein, nur über den Kontoauszug.
+
+## E-41 · Handeingaben, Vollständigkeit, Wertauswahl
+Vom Eigentümer verlangt: Handeingaben nicht einfach überschreiben, Vollständigkeit prüfen, eingegebene Werte überall auswählbar.
+Von mir festgelegt:
+- Übernehmen füllt nur leere Felder. Beträge von 0 € gelten als leer. Abweichungen ersetzt nur ein Haken je Feld.
+- Bei Dokumenten darf Claude berichtigen, was Mietshaus selbst erkannt hat. Woher ein Wert kommt, steht im Änderungsprotokoll.
+- Beim Zusammensetzen kommen die alten Dateien in den Papierkorb, sie werden nicht gelöscht.
+- Die Vollständigkeitsprüfung gilt für alle Häuser, nicht nur für die aus dem Assistenten.
+- Vorgeschlagene Werte bleiben in ihrer Welt. Das Adressbuch gilt wie bisher für beide.
+- Neue Dokumentart „Genehmigung“, wird wie Verträge dauerhaft aufbewahrt.

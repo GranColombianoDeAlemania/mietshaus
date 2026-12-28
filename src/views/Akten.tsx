@@ -484,6 +484,7 @@ export function VertragSeite(props: { typ: 'miete' | 'weg'; id: number }) {
           {offen.length > 0 && <button className="icon" onClick={() => setRaten(true)}><I.CalendarClock size={15} />Ratenzahlung</button>}
           {!weg && v.aktuell && !a.kuendigung?.kuendigung_zum ? <button className="icon" onClick={() => setKuendigung(true)}><I.LogOut size={15} />Kündigung</button> : null}
           {!weg && v.ust_satz > 0 && <button className="icon" onClick={async () => { try { await dauerrechnung(v, e); reload(); } catch (x) { fehler(x); } }}><I.ReceiptText size={15} />Dauerrechnung</button>}
+          {!weg && <button className="icon" title="Für die Anmeldung beim Einwohnermeldeamt (§ 19 BMG)" onClick={() => musterbrief('Wohnungsgeberbestätigung (§ 19 BMG)', 'miete', v).catch(fehler)}><I.FileText size={15} />Wohnungsgeberbestätigung</button>}
           <button className="icon" onClick={async () => {
             const wahl = await window.hv.kontextmenue([...(!weg ? BESCHEINIGUNGEN.map((t) => ({ id: t, label: `${t} …` })) : []), ...(!weg ? ['-' as const] : []),
               { id: 'brief', label: 'Anderen Brief schreiben …' }]);

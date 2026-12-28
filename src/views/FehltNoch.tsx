@@ -15,7 +15,7 @@ const HAUS: Record<string, Field> = {
 
 export function FehltNoch(props: { objektId: number; immer?: boolean; onGeaendert?: () => void }) {
   const navi = useNavi();
-  const [s, reload] = useLoad<Row | null>(() => call('einrichtungStand', props.objektId), [props.objektId]);
+  const [s, reload] = useLoad<Row | null>(() => call('einrichtungStand', props.objektId, !!props.immer), [props.objektId]);
   const [alle, setAlle] = useState(!!props.immer);
   const [edit, setEdit] = useState<{ f: Row; row: Row } | null>(null);
   if (!s || (!s.offen.length && !props.immer && !s.entfaellt)) return null;

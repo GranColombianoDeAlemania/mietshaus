@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as I from 'lucide-react';
 import { call, datum, euro, fehler, heute, parseZahl, zahl, type Row } from '../api';
+import { Merkfeld } from '../Merkfeld';
 import { handy } from '../Foto';
 import { useAktion } from '../aktion';
 import { useLoad } from '../useLoad';
@@ -189,7 +190,7 @@ export function UebergabeEditor(props: { id: number; onClose: () => void }) {
       <fieldset disabled={fertig} style={{ border: 0, padding: 0, margin: 0 }}>
         <div className="maske">
           <label>Datum<input type="date" value={u.datum} onChange={(e) => aendern({ datum: e.target.value })} /></label>
-          <label className="breit">Anwesend<input value={u.teilnehmer ?? ''} placeholder="z. B. Herr Becker, Frau Muster (Verwaltung)" onChange={(e) => aendern({ teilnehmer: e.target.value })} /></label>
+          <label className="breit">Anwesend<Merkfeld art="name" value={u.teilnehmer ?? ''} platzhalter="z. B. Herr Becker, Frau Muster (Verwaltung)" onChange={(v) => aendern({ teilnehmer: v })} /></label>
         </div>
         <div className="toolbar"><h3>Räume</h3><span className="spacer" />
           {!fertig && ungeprueft > 0 && <button onClick={() => aendern((alt) => ({ raeume: alt.raeume.map((r: Row) => (r.zustand ? r : { ...r, zustand: 'gut' })) }))}>

@@ -4,6 +4,7 @@ import { call, parseCent, parseZahl, type Row } from './api';
 import { strasseTeilen, strasseVerbinden } from './adresse';
 import { orteZurPlz } from './plz';
 import { bestaetigen } from './frage';
+import { Merkfeld, werteArt } from './Merkfeld';
 
 export type Field = {
   key: string;
@@ -16,6 +17,8 @@ export type Field = {
   required?: boolean;
   wide?: boolean;
   section?: string;
+  // text: which values entered elsewhere are offered (Merkfeld), if the name of the field does not say it.
+  werte?: string;
   // select: an entry at the end of the list that creates a missing record (e.g. a new tenant) without leaving the form.
   neu?: { label: string; onClick: (text: string) => void };
 };
@@ -125,6 +128,9 @@ export function FormDialog(props: {
   const f: Row = { ...toForm(fields.filter((d) => !(d.key in f0)), row), ...f0 };
 
   const missing = fields.filter((d) => d.required && (f[d.key] === '' || f[d.key] == null));
+  const falschesJahr = fields.filter((d) => d.type === 'date' && f[d.key] && !/^(1[89]|20|21)\d\d-/.test(f[d.key]));
+  const namen = (l: Field[]) => l.map((d) => d.label.replace(/ \(.*/, '')).join(', ');
+  const hindernis = [missing.length && `Es fehlt noch: ${namen(missing)}.`, falschesJahr.length && `Jahr bitte vierstellig: ${namen(falschesJahr)}.`].filter(Boolean).join(' ');
 
   // Saving only once at a time: a second click while the first is on its way would create the record twice.
   const [laeuft, setLaeuft] = useState(false);
@@ -148,7 +154,7 @@ export function FormDialog(props: {
         className="dialog"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!missing.length) run(() => props.onSave(zusatzPacken({ ...(props.row.id ? { id: props.row.id } : {}), ...fromForm(fields, f) }, props.row, zf)));
+          if (!hindernis) run(() => props.onSave(zusatzPacken({ ...(props.row.id ? { id: props.row.id } : {}), ...fromForm(fields, f) }, props.row, zf)));
         }}
       >
         <FensterTitel>{props.title}</FensterTitel>
@@ -169,6 +175,9 @@ export function FormDialog(props: {
                 });
               }
             };
+            // A chosen value brings what belongs to it (BIC and bank, postcode and place) into fields still empty.
+            const uebernehmen = (werte: Row, dazu: Row = {}) => setF({ ...f, ...Object.fromEntries(Object.entries(dazu).filter(([k]) => fields.some((x) => x.key === k) && !String(f[k] ?? '').trim())), ...werte });
+            const art = d.werte ?? (!d.type || d.type === 'text' ? werteArt(d.key) : undefined);
             const label = d.label + (d.required ? ' *' : '');
             let input;
             // Longer lists get a search; short ones (yes/no, a few kinds) stay a plain list.
@@ -186,7 +195,11 @@ export function FormDialog(props: {
             else if (d.type === 'strasse')
               input = (
                 <span className="strasse-nr">
-                  <input value={f[d.key] ?? ''} onChange={(e) => set(e.target.value)} />
+                  <Merkfeld art="strasse" label={d.label} value={f[d.key] ?? ''} onChange={(v, dazu) => {
+                    if (!dazu) return set(v);
+                    const [str, nr] = strasseTeilen(v);
+                    uebernehmen({ [d.key]: str, [`${d.key}_nr`]: nr }, dazu);
+                  }} />
                   <input aria-label="Hausnummer" placeholder="Nr." value={f[`${d.key}_nr`] ?? ''} onChange={(e) => setF({ ...f, [`${d.key}_nr`]: e.target.value })} />
                 </span>
               );
@@ -197,6 +210,7 @@ export function FormDialog(props: {
                   <input type="checkbox" checked={!!f[d.key]} onChange={(e) => set(e.target.checked)} /> {d.label}
                 </label>
               )];
+            else if (art) input = <Merkfeld art={art} value={String(f[d.key] ?? '')} zuerst={orte[d.key]?.length > 1 ? orte[d.key] : undefined} onChange={(v, dazu) => uebernehmen({ [d.key]: v }, dazu)} />;
             else
               input = (
                 <input
@@ -208,7 +222,7 @@ export function FormDialog(props: {
                   list={orte[d.key]?.length > 1 ? `orte-${d.key}` : undefined}
                 />
               );
-            if (orte[d.key]?.length > 1)
+            if (!art && orte[d.key]?.length > 1)
               input = <>{input}<datalist id={`orte-${d.key}`}>{orte[d.key].map((o) => <option key={o} value={o} />)}</datalist></>;
             return [...out, (
               <label key={d.key} className={d.wide || d.type === 'textarea' ? 'wide' : undefined}>
@@ -219,7 +233,8 @@ export function FormDialog(props: {
           })}
         </div>
         {typeof props.extra === 'function' ? props.extra({ ...props.row, ...f }, (werte) => setF((alt) => ({ ...alt, ...werte }))) : props.extra}
-        {fehler && <p className="fehler">{fehler}</p>}
+        {fehler && <p className="fehler" role="alert">{fehler}</p>}
+        {hindernis && <p className="klein hinweis form-fehlt">{hindernis}</p>}
         <div className="buttons">
           <Geaendert row={props.row} />
           {props.onDelete && props.row.id && (
@@ -229,7 +244,7 @@ export function FormDialog(props: {
           )}
           <span className="spacer" />
           <button type="button" onClick={props.onClose}>Abbrechen</button>
-          <button type="submit" className="primary" disabled={missing.length > 0 || laeuft} title={missing.length ? 'Pflichtfelder fehlen' : ''}>
+          <button type="submit" className="primary" disabled={!!hindernis || laeuft} title={hindernis}>
             Speichern
           </button>
         </div>

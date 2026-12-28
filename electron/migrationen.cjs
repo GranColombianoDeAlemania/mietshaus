@@ -1494,6 +1494,9 @@ const MIGRATIONS = [
    ALTER TABLE eigentum ADD COLUMN soll_ab TEXT;
    ALTER TABLE objekte ADD COLUMN nk_abgerechnet_bis TEXT;
    ALTER TABLE objekte ADD COLUMN einrichtung TEXT;`,
+  // Proposals of Claude's can build on one another (E-40): the numbers of the records a proposal created, as JSON
+  // { "": 12, "1": 34 } (electron/claudeBezuege.cjs).
+  'ALTER TABLE vorschlaege ADD COLUMN ergebnis_ids TEXT;',
 ];
 
 module.exports = { MIGRATIONS };

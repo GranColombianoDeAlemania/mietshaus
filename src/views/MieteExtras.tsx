@@ -310,7 +310,7 @@ export function Versicherungen(props: { objekt: Row }) {
         ['Fällig', (r) => datum(r.faellig)], ['Kündigung zugehen bis', (r) => <span className={bald(r.kuendbar_bis) ? 'fehlertext' : ''}>{datum(r.kuendbar_bis)}</span>], ['Ablauf', (r) => datum(r.ablauf)],
         ['Summe', (r) => (r.summe_ct ? euro(r.summe_ct) : r.unterversicherungsverzicht ? 'Verzicht' : ''), 'num']]}
       hinweis="Melden: Gefahrerhöhungen (längerer Leerstand, Umbau, Gerüst) und den Verkauf des Hauses (§§ 23, 97 VVG). Nach einem Schaden darf der Versicherer kündigen – bis einen Monat nach Abschluss der Regulierung."
-      fields={[{ key: 'art', label: 'Art (z. B. Wohngebäude, Haftpflicht, Wartung Heizung)', required: true, wide: true }, { key: 'gesellschaft', label: 'Gesellschaft / Firma' },
+      fields={[{ key: 'art', label: 'Art (z. B. Wohngebäude, Haftpflicht, Wartung Heizung)', required: true, wide: true, werte: 'versicherungsart' }, { key: 'gesellschaft', label: 'Gesellschaft / Firma' },
         { key: 'police', label: 'Policen-/Vertragsnummer' }, { key: 'beitrag_ct', label: 'Beitrag pro Jahr', type: 'money' }, { key: 'faellig', label: 'Nächste Fälligkeit', type: 'date' },
         { key: 'kuendbar_bis', label: 'Kündigung muss zugehen bis (läuft jährlich weiter)', type: 'date' }, { key: 'ablauf', label: 'Vertragsablauf', type: 'date' },
         { key: 'summe_ct', label: 'Versicherungssumme (bzw. Wert 1914 umgerechnet)', type: 'money', section: 'Gebäudeversicherung' }, { key: 'unterversicherungsverzicht', label: 'Unterversicherungsverzicht vereinbart', type: 'check' },

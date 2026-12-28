@@ -4508,6 +4508,25 @@ Die Nettokaltmiete beträgt monatlich 550,00 EUR`;
   gleich('E-38 der Entwurf lässt sich speichern, fehlende Angaben werden Aufgaben', [erg.einheiten.length, erg.vertraege, erg.offen.length > 0 && t.einrichtungStand(erg.objekt_id).offen.every((f) => f.aufgabe_id)], [2, 2, true]);
 }
 
+{
+  // E-41: values entered once are offered everywhere, within the world being worked in.
+  const r = open(':memory:'), t = api(r);
+  const o = t.neuesObjekt({ bezeichnung: 'Birkenweg 4', art: 'miete', strasse: 'Birkenweg 4', plz: '10115', ort: 'Berlin', iban: 'DE02 1203 0000 0000 2020 51', bank: 'Musterbank', bic: 'BYLADEM1001' });
+  t.neuesObjekt({ bezeichnung: 'WEG Allee', art: 'weg', iban: 'DE89370400440532013000' });
+  const p = t.save('personen', { vorname: 'Mia', nachname: 'Muster', iban: 'DE02120300000000202051', strasse: 'Allee 1', plz: '20095', ort: 'Hamburg' });
+  const iban = t.bekannteWerte('iban');
+  gleich('E-41 dieselbe IBAN nur einmal, mit Fundorten, Bank und BIC', iban.find((x) => /^DE02/.test(x.wert)), { wert: 'DE02120300000000202051', dazu: { bic: 'BYLADEM1001', bank: 'Musterbank' }, text: 'Mia Muster, Birkenweg 4' });
+  gleich('E-41 Straße bringt PLZ und Ort mit', t.bekannteWerte('strasse').find((x) => x.wert === 'Allee 1').dazu, { plz: '20095', ort: 'Hamburg' });
+  gleich('E-41 alle Arten lassen sich abfragen', ['bic', 'bank', 'plz', 'ort', 'name', 'vorname', 'nachname', 'firma', 'absender', 'email', 'telefon', 'web', 'ust_id', 'steuernr', 'gesellschaft', 'versicherungsart', 'zaehlerort', 'lage', 'versammlungsort'].map((k) => Array.isArray(t.bekannteWerte(k))).includes(false), false);
+  gleich('E-41 Unbekanntes liefert nichts', [t.bekannteWerte('passwort'), t.bekannteWerte('constructor')], [[], []]);
+  kontextSetzen(r, { welt: 'privat' });
+  gleich('E-41 Welt Privat: keine IBAN der WEG', t.bekannteWerte('iban').some((x) => /^DE89/.test(x.wert)), false);
+  kontextSetzen(r, { welt: null });
+  const e = t.save('einheiten', { objekt_id: o, nr: 1, bezeichnung: 'EG' });
+  gleich('F-159 Vertragsbeginn im Jahr 27 wird abgelehnt', /vierstelligem Jahr/.test(fehlerVon(() => t.save('mietverhaeltnisse', { einheit_id: e, person_id: p, beginn: '0027-03-01' }))), true);
+  gleich('F-159 Beginn in der Zukunft geht', t.save('mietverhaeltnisse', { einheit_id: e, person_id: p, beginn: '2031-03-01' }) > 0, true);
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); })
   .then(belegeingang).catch((e) => { falsch++; console.log('FEHLER E-18 Belegeingang:', e); })
   .then(girocodeWieImBrowser).catch((e) => { falsch++; console.log('FEHLER GiroCode im Browser:', e.message); })

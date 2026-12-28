@@ -282,7 +282,7 @@ module.exports = [
   T('Rechnungen', 'rechnungen offen bezahlt übersicht handwerker', 'rechnungen', 'Unter Rechnungen stehen alle Rechnungen mit Status, Betrag und Beleg, nach Haus filterbar.'),
   T('Dokumenteneingang per E-Mail', 'email eingang postfach imap automatisch', 'einstellungen', 'Unter Einstellungen → Dokumenteneingang ein E-Mail-Postfach verbinden; Anhänge landen von selbst im Postfach.'),
   T('Eingangsordner', 'ordner scanner nas eingangsordner automatisch', 'einstellungen', 'Unter Einstellungen → Dokumenteneingang einen Ordner verbinden; neue Dateien kommen ins Postfach und werden nach „eingelesen“ verschoben.'),
-  T('Vorschläge von Claude', 'claude vorschläge ki postfach abarbeiten', 'vorschlaege', 'Hier stehen Vorschläge, die Claude über die Claude-Verbindung gemacht hat; du nimmst sie an oder verwirfst sie.'),
+  T('Vorschläge von Claude', 'claude vorschläge ki postfach abarbeiten', 'vorschlaege', 'Hier steht alles, was Claude ablegen oder eintragen möchte, mit der Unterlage dazu; erst dein Übernehmen macht es gültig. Was du selbst eingetragen hast, bleibt stehen, Abweichungen hakst du einzeln an. „Was noch fehlt“ zeigt je Haus fehlende Angaben und Unterlagen.'),
   T('Aufbewahrungsfristen', 'aufbewahren acht zehn jahre belege löschen gobd', 'archiv', 'Buchungsbelege 8 Jahre (seit 2025), Bücher und Abschlüsse 10 Jahre, jeweils ab Jahresende (§ 147 AO). Gebuchte Belege und Verträge löscht der Papierkorb nie von selbst.'),
   T('Dokument öffnen', 'öffnen anzeigen pdf vorschau herunterladen', 'archiv', 'Ein Dokument anklicken zeigt die Vorschau; „Öffnen“ zeigt es im Browser bzw. mit dem Programm auf dem Mac.'),
 

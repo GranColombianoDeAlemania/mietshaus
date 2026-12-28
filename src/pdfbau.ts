@@ -59,7 +59,8 @@ export const ladePdfJs = () => (pdfjs ??= (async () => {
 
 // The pages of a PDF as pictures (about 200 dpi). eRechnung: the PDF carries an e-invoice (its data would be lost when
 // the pages become pictures).
-export async function pdfSeiten(f: Blob): Promise<{ seiten: HTMLCanvasElement[]; eRechnung: boolean }> {
+// nur: just these pages, for a long PDF whose pages would not fit in a phone's memory at once.
+export async function pdfSeiten(f: Blob, nur?: number[]): Promise<{ seiten: HTMLCanvasElement[]; eRechnung: boolean }> {
   const { getDocument } = await ladePdfJs();
   const aufgabe = getDocument({ data: new Uint8Array(await f.arrayBuffer()), verbosity: 0 });
   const pdf = await aufgabe.promise;
@@ -72,6 +73,7 @@ export async function pdfSeiten(f: Blob): Promise<{ seiten: HTMLCanvasElement[];
     } catch { /* no attachments */ }
     const seiten: HTMLCanvasElement[] = [];
     for (let nr = 1; nr <= pdf.numPages; nr++) {
+      if (nur && !nur.includes(nr)) continue;
       const page = await pdf.getPage(nr);
       const vp0 = page.getViewport({ scale: 1 });
       const vp = page.getViewport({ scale: Math.min(2.8, 2200 / Math.max(vp0.width, vp0.height)) });

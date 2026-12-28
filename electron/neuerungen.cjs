@@ -3,6 +3,17 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.43.0',
+    punkte: [
+      'Claude räumt das Postfach auf: Claude setzt verstreute Seiten und Fotos in der richtigen Reihenfolge zusammen, legt Unterlagen ab und trägt Häuser, Verträge, Versicherungen, Darlehen und Zähler ein. Alles ist zuerst nur ein Vorschlag, den du bestätigst.',
+      'Vorschläge von Claude: Die Unterlage ist immer dabei, du kannst filtern, suchen und mehrere auf einmal übernehmen. Was du selbst eingetragen hast, bleibt stehen, Abweichungen hakst du einzeln an.',
+      '„Was noch fehlt“: Zeigt für jedes Haus fehlende Angaben und Unterlagen und unvollständige Dokumente. Du findest es bei den Vorschlägen von Claude.',
+      'Einmal eingeben, überall auswählen: IBAN, Bank, Namen, Anschriften, Firmen und mehr schlägt Mietshaus beim Tippen vor. Zur IBAN kommen Bank und BIC gleich mit, soweit bekannt.',
+      'Formulare sagen, was fehlt, wenn sich etwas nicht speichern lässt. Ein getippter, aber nicht ausgewählter Mieter verschwindet nicht mehr ohne Hinweis.',
+      'Wohnungsgeberbestätigung: Eigener Knopf oben auf der Seite des Mietverhältnisses.',
+    ],
+  },
+  {
     version: '0.42.1',
     punkte: [
       'Unterlagen: Mietverträge und andere Verträge werden deutlich zuverlässiger gelesen. Unsichere Werte stehen nicht mehr im Feld, sondern als „Vorschlag“ zum Antippen.',

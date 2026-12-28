@@ -32,7 +32,7 @@ export function Versammlungen(props: { objekt: Row }) {
         neuLabel="Neue Versammlung" neu={{ art: 'ordentlich', uhrzeit: '18:00', einladung_weg: 'post' }}
         spalten={[['Datum', (r) => `${datum(r.datum)} ${r.uhrzeit ?? ''}`], ['Art', (r) => (r.art === 'ordentlich' ? 'ordentlich' : 'außerordentlich')], ['Ort', (r) => r.ort],
           ['Einladung', (r) => datum(r.einladung_am)]]}
-        fields={[{ key: 'datum', label: 'Datum', type: 'date', required: true }, { key: 'uhrzeit', label: 'Uhrzeit' }, { key: 'ort', label: 'Ort', wide: true },
+        fields={[{ key: 'datum', label: 'Datum', type: 'date', required: true }, { key: 'uhrzeit', label: 'Uhrzeit' }, { key: 'ort', label: 'Ort', wide: true, werte: 'versammlungsort' },
           { key: 'art', label: 'Art', type: 'select', required: true, options: [['ordentlich', 'Ordentliche Versammlung'], ['ausserordentlich', 'Außerordentliche Versammlung']] },
           { key: 'einladung_weg', label: 'Einladung', type: 'select', options: [['post', 'per Post (3 Tage Postlauf)'], ['email', 'per E-Mail'], ['hand', 'persönlich übergeben']] },
           { key: 'einladung_am', label: 'Einladung versandt am', type: 'date' }, { key: 'leitung', label: 'Versammlungsleitung' }, { key: 'protokoll', label: 'Protokollführung' },
@@ -71,7 +71,7 @@ function Versammlung(props: { id: number; start: Schritt; objekt: Row; onClose: 
     { key: 'mehrheit', label: 'Erforderliche Mehrheit', type: 'select', required: true, options: MEHRHEIT },
   ];
   const datenFelder = (r: Row): Field[] => [{ key: 'datum', label: 'Datum', type: 'date', required: true }, { key: 'uhrzeit', label: 'Beginn' }, { key: 'ende', label: 'Ende' },
-    { key: 'ort', label: 'Ort', wide: true }, { key: 'art', label: 'Art', type: 'select', required: true, options: [['ordentlich', 'Ordentliche Versammlung'], ['ausserordentlich', 'Außerordentliche Versammlung']] },
+    { key: 'ort', label: 'Ort', wide: true, werte: 'versammlungsort' }, { key: 'art', label: 'Art', type: 'select', required: true, options: [['ordentlich', 'Ordentliche Versammlung'], ['ausserordentlich', 'Außerordentliche Versammlung']] },
     { key: 'virtuell', label: 'Nur online (§ 23 Abs. 1a WEG)', type: 'check' },
     ...(r.virtuell ? [{ key: 'ermaechtigung_id', label: 'Beschluss, der Online-Versammlungen zulässt (drei Viertel, höchstens drei Jahre)', type: 'select', wide: true,
       options: zulassend(r.datum).map((b) => [b.id, `Nr. ${b.nr} · ${datum(b.datum)} · ${b.titel}`]) } as Field] : []),
@@ -285,7 +285,7 @@ export function Beschluesse(props: { objekt: Row }) {
       fields={[{ key: 'nr', label: 'Laufende Nummer', type: 'number', required: true }, { key: 'datum', label: 'Datum', type: 'date', required: true },
         { key: 'art', label: 'Art', type: 'select', required: true, options: [['versammlung', 'Versammlung'], ['umlauf', 'Umlaufbeschluss'], ['gericht', 'Gerichtsentscheidung']] },
         { key: 'titel', label: 'Titel', required: true, wide: true }, { key: 'text', label: 'Wortlaut', type: 'textarea' },
-        { key: 'ort', label: 'Ort (Versammlung bzw. Verkündung)' }, { key: 'gericht', label: 'Gericht, Aktenzeichen und Parteien (bei Urteilen)' },
+        { key: 'ort', label: 'Ort (Versammlung bzw. Verkündung)', werte: 'versammlungsort' }, { key: 'gericht', label: 'Gericht, Aktenzeichen und Parteien (bei Urteilen)' },
         { key: 'ergebnis', label: 'Ergebnis', type: 'select', options: [['angenommen', 'angenommen'], ['abgelehnt', 'abgelehnt']] },
         { key: 'status', label: 'Status', type: 'select', required: true, options: STATUS }, { key: 'vermerk', label: 'Vermerk (z. B. Anfechtung, Aktenzeichen)', type: 'textarea' }]} />
   );

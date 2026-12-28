@@ -32,7 +32,9 @@ const begehungModul = require('./begehung.cjs');
 const diktatModul = require('./diktat.cjs');
 const jagoModul = require('./jago.cjs');
 const pruefung = require('./pruefung.cjs');
-const { AKTIONEN } = require('./claudeAktionen.cjs');
+const { AKTIONEN, dokumentAblegen, abweichungen } = require('./claudeAktionen.cjs');
+const bezuege = require('./claudeBezuege.cjs');
+const claudeSeiten = require('./claudeSeiten.cjs');
 const kennzahlen = require('./kennzahlen.cjs');
 const weltModul = require('./welt.cjs');
 const { MIGRATIONS } = require('./migrationen.cjs');
@@ -537,6 +539,9 @@ function api(db) {
       weltPruefen(table, row);
       konfliktPruefen(table, row);
       if (table === 'personen') ibanPruefen(row);
+      // A slip in the year („0027“) would hide a contract from every list, so it is refused by name.
+      if (table === 'mietverhaeltnisse' || table === 'eigentum') for (const [k, name] of [['beginn', 'Beginn'], ['ende', 'Ende']])
+        if (/^\d{4}-/.test(row[k] ?? '') && !/^(1[89]|20|21)/.test(row[k])) throw new Error(`${name}: Bitte das Datum mit vierstelligem Jahr angeben, z. B. 01.03.2027.`);
       if (table === 'mietverhaeltnisse') kautionPruefen(row);
       // Nothing agreed: rent is due by the 3rd working day (§ 556b Abs. 1 BGB) – as the contract form suggests – not on
       // calendar day 3 (the column's old default, F-006).
@@ -905,6 +910,7 @@ function api(db) {
   const wj = wegjahr({ db, all, get, tx, wl, bh, ab, vw, PERSON_NAME, sollNachziehen });
   const vj = verjaehrung({ all, get, wl, PERSON_NAME });
   const kz = kennzahlen({ db, all, get, PERSON_NAME, bh, aw, ab, vw, dl, da, vj });
+  const bekannt = require('./eingegeben.cjs')({ all, ...weltModul });
   const en = require('./anlegen.cjs')({ db, all, get, tx, wl, bh, alle: () => alles });
   const au = automatik({ db, all, get, tx, PERSON_NAME, bh, ab, vw, kz, pf, dl, da, vj, ka, en, einstellungen: basis.einstellungen });
   const dp = require('./doppelt.cjs')({ db, all, get, tx, wl, bh });
@@ -986,33 +992,67 @@ function api(db) {
   }
 
   // Claude's proposals: run with the whole API (alles), so they do exactly what the MCP tool would have done.
+  const vorschlagWelt = (werkzeug, a) => {
+    const zahl = (x) => (typeof x === 'number' ? x : null);
+    const dok = zahl(a.dokument_id) ?? (werkzeug === 'dokument_ablegen' ? zahl(a.id) : werkzeug === 'dokument_loeschen' ? a.ids?.[0] : werkzeug === 'seiten_ordnen' ? a.ergebnisse?.[0]?.seiten?.[0]?.dokument_id : null);
+    if (werkzeug === 'objekt_anlegen') return weltModul.weltVonArt(a.art);
+    return zahl(a.projekt_id) ? wl.von('projekt', a.projekt_id) : zahl(a.objekt_id) ? wl.von('objekt', a.objekt_id) : zahl(a.einheit_id) ? wl.von('einheit', a.einheit_id) : dok ? wl.von('dokument', dok) : null;
+  };
+  // The proposal is done; what it created is kept for those that build on it.
+  const erledigen = (id, r) => {
+    const { text, ids } = typeof r === 'string' ? { text: r } : r;
+    db.prepare(`UPDATE vorschlaege SET status = 'uebernommen', ergebnis = ?, ergebnis_ids = ?, erledigt = ${UTC_JETZT} WHERE id = ?`).run(text, ids ? JSON.stringify(ids) : null, id);
+    return text;
+  };
+  const offenerVorschlag = (id) => {
+    const v = get('SELECT * FROM vorschlaege WHERE id = ?', id);
+    if (!v || v.status !== 'offen') throw new Error('Dieser Vorschlag ist nicht mehr offen.');
+    return v;
+  };
   const vorschlaege = {
     // Only the proposals of the world being worked in: by the house, project or document they are about (none: both).
-    vorschlaege: (status = 'offen') => all(`SELECT * FROM vorschlaege WHERE ?1 IS NULL OR status = ?1 ORDER BY id DESC LIMIT 200`, status).filter((v) => {
+    vorschlaege: (status = 'offen') => all(`SELECT * FROM vorschlaege WHERE ?1 IS NULL OR status = ?1 ORDER BY id DESC LIMIT CASE ?1 WHEN 'offen' THEN 5000 ELSE 200 END`, status).filter((v) => {
       const jetzt = wl.aktuelle();
       if (!jetzt) return true;
       let a = {};
       try { a = JSON.parse(v.argumente ?? '{}') ?? {}; } catch {}
-      const w = a.projekt_id != null ? wl.von('projekt', a.projekt_id) : a.objekt_id != null ? wl.von('objekt', a.objekt_id) : a.dokument_id != null ? wl.von('dokument', a.dokument_id) : null;
+      const w = vorschlagWelt(v.werkzeug, a);
       return !w || w === 'beide' || w === jetzt;
     }),
+    policen: (objektId) => all('SELECT id, police FROM versicherungen WHERE objekt_id = ?', objektId),
+    vorschlag: (id) => get('SELECT * FROM vorschlaege WHERE id = ?', id) ?? null,
     vorschlagAnlegen: (werkzeug, argumente, beschreibung) => {
       if (!AKTIONEN[werkzeug]) throw new Error(`Unbekannte Aktion: ${werkzeug}`);
       return Number(db.prepare('INSERT INTO vorschlaege (werkzeug, argumente, beschreibung) VALUES (?, ?, ?)')
         .run(werkzeug, JSON.stringify(argumente), beschreibung).lastInsertRowid);
     },
-    vorschlagUebernehmen: (id) => tx(() => {
+    // For the page where the user decides: what differs from entries made by hand, the papers it is about, and the
+    // proposals that have to be accepted first.
+    vorschlagAnsichten: (ids) => ids.map((id) => {
       const v = get('SELECT * FROM vorschlaege WHERE id = ?', id);
-      if (!v || v.status !== 'offen') throw new Error('Dieser Vorschlag ist nicht mehr offen.');
-      const ergebnis = AKTIONEN[v.werkzeug].ausfuehren(alles, JSON.parse(v.argumente));
-      db.prepare(`UPDATE vorschlaege SET status = 'uebernommen', ergebnis = ?, erledigt = ${UTC_JETZT} WHERE id = ?`).run(ergebnis, id);
-      return ergebnis;
+      if (!v) return { id, abweichungen: [], dokumente: [], wartet_auf: [] };
+      const a = JSON.parse(v.argumente), docs = new Set([a.quelle_dokument_id, a.dokument_id, ...(v.werkzeug === 'dokument_ablegen' ? [a.id] : v.werkzeug === 'dokument_loeschen' ? a.ids : v.werkzeug === 'seiten_ordnen' ? claudeSeiten.quellen(a) : [])].filter((x) => typeof x === 'number'));
+      let unterschiede = [], fehler = null;
+      if (v.status === 'offen') try { unterschiede = abweichungen(alles, v.werkzeug, bezuege.aufloesen(alles, bezuege.ohneQuelle(a), { offenLassen: true })); } catch (e) { fehler = e.message; }
+      return { id, fehler, abweichungen: unterschiede, wartet_auf: v.status === 'offen' ? bezuege.offene(alles, bezuege.ohneQuelle(a)) : [],
+        dokumente: [...docs].map((d) => get('SELECT id, titel, datei, name, seiten FROM dokumente WHERE id = ?', d)).filter((d) => d && (!wl.aktuelle() || [null, undefined, 'beide', wl.aktuelle()].includes(wl.von('dokument', d.id)))) };
+    }),
+    vorschlagUebernehmen: (id, opt = {}) => tx(() => {
+      const v = offenerVorschlag(id);
+      return erledigen(id, AKTIONEN[v.werkzeug].ausfuehren(alles, bezuege.aufloesen(alles, bezuege.ohneQuelle(JSON.parse(v.argumente))), { ersetzen: opt.ersetzen ?? [] }));
+    }),
+    // Pages put in order: the app reads the plan, builds the PDFs and hands their numbers over.
+    seitenplan: (id) => claudeSeiten.plan(alles, JSON.parse(offenerVorschlag(id).argumente)),
+    seitenplanUebernehmen: (id, neueIds) => tx(() => {
+      const a = bezuege.aufloesen(alles, JSON.parse(offenerVorschlag(id).argumente));
+      const n = claudeSeiten.abschliessen(alles, a, neueIds.map(Number), dokumentAblegen);
+      return erledigen(id, { text: `${n} Dokument${n === 1 ? '' : 'e'} geordnet und abgelegt.`, ids: Object.fromEntries(neueIds.map((x, i) => [i + 1, Number(x)])) });
     }),
     vorschlagVerwerfen: (id) => db.prepare(`UPDATE vorschlaege SET status = 'verworfen', erledigt = ${UTC_JETZT} WHERE id = ? AND status = 'offen'`).run(id),
   };
 
   const alles = {
-    ...bh, ...za, ...mo, ...en, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...sch, ...nv, ...wj, ...vj, ...dp, ...lf, ...pr, ...kz, ...basis, ...vorschlaege,
+    ...bh, ...za, ...mo, ...en, ...bekannt, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...sch, ...nv, ...wj, ...vj, ...dp, ...lf, ...pr, ...kz, ...basis, ...vorschlaege,
     protokollRueckgaengig: rueckgaengig,
     // The notice letter and the hand-over protocol (with the meters and keys of its lists) only from the unit's world (F-060).
     kuendigungDokument: (vertragId, dokumentId) => {

@@ -1,6 +1,7 @@
 // Invoice details in the document form: who sent it (letterhead and imprint), VAT per rate, the line items and the
 // labour and travel share for § 35a. Recognised by electron/belege.cjs, always editable here.
 import { euro, parseCent, parseZahl, zahl, type Row } from '../api';
+import { Merkfeld, werteArt } from '../Merkfeld';
 import { SYMBOL } from '../icons';
 
 export const ctText = (ct: number | null | undefined) => (ct == null ? '' : (ct / 100).toFixed(2).replace('.', ','));
@@ -62,7 +63,11 @@ export function Rechnungssteller(props: { w: BelegWerte; set: (w: BelegWerte) =>
         {STELLER_FELDER.map(([k, l, breit]) => (
           <label key={k} className={breit ? 'breit' : ''}>{l}
             {/* A corrected name is no longer uncertain; the next invoice of this sender takes it over. */}
-            <input value={st[k] ?? ''} onChange={(e) => props.set({ ...props.w, steller: { ...st, [k]: e.target.value, ...(k === 'name' ? { name_unsicher: undefined } : {}) } })} />
+            {(() => {
+              const setze = (v: string) => props.set({ ...props.w, steller: { ...st, [k]: v, ...(k === 'name' ? { name_unsicher: undefined } : {}) } });
+              const art = k === 'name' ? 'absender' : werteArt(k);
+              return art ? <Merkfeld art={art} value={st[k] ?? ''} onChange={setze} /> : <input value={st[k] ?? ''} onChange={(e) => setze(e.target.value)} />;
+            })()}
           </label>
         ))}
       </div>
