@@ -78,6 +78,16 @@ const OFFICE = {
     pruefe(`${name}: Seite für die Texterkennung`, await kasten((await pdfLesen(daten)).seiten[0].bild), [false, true, true]);
     pruefe(`${name}: Seitenbild für Claude`, await kasten((await pdfSeitenZeichnen(daten, [1]))[0].bild), [false, true, true]);
   }
+  // A font that hides which letters it draws: the text layer is nonsense, so the page is read like a scan (F-162).
+  const cmap = '/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <41> <5A> <0001> endbfrange endcmap end end';
+  const schrift = (karte) => {
+    const q = 'BT /F 12 Tf 5 40 Td (ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ) Tj ET';
+    const teile = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 96] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> >>',
+      `<< /Length ${q.length} >>\nstream\n${q}\nendstream`, `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica${karte ? ' /ToUnicode 6 0 R' : ''} >>`, `<< /Length ${cmap.length} >>\nstream\n${cmap}\nendstream`];
+    return Buffer.from(`%PDF-1.7\n${teile.map((t, i) => `${i + 1} 0 obj\n${t}\nendobj\n`).join('')}trailer\n<< /Size 7 /Root 1 0 R >>\n%%EOF`);
+  };
+  pruefe('Lesbarer Text bleibt Text', !(await pdfLesen(schrift(false))).seiten[0].bild);
+  pruefe('Wirrer Text wird wie ein Scan gelesen', !!(await pdfLesen(schrift(true))).seiten[0].bild);
   const { officeText, OFFICE: ENDUNGEN } = require('../electron/office.cjs');
   const lies = (n, d = OFFICE[n]) => officeText(d, path.extname(n));
   pruefe('Word', lies('brief.docx'), 'Mietvertrag & Anlage\nKaltmiete\t650,00 €');
@@ -112,6 +122,18 @@ const OFFICE = {
     await analyse.warteschlange(); await zweite;
     const d = db.dokument(ids[0]);
     pruefe('Danach mit Text, Handeingaben unverändert', [d.text.includes('Kaltmiete'), d.titel, d.betrag_ct], [true, 'Mein Titel', 12345]);
+    // Second round (F-162): nonsense text anywhere, and papers already filed – of those only the text, no guessed values.
+    const setzen = (id, w) => raw.prepare(`UPDATE dokumente SET ${Object.keys(w).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...Object.values(w), id);
+    setzen(ids[0], { status: 'abgelegt', text: '', typ: null, betrag_ct: null });
+    setzen(ids[1], { datei: 'x.pdf', text: '\u0001\u0002\u0003\u0004abcdefghijklmnop' });
+    raw.exec(`UPDATE einstellungen SET wert = '1' WHERE schluessel = 'lesestand'`);
+    pruefe('Zweites Nachlesen: Abgelegtes und Wirres', db.nachlesen(), 2);
+    db.analyseSpeichern(ids[0], 'Rechnung Nr. 5 vom 01.03.2026\nGesamtbetrag 119,00 €\nZauberwort', 1, false);
+    const ab = db.dokument(ids[0]);
+    pruefe('Abgelegtes: nur der Text ist neu', [ab.text.includes('Zauberwort'), ab.typ, ab.betrag_ct, ab.titel, ab.status, ab.analyse], [true, null, null, 'Mein Titel', 'abgelegt', 'fertig']);
+    pruefe('… und die Suche findet ihn', db.dokumentListe({ q: 'Zauberwort' }).length, 1);
+    db.analyseSpeichern(ids[0], 'Rechnung Nr. 5 vom 01.03.2026\nGesamtbetrag 119,00 €', 1, false);
+    pruefe('Von Hand „Neu lesen“ füllt wie bisher', db.dokument(ids[0]).betrag_ct, 11900);
     await analyse.beenden(); raw.close();
   } finally { fs.rmSync(ordner, { recursive: true, force: true }); }
   console.log(`Lesetest: ${gut} Prüfungen richtig, ${schlecht} falsch.`);

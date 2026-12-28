@@ -4,10 +4,10 @@ const belege = require('./belege.cjs');
 const brief = require('./briefart.cjs');
 const { fundstellen } = require('./fundstellen.cjs');
 const { OFFICE } = require('./office.cjs');
-const LESESTAND = 1;
+const LESESTAND = 2;
 const { stammdatenLesen } = require('./stammdatenlesen.cjs');
 const { ZAHLWEG, AUSZUG_AM, UEBERWEISUNG_AM } = require('./zahlweg.cjs');
-const { textAusLayout } = require('./textlage.cjs');
+const { textAusLayout, wirr } = require('./textlage.cjs');
 const { KW, objektSql, zeileSql, dokumentOhne, weltVonArt } = require('./welt.cjs');
 // Documents of the world being worked in (electron/welt.cjs): by project, else house, else the world they were sorted to.
 const IN_WELT = (a) => zeileSql(a, dokumentOhne(a));
@@ -216,6 +216,7 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       + 'Sie wird nicht doppelt abgelegt oder gebucht. Die Kopie bitte löschen; ist es keine Kopie, die Rechnungsnummer prüfen.');
   }
 
+  const merken = (schluessel, wert) => db.prepare('INSERT INTO einstellungen (schluessel, wert) VALUES (?, ?) ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert').run(schluessel, wert);
   function indexieren(id) {
     const d = get('SELECT * FROM dokumente WHERE id = ?', id);
     db.prepare('DELETE FROM dokumente_fts WHERE rowid = ?').run(id);
@@ -425,6 +426,12 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     // stellen: the lines of scanned pages with their place, for marking a value in the original.
     analyseSpeichern: (id, text, seiten, ocr, er = null, layout = null, foto = null, stellen = null) => tx(() => {
       let d = get('SELECT * FROM dokumente WHERE id = ?', id);
+      const nurText = JSON.parse(get(`SELECT wert FROM einstellungen WHERE schluessel = 'nur_text'`)?.wert ?? '[]');
+      if (nurText.includes(id)) {
+        merken('nur_text', JSON.stringify(nurText.filter((x) => x !== id)));
+        db.prepare(`UPDATE dokumente SET text = ?, seiten = ?, ocr = ?, layout = ?, analyse = 'fertig' WHERE id = ?`).run(text ?? '', seiten ?? null, ocr ? 1 : 0, stellen?.length ? JSON.stringify(stellen) : null, id);
+        return indexieren(id);
+      }
       // Read once more while still in the inbox: what the last reading had filled in and nobody changed is read afresh.
       const vorher = d?.status === 'postfach' ? json(d.gelesen)?.gesetzt : null;
       const frisch = Object.entries(vorher ?? {}).filter(([k, v]) => v != null && d[k] === v).map(([k]) => k);
@@ -539,14 +546,19 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     // Once after an update that reads more than before (F-160, F-161): papers in the inbox with a page or a whole file that gave
     // no text are read again. What the user entered stays, as with „Neu lesen“.
     nachlesen: () => tx(() => {
-      if (Number(get(`SELECT wert FROM einstellungen WHERE schluessel = 'lesestand'`)?.wert ?? 0) >= LESESTAND) return 0;
+      const stand = Number(get(`SELECT wert FROM einstellungen WHERE schluessel = 'lesestand'`)?.wert ?? 0);
+      if (stand >= LESESTAND) return 0;
       const leer = (t) => (t.match(/\p{L}/gu) ?? []).length < 10;
-      const ids = all(`SELECT id, datei, text FROM dokumente WHERE status = 'postfach' AND analyse = 'fertig'`).filter((d) => {
+      const ids = all(`SELECT id, datei, text, status FROM dokumente WHERE status IN ('postfach', 'abgelegt') AND analyse = 'fertig'`).filter((d) => {
         const ext = extname(d.datei ?? '').toLowerCase();
+        if (ext === '.pdf' && (d.text ?? '').split('\f').some(wirr)) return true;
+        if (d.status === 'postfach' && stand >= 1) return false; // done by the first round
         return ext === '.pdf' ? (d.text ?? '').split('\f').some(leer) : OFFICE.has(ext) && !d.text;
-      }).map((d) => d.id);
-      for (const id of ids) db.prepare(`UPDATE dokumente SET analyse = 'offen' WHERE id = ?`).run(id);
-      db.prepare(`INSERT INTO einstellungen (schluessel, wert) VALUES ('lesestand', ?) ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert`).run(String(LESESTAND));
+      });
+      // Papers already filed get their text only: what the user confirmed is not added to by guesses.
+      merken('nur_text', JSON.stringify(ids.filter((d) => d.status === 'abgelegt').map((d) => d.id)));
+      for (const { id } of ids) db.prepare(`UPDATE dokumente SET analyse = 'offen' WHERE id = ?`).run(id);
+      merken('lesestand', String(LESESTAND));
       return ids.length;
     }),
     zuAnalysieren: () => all(`SELECT id, datei, name FROM dokumente WHERE analyse = 'offen' ORDER BY id`),

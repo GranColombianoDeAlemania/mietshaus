@@ -26,4 +26,7 @@ function textAusLayout(text, layout, verhaeltnis = 1.414) {
     return l.length ? zeilenAus(l.map((z) => ({ t: z.t, x: z.x, y: z.y + z.h / 2, b: z.b, h: z.h, hx: z.h * verhaeltnis }))) : seite;
   }).join('\n\f\n');
 }
-module.exports = { zeilenAus, textAusLayout };
+// Some PDFs hide which letters their font draws; their text is then control characters and signs without meaning.
+const wirr = (text) => { const t = text.replace(/\s/g, ''); return (t.match(/[\u0000-\u001f\u007f-\u009f\ue000-\uf8ff\ufffd]/g) ?? []).length > t.length * 0.05; };
+
+module.exports = { zeilenAus, textAusLayout, wirr };

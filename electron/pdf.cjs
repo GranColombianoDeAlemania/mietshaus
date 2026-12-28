@@ -13,7 +13,7 @@ const MAX_OCR_SEITEN = 50;
 // Scale for a page of b × h points: about 200 dpi, which Tesseract reads well, but never more than MAX_PIXEL.
 const renderFaktor = (b, h) => Math.min(2.8, Math.sqrt(MAX_PIXEL / Math.max(1, b * h)));
 
-const { zeilenAus } = require('./textlage.cjs');
+const { zeilenAus, wirr } = require('./textlage.cjs');
 
 // What is filled in on a page that is a form; it is not part of the page's text.
 const ausgefuellt = (felder) => felder.filter((a) => a.subtype === 'Widget' && !a.password && !a.hidden && ['Tx', 'Ch'].includes(a.fieldType))
@@ -72,7 +72,7 @@ async function pdfLesen(daten) {
       const inhalt = await page.getTextContent();
       // Keep line breaks: pdf.js marks the end of a line with hasEOL.
       const text = inhalt.items.map((i) => ('str' in i ? i.str + (i.hasEOL ? '\n' : ' ') : '')).join('').replace(/[ \t]+\n/g, '\n');
-      if (text.replace(/\s/g, '').length >= MIN_ZEICHEN) {
+      if (text.replace(/\s/g, '').length >= MIN_ZEICHEN && !wirr(text)) {
         const felder = ausgefuellt(await page.getAnnotations().catch(() => []));
         seiten.push({ nr, text, lage: wieGesehen(inhalt.items, felder), formular: felder.length > 0 });
         page.cleanup();

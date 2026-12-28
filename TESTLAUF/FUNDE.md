@@ -1598,3 +1598,11 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Rest:** Altes .doc und .xls bleibt ungelesen (als PDF speichern).
 - **Beleg:** `scripts/lesetest.cjs`.
 - **Status:** behoben, veröffentlicht mit 0.43.1.
+
+## F-162 · Wirrer PDF-Text gilt als gelesen, Abgelegtes wird nicht nachgelesen
+- **Schwere:** mittel · **Typ:** BUG (nach dem Update auf 0.43.1 am Bestand gesehen).
+- **Ort:** electron/pdf.cjs, electron/archiv.cjs (`nachlesen`, `analyseSpeichern`), electron/textlage.cjs.
+- **Ablauf:** Manche PDFs verbergen, welche Buchstaben ihre Schrift zeichnet. Der Text bestand dann aus Steuerzeichen und galt trotzdem als lesbar. Außerdem las F-160 nur das Postfach nach, nicht schon abgelegte Scans.
+- **Fix:** Über 5 % Steuerzeichen: Die Seite wird wie ein Scan gelesen. Zweites Nachlesen für wirren Text und für Abgelegtes. Bei Abgelegtem kommt nur der Text dazu, keine erkannten Werte.
+- **Beleg:** `scripts/lesetest.cjs`, vorher 3 Prüfungen falsch.
+- **Status:** behoben, noch nicht veröffentlicht.

@@ -3,6 +3,13 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.43.2',
+    punkte: [
+      'PDFs mit versteckter Schrift, deren Text bisher nur aus wirren Zeichen bestand, werden jetzt richtig gelesen.',
+      'Auch schon abgelegte Scans mit früher weißen Seiten liest Mietshaus nach dem Update einmal neu. Ergänzt wird nur der Text für die Suche, deine Angaben bleiben unverändert.',
+    ],
+  },
+  {
     version: '0.43.1',
     punkte: [
       'Vorschläge mit dem Original vergleichen: Links steht die Unterlage, rechts stehen die Werte mit ihrer Seite. Ein Klick auf einen Wert zeigt, wo er steht. Was nicht gefunden wurde, sagt Mietshaus dazu.',
