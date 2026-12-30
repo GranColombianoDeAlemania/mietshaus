@@ -10,6 +10,7 @@ const { OFFICE, officeText } = require('./office.cjs');
 const { pdfGetrenntLesen } = require('./pdfprozess.cjs');
 const { unterlagenArt } = require('./stammdatenlesen.cjs');
 const bildmasse = require('./bildmasse.cjs');
+const bereit = require('./bildaufbereiten.cjs');
 
 const BILDER = new Set(['.png', '.jpg', '.jpeg', '.tif', '.tiff', '.bmp', '.webp', '.gif']);
 const TEXT = new Set(['.txt', '.csv', '.md', '.xml', '.json', '.eml', '.html', '.htm']);
@@ -32,42 +33,79 @@ const htmlText = (h) => h.replace(/<!--[\s\S]*?-->/g, '').replace(/<(style|scrip
   .replace(/&#(\d+);/g, (_, n) => (n < 0x110000 ? String.fromCodePoint(+n) : '')).replace(/&(\w+);/g, (g, n) => ZEICHEN[n] ?? g)
   .replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
+// How many papers are read at once: a processor core each, one stays free for whoever works in the app. Each may take
+// 1.5 GB (a scan of 50 pages is drawn in one go), and 1 GB is kept for the server itself. Never more than four.
+const JE_PLATZ = 1.5 * 1024 ** 3, FUER_SERVER = 1024 ** 3;
+const plaetze = (kerne, speicher) => Math.max(1, Math.min(4, kerne - 1, Math.floor((speicher - FUER_SERVER) / JE_PLATZ)));
+// The memory this server may use: its container's limit (mem_limit), or all there is.
+const plaetzeHier = () => plaetze(os.availableParallelism(), Math.min(os.totalmem(), process.constrainedMemory() || Infinity));
+
 module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig, tessdata = path.join(__dirname, '..', 'resources', 'tessdata'),
-  cacheOrdner = path.join(os.tmpdir(), 'mietshaus-ocr') }) {
-  let ocrWorker = null;
-  let laeuft = false;
+  cacheOrdner = path.join(os.tmpdir(), 'mietshaus-ocr'), gleichzeitig = 1 }) {
   // Documents left 'läuft' by a process that ended mid-read are not read again on their own (F-062).
   try { db.analyseAbgebrochen?.(); db.nachlesen?.(); } catch (e) { console.error('Analyse', e); }
 
   // Files inside the packaged app archive cannot be loaded by worker threads, so they are read from the unpacked copy.
   const ausserhalbAsar = (p) => p.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 
-  async function ocr(bild) {
-    if (!ocrWorker) {
-      const { createWorker } = require('tesseract.js');
-      ocrWorker = await createWorker(['deu', 'eng'], 1, {
-        langPath: tessdata,
-        gzip: false,
-        cachePath: cacheOrdner,
-        workerPath: ausserhalbAsar(require.resolve('tesseract.js/src/worker-script/node/index.js')),
-        // Without a handler tesseract.js throws an unreadable image (a broken photo) out of its message handler and ends
-        // the whole server; with it only this recognition fails (its promise rejects and the document is marked).
-        errorHandler: () => {},
-      });
+  // One recogniser per place ({ w: promise of the worker }). The language files are read where they lie: a cache would keep
+  // the old ones after an update.
+  const erkenner = new Set();
+  const frei = [];
+  const wartende = [];
+  function neuerPlatz() {
+    const { createWorker } = require('tesseract.js');
+    const p = { w: createWorker(['deu', 'eng'], 1, {
+      langPath: tessdata,
+      gzip: false,
+      cacheMethod: 'none',
+      workerPath: ausserhalbAsar(require.resolve('tesseract.js/src/worker-script/node/index.js')),
+      // Without a handler tesseract.js throws an unreadable image (a broken photo) out of its message handler and ends
+      // the whole server; with it only this recognition fails (its promise rejects and the document is marked).
+      errorHandler: () => {},
+    }) };
+    // One that could not start gives its place up, so the next page tries again.
+    p.w.catch(() => { erkenner.delete(p); });
+    erkenner.add(p);
+    return p;
+  }
+  // A free recogniser, a new one while there are places left, or the next one that becomes free.
+  const holen = () => frei.pop() ?? (erkenner.size < gleichzeitig ? neuerPlatz() : new Promise((ok) => { wartende.push(ok); }));
+  function zurueck(p) {
+    const weiter = wartende.shift();
+    if (weiter) weiter(erkenner.has(p) ? p : neuerPlatz());
+    else if (erkenner.has(p)) frei.push(p);
+  }
+  // When everything is read, one stays ready; the others give their memory back.
+  async function aufraeumen() {
+    while (frei.length > 1) {
+      const p = frei.pop();
+      erkenner.delete(p);
+      await (await p.w).terminate();
     }
-    const { data } = await ocrWorker.recognize(bild, {}, { text: true, blocks: true });
+  }
+
+  async function ocr(bild) {
+    const platz = await holen();
+    let data, a;
+    try {
+      // A format that cannot be prepared (TIFF) is read as it is.
+      a = await bereit.getrennt(bild).catch(() => null);
+      ({ data } = await (await platz.w).recognize(a?.png ?? bild, {}, { text: true, blocks: true }));
+    } finally { zurueck(platz); }
     // Besides the text, every line with its position and height: the sender's name is usually the largest writing at
     // the top (electron/belege.cjs: stellerErkennen).
     const zeilen = [];
     for (const b of data.blocks ?? []) for (const p of b.paragraphs ?? []) for (const l of p.lines ?? []) {
       const t = (l.text ?? '').trim();
-      if (t) zeilen.push({ text: t, y: l.bbox.y0, hoehe: l.bbox.y1 - l.bbox.y0, links: l.bbox.x0, rechts: l.bbox.x1 });
+      if (t) zeilen.push({ text: t, y: l.bbox.y0, hoehe: l.bbox.y1 - l.bbox.y0, links: l.bbox.x0, rechts: l.bbox.x1, ...(a ? { ort: bereit.zurueck(l.bbox, a) } : {}) });
     }
     return { text: data.text ?? '', zeilen };
   }
 
   // The lines of a scanned page as shares of its size (0–1), to mark a value in the original at any zoom.
   const stellenVon = (bild, zeilen, seite) => {
+    if (zeilen.some((z) => z.ort)) return zeilen.map((z) => ({ s: seite, t: z.text, ...z.ort }));
     const m = bildmasse.masse(bild);
     return m ? zeilen.map((z) => ({ s: seite, t: z.text, x: z.links / m.breite, y: z.y / m.hoehe, b: (z.rechts - z.links) / m.breite, h: z.hoehe / m.hoehe })) : [];
   };
@@ -84,6 +122,9 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
       let layout = null;
       const stellen = [];
       const seiten = [];
+      // The scanned pages go to whoever is free; they are put together below in their order.
+      const gelesen = new Map(r.seiten.filter((s) => s.bild).map((s) => [s, ocr(s.bild)]));
+      for (const g of gelesen.values()) g.catch(() => {}); // reported where the page is used
       for (const s of r.seiten) {
         // Pages without a text layer are scans: their rendering is recognised and kept as a preview for Claude.
         if (s.bild) {
@@ -91,7 +132,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
           const png = s.bild;
           fs.mkdirSync(vorschauOrdner(), { recursive: true });
           fs.writeFileSync(path.join(vorschauOrdner(), `${path.parse(datei).name}-${s.nr}.png`), png);
-          const o = await ocr(png);
+          const o = await gelesen.get(s);
           if (!seiten.length) layout = o.zeilen;
           stellen.push(...stellenVon(png, o.zeilen, s.nr));
           seiten.push(o.text);
@@ -107,9 +148,9 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
       const bild = fs.readFileSync(voll);
       bildmasse.pruefen(bild);
       const o = await ocr(bild);
-      // A photo with a rotation flag is shown turned, but read as stored: its places would not fit.
+      // A photo with a rotation flag that could not be prepared is read as stored: its places would not fit.
       const gedreht = await require('exifr').orientation(bild).catch(() => 1);
-      return { text: o.text, seiten: 1, ocr: true, layout: o.zeilen, foto: await fotoDaten(bild), stellen: (gedreht ?? 1) === 1 ? stellenVon(bild, o.zeilen, 1) : null };
+      return { text: o.text, seiten: 1, ocr: true, layout: o.zeilen, foto: await fotoDaten(bild), stellen: (gedreht ?? 1) === 1 || o.zeilen.some((z) => z.ort) ? stellenVon(bild, o.zeilen, 1) : null };
     }
     if (ext === '.xml') {
       const xml = fs.readFileSync(voll, 'utf8');
@@ -124,28 +165,34 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
     return { text: '', seiten: null, ocr: false };
   }
 
-  // Works through all documents waiting for analysis, one at a time in the background.
-  async function warteschlange() {
-    if (laeuft) return;
-    laeuft = true;
+  // Works through all documents waiting for analysis in the background, as many at once as there are places.
+  let leser = 0;
+  const liste = [];
+  async function leseWeiter() {
+    leser++;
     try {
       for (;;) {
-        const offen = db.zuAnalysieren();
-        if (!offen.length) break;
-        for (const d of offen) {
-          try {
-            db.analyseBeginnen?.(d.id);
-            const r = await lesen(d.datei);
-            db.analyseSpeichern(d.id, r.text, r.seiten, r.ocr, r.erechnung ?? null, r.layout ?? null, r.foto ?? null, r.stellen ?? null);
-          } catch (e) {
-            db.analyseFehler(d.id, String(e?.message ?? e));
-          }
-          onFertig?.(d.id);
+        // Taking a document and marking it as being read happen without a pause, so no two readers get the same one.
+        if (!liste.length) liste.push(...db.zuAnalysieren());
+        const d = liste.shift();
+        if (!d) return;
+        try {
+          db.analyseBeginnen?.(d.id);
+          const r = await lesen(d.datei);
+          db.analyseSpeichern(d.id, r.text, r.seiten, r.ocr, r.erechnung ?? null, r.layout ?? null, r.foto ?? null, r.stellen ?? null);
+        } catch (e) {
+          db.analyseFehler(d.id, String(e?.message ?? e));
         }
+        onFertig?.(d.id);
       }
     } finally {
-      laeuft = false;
+      // In the same step as finding nothing left: a document added a moment later must start a new reader.
+      leser--;
     }
+  }
+  async function warteschlange() {
+    await Promise.all(Array.from({ length: gleichzeitig - leser }, leseWeiter));
+    if (!leser) await aufraeumen();
   }
 
   // Copies files into the archive; identical files (same SHA-256) are only stored once. alsBenutzer: the data access of a
@@ -232,13 +279,15 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
       setImmediate(warteschlange);
     },
     beenden: async () => {
-      if (ocrWorker) await ocrWorker.terminate();
+      for (const p of erkenner) await p.w.then((w) => w.terminate(), () => {});
       if (ziffernWorker) await ziffernWorker.terminate();
     },
   };
 };
 
 module.exports.htmlText = htmlText;
+module.exports.plaetze = plaetze;
+module.exports.plaetzeHier = plaetzeHier;
 module.exports.heicZuJpeg = (...a) => heicZuJpeg(...a);
 
 // HEIC/HEIF → JPEG, or null when it cannot be converted (the file is then kept as it is).

@@ -118,6 +118,7 @@ async function starten(o) {
 
   // ---------- background work ----------
   const ana = analyse({ db: dbSystem, dokumentOrdner, vorschauOrdner, tessdata: o.tessdata, cacheOrdner: path.join(daten, 'ocr-cache'),
+    gleichzeitig: analyse.plaetzeHier(),
     onFertig: (id) => { senden('dokumentAnalysiert', id); pulsSenden(); } });
   ana.warteschlange();
   const push = pushModul({ daten, raw: () => raw, senden });

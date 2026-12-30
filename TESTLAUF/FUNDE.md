@@ -1606,3 +1606,12 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Über 5 % Steuerzeichen: Die Seite wird wie ein Scan gelesen. Zweites Nachlesen für wirren Text und für Abgelegtes. Bei Abgelegtem kommt nur der Text dazu, keine erkannten Werte.
 - **Beleg:** `scripts/lesetest.cjs`, vorher 3 Prüfungen falsch.
 - **Status:** behoben, noch nicht veröffentlicht.
+
+## F-163 · Vorgang aus dem Postfach geht beim Ablegen verloren
+- **Schwere:** mittel · **Typ:** BUG.
+- **Ort:** src/views/Archiv.tsx (Dokumentformular).
+- **Ablauf:** „Vorgang anlegen“ verknüpft das Schreiben. Das offene Formular lud den neuen Vorgang nicht nach, und „Ablegen und weiter“ speicherte das leere Feld darüber. Der Vorgang blieb, das Schreiben hing nicht mehr daran.
+- **Fix:** Das Formular lädt nach, wenn sich Vorgang, Projekt oder Haus des Dokuments ändern.
+- **Beleg:** im Fenster nachgespielt: alter Stand `vorgang_id` leer nach dem Ablegen, neuer Stand erhalten. Feste Prüfung in `scripts/klicktest.cjs`.
+- **Rest:** Früher verlorene Verknüpfungen lassen sich nicht sicher wiederherstellen.
+- **Status:** behoben, noch nicht veröffentlicht.

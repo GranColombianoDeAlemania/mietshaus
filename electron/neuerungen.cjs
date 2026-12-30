@@ -5,8 +5,15 @@ const NEUERUNGEN = [
   {
     version: '0.43.2',
     punkte: [
+      'Mietshaus lernt aus deinen Ablagen: Neue Unterlagen werden mit allen schon abgelegten verglichen. Daraus schlägt es Art und Haus vor und nennt den Grund. Ist es unsicher, bleibt das Feld offen.',
+      'Deine eigene Anschrift auf einem Brief gilt nicht mehr als das Haus, um das es geht. Vertrags-, Zähler- und Aktennummern führen dagegen zum richtigen Haus.',
+      'Das Postfach erkennt, ob eine Unterlage zu einem offenen Vorgang oder Projekt gehört, nennt den Grund und bietet „Zuordnen“ an. Bei Zählerablesung, Versicherung, Mietvertrag, Übergabe und Darlehen führt ein Knopf zur passenden Seite.',
+      'Behoben: Wer im Postfach einen Vorgang anlegte und das Schreiben danach ablegte, verlor die Verknüpfung zwischen beiden. Früher abgelegte Schreiben bitte bei Bedarf von Hand zuordnen.',
+      'Schiefe, dunkle und quer aufgenommene Fotos von Unterlagen werden viel besser gelesen. Das Original bleibt unverändert.',
+      'Unter „Status“ zeigt „Einordnung prüfen“, wie gut Art und Haus bei deinen letzten Ablagen getroffen worden wären.',
       'PDFs mit versteckter Schrift, deren Text bisher nur aus wirren Zeichen bestand, werden jetzt richtig gelesen.',
       'Auch schon abgelegte Scans mit früher weißen Seiten liest Mietshaus nach dem Update einmal neu. Ergänzt wird nur der Text für die Suche, deine Angaben bleiben unverändert.',
+      'Viele Unterlagen auf einmal hochladen geht schneller: Der Server liest bis zu vier Dokumente oder Seiten gleichzeitig, wenn Prozessor und freigegebener Speicher reichen.',
     ],
   },
   {

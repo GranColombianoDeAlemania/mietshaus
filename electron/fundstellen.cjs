@@ -77,11 +77,14 @@ function fundstellen(text, d, gelesen = null) {
   if (gelesen && d.typ === gelesen.gesetzt?.typ) {
     const x = gelesen.wort ? suche(muster(gelesen.wort)) : null;
     const gelernt = gelesen.gelernt?.includes('typ');
+    const aehnlich = gelesen.warum?.typ;
     out.typ = { ...(x ? { seite: x.seite, zeile: x.zeile, wort: x.wort } : {}), sicher: gelernt || gelesen.sicher !== false,
-      ...(gelernt ? { grund: 'Wie beim letzten Schreiben dieses Absenders korrigiert' } : gelesen.sicher === false ? { grund: gelesen.auch?.length ? `Auch möglich: ${gelesen.auch.join(', ')}` : 'Nicht eindeutig' } : {}) };
+      ...(gelernt ? { grund: 'Wie beim letzten Schreiben dieses Absenders korrigiert' } : aehnlich ? { grund: aehnlich } : gelesen.sicher === false ? { grund: gelesen.auch?.length ? `Auch möglich: ${gelesen.auch.join(', ')}` : 'Nicht eindeutig' } : {}) };
   }
   if (gelesen?.gelernt?.includes('objekt_id') && d.objekt_id === gelesen.gesetzt?.objekt_id)
     out.objekt_id = { ...out.objekt_id, sicher: true, grund: 'Wie beim letzten Schreiben dieses Absenders korrigiert' };
+  // Taken from similar filed papers: shown as a guess, with the reason.
+  else if (gelesen?.warum?.objekt_id && d.objekt_id === gelesen.gesetzt?.objekt_id) out.objekt_id = { ...out.objekt_id, sicher: false, grund: gelesen.warum.objekt_id };
   // E-invoice data is exact, whatever the visible page says.
   if (exakt) for (const k of ['datum', 'betrag', 'faellig', 'iban', 'rechnungsnr', 'typ']) if (out[k]) { out[k].sicher = true; delete out[k].grund; }
   return out;

@@ -2,6 +2,8 @@ const { extname } = require('node:path');
 const ortszeit = require('./zeit.cjs');
 const belege = require('./belege.cjs');
 const brief = require('./briefart.cjs');
+const einordnung = require('./einordnung.cjs');
+const ablauf = require('./ablauf.cjs');
 const { fundstellen } = require('./fundstellen.cjs');
 const { OFFICE } = require('./office.cjs');
 const LESESTAND = 2;
@@ -115,6 +117,10 @@ const AEHNLICHE_RECHNUNG = (x, d) => `${x}.id <> ${d}.id AND ${x}.status <> 'pap
     OR (json_extract(${x}.steller, '$.ust_id') IS NOT NULL AND json_extract(${x}.steller, '$.ust_id') = json_extract(${d}.steller, '$.ust_id')))`;
 const PAPIERKORB_TAGE = 30;
 const mitJson = (d) => d && { ...d, steller: json(d.steller), steuer: json(d.steuer), positionen: json(d.positionen), layout: json(d.layout), mail: json(d.mail), gelesen: json(d.gelesen) };
+
+// Words beside an address: the house itself, or whoever owns, buys or pays for it.
+const HAUS_WORT = /mietobjekt|mietsache|mietraeume|\bobjekt|liegenschaft|grundstueck|grundbesitz|verbrauchsstelle|lieferstelle|abnahmestelle|messstelle|leistungsort|ausfuehrungsort|einbauort|einsatzort|bauvorhaben|\bbv\b|anwesen|gebaeude|belegen|gelegen|stellplatz|wohnung|versicherungsort|risikoort|arbeiten (?:in|im|am)/;
+const INHABER_WORT = /vermieter|eigentuemer|kaeufer|verkaeufer|wohnhaft|auftraggeber|darlehensnehmer|versicherungsnehmer|rechnungsempfaenger|kunde\b/;
 
 module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
   // Our own names and addresses (manager, objects, tenants and owners): never taken for the sender of a letter.
@@ -230,6 +236,11 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     db.prepare('INSERT INTO dokumente_fts (rowid, titel, inhalt) VALUES (?, ?, ?)').run(id, norm(d.titel), norm(`${meta}\n${d.text ?? ''}`));
   }
 
+  // Manager and owners: where their address stands below their name, it is their home, not the house a paper is about.
+  const inhaber = () => [get(`SELECT wert FROM einstellungen WHERE schluessel = 'verwalter_name'`)?.wert,
+    ...all(`SELECT p.vorname, p.nachname, p.firma FROM personen p WHERE p.id IN (SELECT person_id FROM rollen)`).map((p) => [p.vorname, p.nachname].filter(Boolean).join(' ') || p.firma)]
+    .filter((x) => x && x.length > 4).map(norm);
+
   // Guesses object, unit and person by looking for their names and addresses in the recognised text.
   // welt: only houses of that world – the document's own, as the analysis runs in the background without one (F-059).
   function zuordnungVorschlagen(text, welt = null) {
@@ -237,9 +248,26 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     const v = {};
     const nurWelt = welt === 'weg' ? `WHERE art IN ('weg', 'gemischt')` : welt === 'privat' ? `WHERE art IN ('miete', 'gemischt')` : '';
     // „Lindenstraße 5“ is not „Lindenstraße 50“.
-    const steht = (x) => new RegExp(`${norm(x).replace(/str\.?\b/, 'str').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`).test(n);
-    const objekt = all(`SELECT id, bezeichnung, strasse FROM objekte ${nurWelt}`).find((o) => [o.strasse, o.bezeichnung].some((s) => s && norm(s).length > 4 && steht(s)));
-    if (objekt) v.objekt_id = objekt.id;
+    const muster = (x) => new RegExp(`${norm(x).replace(/str\.?\b/, 'str').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`);
+    const zeilen = String(text ?? '').split('\n').map(norm);
+    const unsere = inhaber();
+    // An address says which house it is about – or only where the landlord lives (E-44). The words around it tell.
+    const gewicht = (o) => {
+      const m = [o.strasse, o.bezeichnung].filter((s) => s && norm(s).length > 4).map(muster);
+      if (!m.some((x) => x.test(n))) return null;
+      let best = null;
+      zeilen.forEach((z, k) => {
+        if (!m.some((x) => x.test(z))) return;
+        const davor = zeilen.slice(Math.max(0, k - 2), k).join('\n');
+        const g = HAUS_WORT.test(z) ? 3 : INHABER_WORT.test(z) ? -2 : HAUS_WORT.test(zeilen[k - 1] ?? '') ? 2
+          : INHABER_WORT.test(davor) || unsere.some((x) => davor.includes(x) || z.includes(x)) ? -1 : 0;
+        best = Math.max(best ?? -9, g);
+      });
+      return best ?? 0;
+    };
+    const haeuser = all(`SELECT id, bezeichnung, strasse FROM objekte ${nurWelt}`).map((o) => ({ id: o.id, g: gewicht(o) })).filter((o) => o.g != null).sort((a, b) => b.g - a.g);
+    // Only the landlord's own address: named as such, so numbers and filed papers may know better.
+    if (haeuser[0]) { v.objekt_id = haeuser[0].id; v.gewicht = haeuser[0].g; }
     // Of several people named in the letter the first one: the sender stands on top. Never the manager.
     const ich = norm(get(`SELECT wert FROM einstellungen WHERE schluessel = 'verwalter_name'`)?.wert);
     const personen = all('SELECT id, vorname, nachname, firma, iban FROM personen')
@@ -265,6 +293,30 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       WHERE (m.person_id = ?1 OR m.person2_id = ?1) AND m.beginn <= ?2 AND (coalesce(m.ende, '') = '' OR m.ende >= date(?2, '-6 months')) ${nurWelt}`, personId, tag);
     const wohnungen = alle.length > 1 ? alle.filter((e) => e.art === 'Wohnung') : alle;
     return wohnungen.length === 1 && (!objektId || wohnungen[0].objekt_id === objektId) ? wohnungen[0] : null;
+  }
+
+  const ordnung = einordnung({ all });
+  const lauf = ablauf({ all, wl, PERSON_NAME });
+  const erlaubtIn = (welt) => (haus) => { const art = welt && get('SELECT art FROM objekte WHERE id = ?', haus)?.art; return !welt || art === 'gemischt' || (art === 'weg') === (welt === 'weg'); };
+
+  // What the papers filed so far say about one like this (einordnung.cjs), written into f (kind) and z (house). A heading
+  // that was recognised and an address named as the house stand; the landlord's own address alone says nothing.
+  function ordnen(f, z, papier) {
+    const roherTyp = f.typ ?? null, rohesHaus = z.objekt_id ?? null, warum = {}, gewicht = z.gewicht ?? -9;
+    const wie = papier ? ordnung.vergleichen({ ...papier, erlaubt: erlaubtIn(papier.welt) }) : {};
+    if (wie.typ && wie.typ.wert !== f.typ && (wie.typ.fest || !f.brief?.art)) {
+      f.typ = wie.typ.wert;
+      warum.typ = `Wie ${wie.typ.n} ähnliche abgelegte Unterlagen`;
+    }
+    const ausNummer = wie.nummer && gewicht < 2 ? wie.nummer : null;
+    if (ausNummer) {
+      z.objekt_id = ausNummer.objekt_id;
+      if (rohesHaus !== z.objekt_id) warum.objekt_id = 'Dieselbe Vertrags-, Zähler- oder Aktennummer wie eine abgelegte Unterlage dieses Hauses';
+    } else if (wie.objekt && gewicht < 0) {
+      z.objekt_id = wie.objekt.wert;
+      if (rohesHaus !== z.objekt_id) warum.objekt_id = `Wie ${wie.objekt.n} ähnliche abgelegte Unterlagen`;
+    } else if (z.gewicht < 0) delete z.objekt_id;
+    return { roherTyp, rohesHaus, warum, ausNummer };
   }
 
   // Learning from corrections: this sender's filed letters for which the recognition said the same as now, and what
@@ -421,6 +473,22 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     dokumentDuplikat: (id, opt) => duplikat(id, opt),
     dokumentAehnlich: (id) => aehnlich(id),
     dokumentTypen: () => TYPEN,
+    // How well filing works on the user's own papers: the latest filed ones are read as if they were new, each without
+    // itself, and compared with where the user put them. regeln: what the fixed rules alone would have said.
+    einordnungGuete: (anzahl = 150) => {
+      const ich = get(`SELECT wert FROM einstellungen WHERE schluessel = 'verwalter_name'`)?.wert;
+      const liste = all(`SELECT id, typ, objekt_id, name, text FROM dokumente d WHERE status = 'abgelegt' AND typ IS NOT NULL AND typ <> 'Foto' AND erechnung IS NULL
+        AND length(coalesce(text, '')) >= 40 AND ${IN_WELT('d')} ORDER BY id DESC LIMIT ?`, Math.min(300, Math.max(1, Number(anzahl) || 150)));
+      const leer = () => ({ typ: 0, haus: 0, falsches_haus: 0 }), regeln = leer(), gelernt = leer();
+      const zaehlen = (x, d, typ, haus) => { if (typ === d.typ) x.typ++; if (d.objekt_id != null && haus === d.objekt_id) x.haus++; else if (haus != null) x.falsches_haus++; };
+      for (const d of liste) {
+        const f = felderErkennen(d.text, ich ? [ich] : []), z = zuordnungVorschlagen(d.text);
+        zaehlen(regeln, d, f.typ, z.objekt_id);
+        ordnen(f, z, { id: d.id, text: d.text, name: d.name, welt: null });
+        zaehlen(gelernt, d, f.typ, z.objekt_id);
+      }
+      return { anzahl: liste.length, mit_haus: liste.filter((d) => d.objekt_id != null).length, regeln, gelernt };
+    },
 
     // Stores recognised text and fills empty fields from the rule-based extraction.
     // stellen: the lines of scanned pages with their place, for marking a value in the original.
@@ -462,6 +530,7 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
         }
       }
       const z = zuordnungVorschlagen(text ?? '', dw);
+      const { roherTyp, rohesHaus, warum, ausNummer } = ordnen(f, z, er || d?.typ === 'Foto' ? null : { id, text, name: d?.name, welt: dw });
       if (mail) {
         z.person_id ??= get('SELECT id FROM personen WHERE lower(email) = ?', String(mail.von ?? '').toLowerCase())?.id;
         const m = zuordnungVorschlagen(mail.text ?? '', dw);
@@ -505,20 +574,21 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       const personId = kontaktFinden(r?.steller) ?? z.person_id ?? null;
       const tag = f.datum ?? d?.erfasst ?? ortszeit.heute();
       // What was read (gelesen), corrected by what this sender's letters were filed as before.
-      const roh = { typ: er ? (er.gutschrift ? 'Gutschrift' : 'Rechnung') : f.typ ?? null, objekt_id: z.objekt_id ?? null };
+      const roh = { typ: er ? (er.gutschrift ? 'Gutschrift' : 'Rechnung') : (warum.typ ? roherTyp : f.typ) ?? null, objekt_id: (warum.objekt_id ? rohesHaus : z.objekt_id) ?? null };
       const wer = { steller: r?.steller, absender: f.absender, personId, welt: dw };
       const gelerntes = er ? {} : Object.fromEntries(['typ', 'objekt_id'].map((k) => [k, ausKorrekturen(id, k, roh[k], wer)]).filter(([, v]) => v != null));
-      if (gelerntes.typ) f.typ = gelerntes.typ;
-      if (gelerntes.objekt_id) z.objekt_id = gelerntes.objekt_id;
+      if (gelerntes.typ) { f.typ = gelerntes.typ; delete warum.typ; }
+      if (gelerntes.objekt_id) { z.objekt_id = gelerntes.objekt_id; delete warum.objekt_id; }
       // Any letter in the first person counts, also one whose kind stayed open.
       const post = [...brief.MIETERPOST, 'Anwalt / Mieterverein'].includes(d?.typ ?? f.typ) || (!(d?.typ ?? f.typ) && /\b(?:ich|wir|mein\w*|mir|uns|unser\w*)\b/i.test(text ?? ''));
       const wohnung = post && personId && !d?.einheit_id ? einheitVon(d?.person_id ?? personId, d?.objekt_id ?? z.objekt_id, tag, dw) : null;
       if (wohnung) z.objekt_id ??= wohnung.objekt_id;
-      const neu = { typ: f.typ ?? null, datum: f.datum ?? null, faellig: f.faellig ?? null, objekt_id: z.objekt_id ?? null, einheit_id: wohnung?.id ?? null, person_id: personId, absender: f.absender ?? null };
+      const einheit = wohnung?.id ?? (ausNummer?.einheit_id && ausNummer.objekt_id === (d?.objekt_id ?? z.objekt_id) ? ausNummer.einheit_id : null);
+      const neu = { typ: f.typ ?? null, datum: f.datum ?? null, faellig: f.faellig ?? null, objekt_id: z.objekt_id ?? null, einheit_id: einheit, person_id: personId, absender: f.absender ?? null };
       const gesetzt = Object.fromEntries(Object.entries(neu).filter(([k, v]) => v != null && d?.[k] == null));
       const { art, ...b } = f.brief ?? {};
       db.prepare('UPDATE dokumente SET einheit_id = coalesce(einheit_id, ?), layout = ?, gelesen = ? WHERE id = ?')
-        .run(wohnung?.id ?? null, stellen?.length ? JSON.stringify(stellen) : null, JSON.stringify({ ...roh, ...b, gesetzt, gelernt: Object.keys(gelerntes) }), id);
+        .run(einheit, stellen?.length ? JSON.stringify(stellen) : null, JSON.stringify({ ...roh, ...b, gesetzt, gelernt: Object.keys(gelerntes), ...(Object.keys(warum).length ? { warum } : {}) }), id);
       db.prepare(`UPDATE dokumente SET text = ?, seiten = ?, ocr = ?, analyse = 'fertig',
         typ = coalesce(typ, ?), betrag_ct = coalesce(betrag_ct, ?), datum = coalesce(datum, ?), faellig = coalesce(faellig, ?),
         absender = coalesce(absender, ?), rechnungsnr = coalesce(rechnungsnr, ?), iban = coalesce(iban, ?),
@@ -648,7 +718,7 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       return d?.analyse === 'fertig' ? fundstellen(d.text, d, json(d.gelesen)) : {};
     },
 
-    // What usually comes next for a letter (E-25): only suggestions with everything filled in, carried out by the user's click.
+    // What usually comes next (E-25, E-44): only suggestions with everything filled in, carried out by the user's click.
     dokumentSchritte: (dokumentId, x = {}) => {
       wl.zugriff('dokument', dokumentId);
       // x: what the form shows right now, not stored yet.
@@ -656,9 +726,10 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       if (x.objekt_id) wl.zugriff('objekt', x.objekt_id);
       const d = { ...get('SELECT * FROM dokumente WHERE id = ?', dokumentId), ...Object.fromEntries(['typ', 'person_id', 'einheit_id', 'objekt_id', 'faellig'].filter((k) => k in x).map((k) => [k, x[k]])) };
       const art = d.typ;
-      if (!brief.BRIEFARTEN.includes(art) && art !== 'Bescheid') return null;
       const g = json(d.gelesen), mail = json(d.mail);
       const text = [mail?.text, d.text].filter(Boolean).join('\n');
+      const laufend = lauf.laufend(d, text), weiter = lauf.weiter(d, text);
+      if (!brief.BRIEFARTEN.includes(art) && art !== 'Bescheid') return laufend.length || weiter || d.vorgang_id ? { laufend, weiter, kuendigung: null, vorgang: d.vorgang_id ? { id: d.vorgang_id } : null, brief: null, daten: [] } : null;
       const person = d.person_id ? get('SELECT * FROM personen WHERE id = ?', d.person_id) : null;
       const vertrag = person && d.einheit_id ? get(`SELECT id, einheit_id, ende FROM mietverhaeltnisse WHERE einheit_id = ? AND (person_id = ? OR person2_id = ?)
         ORDER BY beginn DESC LIMIT 1`, d.einheit_id, person.id, person.id) : null;
@@ -668,6 +739,7 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
         ...all(`SELECT wert FROM einstellungen WHERE schluessel = 'verwalter_strasse'`).map((x) => x.wert).filter(Boolean)];
       const tag = (iso) => iso?.split('-').reverse().join('.');
       return {
+        laufend, weiter,
         kuendigung: art === 'Kündigung' && vertrag ? { vertrag_id: vertrag.id, erfasst: erfasst ?? null, zugang: d.erfasst?.slice(0, 10) ?? ortszeit.heute(), wunsch: brief.wirkung(text, art) ?? g?.zum ?? null } : null,
         vorgang: d.vorgang_id ? { id: d.vorgang_id } : {
           titel: [art, person ? nameVon(person.id) : d.absender].filter(Boolean).join(' – '),

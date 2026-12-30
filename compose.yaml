@@ -27,5 +27,6 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # More memory lets it read several documents at once: 4g = two, 8g = up to four (one processor core stays free).
     mem_limit: 1g
     pids_limit: 256

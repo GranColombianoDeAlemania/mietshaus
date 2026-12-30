@@ -436,6 +436,24 @@ app.whenReady().then(async () => {
   }
   // ---------- All houses first (E-35), and the phone (E-35): with a second house, so at the very end ----------
   if (!TEIL) {
+    // A paper put to a running task keeps it when it is filed (F-163), and the invoice of its contractor is offered it (E-44).
+    {
+      const vk = db.save('vorgaenge', { titel: 'Pumpe im Keller', objekt_id: o, kategorie: 'Schaden / Reparatur', status: 'offen', prioritaet: 2 });
+      db.schadenPosten(vk, { art: 'auftrag', firma: 'Kesselbau Nord GmbH', titel: 'Pumpe', betrag_ct: 41650, datum: '2026-12-01' });
+      const papier = (titel, typ, text, x = {}) => { const { id } = db.dokumentNeu({ titel, name: `${titel}.pdf`, datei: `${titel}.pdf`, groesse: 1, sha256: titel }); db.analyseSpeichern(id, text, 1, false); db.dokumentSpeichern({ id, titel, typ, objekt_id: o, ...x }); return id; };
+      const re = papier('Kesselrechnung', 'Rechnung', 'Kesselbau Nord GmbH\nRechnung Nr. K-77\nGesamtbetrag 416,50 €', { absender: 'Kesselbau Nord GmbH' }), br = papier('Gartenbrief', 'Anfrage', 'ich habe eine Frage zur Gartennutzung.');
+      await win.reload(); await wait(1200); await js(stubs);
+      for (const [titel, id, knopf] of [['Kesselrechnung', re, 'Zuordnen'], ['Gartenbrief', br, 'Vorgang anlegen']]) {
+        await zu({ seite: 'postfach', welt: 'privat' }); await wait(500);
+        const druecke = (t) => js(`(() => { const b = [...document.querySelectorAll('.dokformular button')].find((x) => x.textContent.trim().startsWith(${JSON.stringify(t)})); b?.click(); return !!b; })()`);
+        await js(`(() => { const e = [...document.querySelectorAll('.postfach-korb *')].find((x) => !x.children.length && x.textContent.trim() === ${JSON.stringify(titel)}); (e?.closest('button, li, [role=button]') ?? e)?.click(); })()`); await wait(900);
+        const da = await druecke(knopf); await wait(900);
+        const abgelegt = await druecke('Ablegen und weiter'); await wait(900);
+        const d = db.dokument(id);
+        if (!da || !abgelegt || d.status !== 'abgelegt' || !d.vorgang_id || (id === re && d.vorgang_id !== vk)) meldeFehler(`Postfach: ${titel} verliert den Vorgang beim Ablegen`, JSON.stringify([da, abgelegt, d.status, d.vorgang_id]));
+        if (d.vorgang_id) db.save('vorgaenge', { id: d.vorgang_id, status: 'erledigt' });
+      }
+    }
     const h2 = db.neuesObjekt({ bezeichnung: 'Zweithaus Birkenweg', art: 'miete', strasse: 'Birkenweg 2', plz: '10115', ort: 'Berlin' });
     const v1 = db.save('vorgaenge', { titel: 'Licht im ersten Haus', objekt_id: o, status: 'offen', prioritaet: 2 });
     const v2 = db.save('vorgaenge', { titel: 'Licht im zweiten Haus', objekt_id: h2, status: 'offen', prioritaet: 2 });

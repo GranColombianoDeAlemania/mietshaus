@@ -1,5 +1,6 @@
-// What usually comes next for a letter in the inbox: notice, case with deadline, answer, changed contact details.
-// Everything is filled in from the letter; nothing happens before the click (E-25).
+// What usually comes next for a paper in the inbox: the running task or project it belongs to, notice, case with deadline,
+// answer, changed contact details, the page where it is entered.
+// Everything is filled in from the paper; nothing happens before the click (E-25).
 import { useState } from 'react';
 import { call, datum, fehler, type Row } from '../api';
 import { useLoad } from '../useLoad';
@@ -35,6 +36,11 @@ export function Schritte(props: { dok: Row; werte: Row; sichern: () => Promise<b
     await call('save', 'personen', { id: werte.person_id, [x.feld]: x.neu });
     laden(); props.onGeaendert();
   });
+  // The house of the task or project comes along where the paper has none yet.
+  const zuordnen = (x: Row) => tun(async () => {
+    await call('dokumentSpeichern', { id: dok.id, [`${x.art}_id`]: x.id, ...(!werte.objekt_id && x.objekt_id ? { objekt_id: x.objekt_id } : {}) });
+    laden(); props.onGeaendert();
+  });
   const antworten = ANTWORTEN[werte.typ] ?? [];
   const schreiben = (vorlage: string) => tun(async () => {
     sessionStorage.setItem('briefAn', JSON.stringify([s.brief.an]));
@@ -44,6 +50,12 @@ export function Schritte(props: { dok: Row; werte: Row; sichern: () => Promise<b
   return (
     <div className="hinweisbox klein dok-schritte">
       <b>Nächste Schritte</b>
+      {s.laufend.map((x: Row) => (
+        <div key={x.art + x.id} className="dok-schritt">
+          <span>Gehört vermutlich {x.art === 'projekt' ? 'zum Projekt' : 'zum Vorgang'} <b>„{x.titel}“</b> ({x.grund}).</span>
+          <button disabled={arbeitet} onClick={() => zuordnen(x)}>Zuordnen</button>
+        </div>
+      ))}
       {s.daten.map((x: Row) => (
         <div key={x.feld} className="dok-schritt">
           <span>{FELD[x.feld]}: <s>{x.alt || 'leer'}</s> → <b>{x.neu}</b></span>
@@ -55,11 +67,12 @@ export function Schritte(props: { dok: Row; werte: Row; sichern: () => Promise<b
           const a = await call<Row>('vertragAkte', 'miete', s.kuendigung.vertrag_id);
           setKuendigung({ vertrag: a.vertrag, einheit: a.einheit });
         })}>Kündigung erfassen…</button>}
-        {s.vorgang.id
+        {s.weiter && <button disabled={arbeitet} onClick={() => tun(async () => navi.zu({ seite: s.weiter.seite, objektId: werte.objekt_id }))}>{s.weiter.text}…</button>}
+        {s.vorgang && (s.vorgang.id
           ? <button onClick={() => navi.zu({ vorgang: s.vorgang.id, objektId: werte.objekt_id } as Parameters<typeof navi.zu>[0])}>Vorgang öffnen</button>
           : <button disabled={arbeitet} title={`${s.vorgang.titel}${s.vorgang.faellig ? `, fällig am ${datum(s.vorgang.faellig)}` : ''}. Das Schreiben hängt daran.`}
             onClick={() => tun(async () => { await call('vorgangAusDokument', dok.id, s.vorgang); laden(); props.onGeaendert(); window.dispatchEvent(new Event('hv-daten')); })}>
-            Vorgang anlegen{s.vorgang.prioritaet === 1 ? ' (dringend)' : ''}{s.vorgang.faellig ? `, bis ${datum(s.vorgang.faellig)}` : ''}</button>}
+            Vorgang anlegen{s.vorgang.prioritaet === 1 ? ' (dringend)' : ''}{s.vorgang.faellig ? `, bis ${datum(s.vorgang.faellig)}` : ''}</button>)}
         {s.brief && antworten.map((v) => <button key={v} disabled={arbeitet} onClick={() => schreiben(v)}>{v.replace(/ \(§.*$/, '')}…</button>)}
       </div>
       {s.kuendigung?.erfasst && <span>Die Kündigung ist erfasst, das Mietverhältnis endet am {datum(s.kuendigung.erfasst)}. Dieses Schreiben kannst du ablegen.</span>}

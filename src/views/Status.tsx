@@ -1,7 +1,7 @@
 // Status of the program: version and updates, space, backups (with the monthly restore test) and signed-in devices.
 import { useState } from 'react';
 import * as I from 'lucide-react';
-import { fehler, type Row } from '../api';
+import { call, fehler, type Row } from '../api';
 import { anfrage } from '../bruecke';
 import { useLoad } from '../useLoad';
 import { bestaetigen } from '../frage';
@@ -23,6 +23,7 @@ function Zeile(props: { ok: boolean | null; titel: string; children: React.React
 export function Status() {
   const [s, reload] = useLoad<Row>(() => anfrage('/api/systemstatus').then((r) => r.json()), []);
   const [laeuft, setLaeuft] = useState('');
+  const [guete, setGuete] = useState<Row | null>(null);
   const tun = async (was: string, fn: () => Promise<unknown>) => {
     setLaeuft(was);
     try { await fn(); reload(); } catch (e) { fehler(e); } finally { setLaeuft(''); }
@@ -54,10 +55,17 @@ export function Status() {
           {s.platz ? <>{groesse(s.platz.frei)} frei von {groesse(s.platz.gesamt)}</> : 'unbekannt'} · Datenbank {groesse(s.datenbank.bytes)} · {s.dokumente.anzahl} Dokumentdateien, {groesse(s.dokumente.bytes)}
         </Zeile>
         <Zeile ok={s.analyse === 0} titel="Texterkennung">{s.analyse ? `${s.analyse} Dokument(e) werden noch gelesen.` : 'Alle Dokumente gelesen.'}</Zeile>
+        <Zeile ok={null} titel="Einordnung neuer Unterlagen">
+          {!guete ? 'Mietshaus lernt aus dem, was du ablegst. Die Prüfung liest deine letzten Ablagen, als wären sie neu, und vergleicht. Geändert wird nichts.'
+            : !guete.anzahl ? 'Noch keine abgelegten Unterlagen mit Text.'
+              : <>Letzte {guete.anzahl} Ablagen: Art richtig bei {guete.gelernt.typ} (nur mit festen Regeln {guete.regeln.typ}) · Haus richtig bei {guete.gelernt.haus} von {guete.mit_haus} (vorher {guete.regeln.haus})
+                {' '}· falsches Haus bei {guete.gelernt.falsches_haus} (vorher {guete.regeln.falsches_haus}). Der Rest blieb offen.</>}
+        </Zeile>
       </ul>
       <div className="buttons">
         <button disabled={!!laeuft} onClick={() => tun('sichern', () => anfrage('/api/jetzt-sichern', { json: {} }))}>{laeuft === 'sichern' ? 'Sichert …' : 'Jetzt sichern'}</button>
         <button disabled={!!laeuft} onClick={() => tun('test', () => anfrage('/api/sicherungstest', { json: {} }))}>{laeuft === 'test' ? 'Testet …' : 'Sicherung jetzt testen'}</button>
+        <button disabled={!!laeuft} onClick={() => tun('guete', async () => setGuete(await call('einordnungGuete')))}>{laeuft === 'guete' ? 'Prüft …' : 'Einordnung prüfen'}</button>
       </div>
       <p className="klein hinweis">Diese Sicherungen liegen auf demselben Gerät{s.modus === 'server' ? ' (der Synology)' : ''}. Gegen einen Ausfall hilft nur eine Kopie woanders – auf der Synology mit Hyper Backup.</p>
 

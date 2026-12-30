@@ -426,3 +426,16 @@ Von mir festgelegt:
 - „Einordnung von Claude“ steht bei Titeln, Arten und Zuordnungen, die nicht wörtlich in der Unterlage stehen müssen.
 - Nach dem Update liest Mietshaus einmal nach: Office-Dateien ohne Text und PDFs mit einer Seite ohne Text, nur im Postfach. Handeingaben bleiben.
 - Mitgeliefert werden die Entschlüssler aus dem vorhandenen pdfjs-dist, keine neue Abhängigkeit.
+
+## E-43 · Mehrere Unterlagen gleichzeitig lesen (2026-12-30, Wunsch des Eigentümers)
+- Der Server liest so viele Dokumente und Scanseiten gleichzeitig, wie Kerne und Speicher erlauben: ein Kern bleibt frei, 1,5 GB je Platz, 1 GB für den Server, höchstens vier. Mit `mem_limit: 1g` bleibt es bei einem.
+- Die mitgelieferte `compose.yaml` bleibt bei 1 GB, weil andere NAS weniger Speicher haben. Auf dem NAS des Eigentümers: 8 GB.
+- Gemessen auf dem Mac mit 6 erfundenen Scans zu je 4 Seiten: 87 s einzeln, 31 s mit drei, 25 s mit vier Plätzen; Speicherspitze 0,76, 1,26 und 1,44 GB. Auf dem NAS nicht gemessen.
+- Beleg: `scripts/lesetest.cjs`.
+
+## E-44 · Bessere Texterkennung und Lernen aus Ablagen (2026-12-30, Auftrag des Eigentümers)
+- **Lesen:** Bilder werden als Kopie aufbereitet (Schatten, Rauschen, Neigung), in einem eigenen Thread. Deutsche Sprachdaten aus `tesseract-ocr/tessdata` (15 MB, Apache 2.0) statt der kleinen Fassung. Gemessen an 15 erfundenen Seiten: 159 statt 117 von 160 Zahlen richtig.
+- **Einordnen:** Vergleich mit allen Ablagen (TF-IDF, die ähnlichsten stimmen ab) und Nummern, die immer zu einem Haus gehörten. Kein Sprachmodell, keine neue Abhängigkeit, nichts verlässt den Server. Erst ab 20 Ablagen, bei geteilten Stimmen bleibt das Feld offen.
+- **Anschriften:** Die Worte daneben entscheiden (Mietobjekt, Leistungsort … gegen Vermieter, Käufer …). Steht nur die Anschrift der Eigentümer da, wird kein Haus geraten.
+- Gemessen mit `scripts/ordnungstest.cjs` (erfundene, nach Vorlagen gebaute Unterlagen, leichter als echte): Haus 20 % → 100 %, falsches Haus 80 % → 0 %, Art 88 % → 100 % nach 160 Ablagen. Für echte Unterlagen gibt es „Einordnung prüfen“ auf der Statusseite.
+- **Abläufe:** `electron/ablauf.cjs` vergleicht eine Unterlage mit allen offenen Vorgängen und laufenden Projekten derselben Welt (Firma, Person, Wohnung, Betrag, Thema). Ein schwaches Zeichen allein genügt nicht. Höchstens drei Vorschläge mit Grund, zugeordnet wird nur per Klick. Für fünf weitere Arten führt ein Knopf zur passenden Seite; eingetragen wird dort von Hand.

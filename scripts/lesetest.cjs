@@ -73,6 +73,9 @@ const OFFICE = {
   'notiz.rtf': Buffer.from("{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\f0 K\\'fcndigung\\par zum 31.03.2027 \\u8364? 5\\par}", 'latin1'),
 };
 
+// A test that stops half-way must not look like a passed one.
+let zuEnde = false;
+process.on('exit', (c) => { if (!zuEnde && !c) { console.error('Lesetest: vorzeitig beendet.'); process.exitCode = 1; } });
 (async () => {
   for (const [name, daten] of Object.entries(SCANS)) {
     pruefe(`${name}: Seite für die Texterkennung`, await kasten((await pdfLesen(daten)).seiten[0].bild), [false, true, true]);
@@ -136,6 +139,51 @@ const OFFICE = {
     pruefe('Von Hand „Neu lesen“ füllt wie bisher', db.dokument(ids[0]).betrag_ct, 11900);
     await analyse.beenden(); raw.close();
   } finally { fs.rmSync(ordner, { recursive: true, force: true }); }
+  // Several papers and pages at once, as many as processor and memory allow (E-43).
+  const lese = require('../electron/analyse.cjs'), GB = 1024 ** 3;
+  pruefe('Plätze nach Kernen und Speicher', [[4, 1], [4, 8], [8, 8], [2, 8], [1, 16], [4, 2.6]].map(([k, g]) => lese.plaetze?.(k, g * GB)), [1, 3, 4, 1, 1, 1]);
+  const o2 = fs.mkdtempSync(path.join(os.tmpdir(), 'mietshaus-lesetest-'));
+  try {
+    const { createCanvas } = require('@napi-rs/canvas');
+    const woerter = ['Garage', 'Balkon', 'Keller', 'Heizung', 'Fenster', 'Treppe'];
+    woerter.forEach((w, i) => { const c = createCanvas(900, 300), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 300); g.fillStyle = '#000'; g.font = '80px Helvetica, Arial, sans-serif'; g.fillText(w, 60, 180); fs.writeFileSync(path.join(o2, `${i}.png`), c.toBuffer('image/png')); });
+    let offen = woerter.map((_, i) => ({ id: i, datei: `${i}.png` })), jetzt = 0, hoechstens = 0;
+    const begonnen = [], texte = {};
+    const db = { zuAnalysieren: () => offen, analyseBeginnen: (id) => { offen = offen.filter((d) => d.id !== id); begonnen.push(id); hoechstens = Math.max(hoechstens, ++jetzt); },
+      analyseSpeichern: (id, text) => { jetzt--; texte[id] = text.trim(); }, analyseFehler: (id, m) => { jetzt--; texte[id] = m; } };
+    const a = lese({ db, dokumentOrdner: () => o2, vorschauOrdner: () => o2, gleichzeitig: 3, cacheOrdner: path.join(o2, 'cache') });
+    const erste = a.warteschlange(); await Promise.all([erste, a.warteschlange()]);
+    pruefe('Drei gleichzeitig, nie mehr', hoechstens, 3);
+    pruefe('Jedes genau einmal', [...begonnen].sort(), [0, 1, 2, 3, 4, 5]);
+    pruefe('Jeder Text beim richtigen Dokument', woerter.map((_, i) => texte[i]), woerter);
+    await a.beenden();
+  } finally { fs.rmSync(o2, { recursive: true, force: true }); }
+  // A photo taken askew in the shade, sideways in the camera: read all the same, and each value marked where it stands (E-44).
+  const o3 = fs.mkdtempSync(path.join(os.tmpdir(), 'mietshaus-lesetest-'));
+  try {
+    const { createCanvas } = require('@napi-rs/canvas');
+    const zeilen = ['Musterwerke Ahornstadt GmbH', 'Rechnung Nr. 2025-0417', 'Rechnungsdatum 14.03.2025', 'Wartung der Heizung 189,50 €', 'Anfahrt pauschal 35,00 €', 'Gesamtbetrag 267,16 €', 'Kundennummer 80315', 'Zahlbar bis 28.03.2025'];
+    const B = 1240, H = 1000, WINKEL = -4, p = createCanvas(B, H), g = p.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, B, H); g.translate(B / 2, H / 2); g.rotate(WINKEL * Math.PI / 180); g.fillStyle = '#222'; g.font = '30px Helvetica, Arial, sans-serif';
+    zeilen.forEach((z, i) => g.fillText(z, 160 - B / 2, 170 + i * 80 - H / 2));
+    g.resetTransform();
+    let zufall = 7; const d = g.getImageData(0, 0, B, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < B; x++) { zufall = (zufall * 16807) % 2147483647; const l = 1 - 0.7 * Math.min(1, Math.max(0, x / B * 0.9 + y / H * 0.6 - 0.25)), i = (y * B + x) * 4; for (let k = 0; k < 3; k++) d.data[i + k] = d.data[i + k] * l + (zufall / 2147483647 - 0.5) * 36; }
+    g.putImageData(d, 0, 0);
+    // Stored lying on its side with the flag „turn right“ (EXIF 6), as phones do.
+    const quer = createCanvas(H, B), q = quer.getContext('2d'); q.translate(0, B); q.rotate(-Math.PI / 2); q.drawImage(p, 0, 0);
+    const jpg = quer.toBuffer('image/jpeg', 92), exif = Buffer.from('4578696600004d4d002a00000008000101120003000000010006000000000000', 'hex');
+    fs.writeFileSync(path.join(o3, 'foto.jpg'), Buffer.concat([jpg.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, exif.length + 2]), exif, jpg.subarray(2)]));
+    let offen = [{ id: 1, datei: 'foto.jpg' }], erg = null;
+    const a = lese({ db: { zuAnalysieren: () => offen, analyseBeginnen: () => { offen = []; }, analyseSpeichern: (...x) => { erg = x; }, analyseFehler: (id, m) => { erg = [id, m]; } }, dokumentOrdner: () => o3, vorschauOrdner: () => o3 });
+    await a.warteschlange(); await a.beenden();
+    pruefe('Schiefes, schattiges Foto: alle Zeilen gelesen', zeilen.filter((z) => !String(erg[1]).includes(z)), []);
+    const s = (erg[7] ?? []).find((x) => x.t.includes('267,16'));
+    const wo = (x, y) => { const c = Math.cos(WINKEL * Math.PI / 180), n = Math.sin(WINKEL * Math.PI / 180); return [((x - B / 2) * c - (y - H / 2) * n + B / 2) / B, ((x - B / 2) * n + (y - H / 2) * c + H / 2) / H]; };
+    const [mx, my] = wo(300, 160 + 5 * 80);
+    pruefe('… und der Betrag an seiner Stelle im Original', !!s && mx > s.x && mx < s.x + s.b && my > s.y && my < s.y + s.h && s.h < 0.08);
+  } finally { fs.rmSync(o3, { recursive: true, force: true }); }
+  zuEnde = true;
   console.log(`Lesetest: ${gut} Prüfungen richtig, ${schlecht} falsch.`);
   process.exit(schlecht ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

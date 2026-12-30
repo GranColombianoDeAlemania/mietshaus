@@ -109,7 +109,7 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
   useEffect(() => {
     if (d) setF({ ...d, betrag: d.betrag_ct != null ? (d.betrag_ct / 100).toFixed(2).replace('.', ',') : '' });
     if (d) setW(belegWerte(d));
-  }, [d?.id, d?.analyse, d?.person_id]);
+  }, [d?.id, d?.analyse, d?.person_id, d?.vorgang_id, d?.projekt_id, d?.objekt_id]);
   const [einheiten] = useLoad<Row[]>(async () => (f?.objekt_id ? call('einheiten', f.objekt_id) : []), [f?.objekt_id]);
   // Open repairs of the house; the one this contractor works for is proposed, not chosen (E-28).
   const [aufgaben] = useLoad<Row[]>(async () => (f?.objekt_id ? call('schadenFuerDokument', props.id, f.objekt_id) : []), [props.id, f?.objekt_id, d?.vorgang_id]);
@@ -231,7 +231,7 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
               {!!f.vorgang_id && !aufgaben?.some((a) => a.id === f.vorgang_id) && <option value={f.vorgang_id}>zugeordnete Aufgabe</option>}
               {aufgaben?.map((a) => <option key={a.id} value={a.id}>{a.titel}</option>)}
             </select>
-            {!f.vorgang_id && aufgaben?.[0]?.passt && <span className="stelle-grund">Diese Firma arbeitet an „{aufgaben[0].titel}“. <button type="button" className="link" onClick={() => set('vorgang_id', aufgaben[0].id)}>Zuordnen</button></span>}
+            {!props.postfach && !f.vorgang_id && aufgaben?.[0]?.passt && <span className="stelle-grund">Diese Firma arbeitet an „{aufgaben[0].titel}“. <button type="button" className="link" onClick={() => set('vorgang_id', aufgaben[0].id)}>Zuordnen</button></span>}
           </label>
         )}
         <label {...feld('person_id', true)}>Person
