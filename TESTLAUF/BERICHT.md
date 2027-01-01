@@ -361,13 +361,13 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Tests:** Testlauf 1027, Rechentest 816, Server 305, Sicherung 43, Claude 89, Lesetest 19, FinTS 23, alle grün; Archivtest ohne Fehler. Klicktest in Auswahl: 149 Seiten, 68 Knöpfe, 8 Dialoge, 0 Fehler (vor dem Anheben der Version).
 - **Nicht geprüft:** die echten Scans und Office-Dateien aus dem Postfach, echtes iPhone mit Safari, fertig gepackte Mac-App und Server-Image.
 
-## Ideen aus Videos: Ablage prüfen, Titel, Knopf, Tabellen (E-45, 2027-01-01, nicht veröffentlicht)
+## Ideen aus Videos: Ablage prüfen, Titel, Knopf, Tabellen (E-45, 2027-01-01, veröffentlicht mit 0.44.0)
 - **Gebaut:** „Ablage prüfen“ im Archiv, sprechende Titel (`electron/titel.cjs`), Ziel am Knopf „Ablegen und weiter“, feste erste Spalte ab 801 Pixel.
 - **Nachgespielt** im echten Fenster (1360, 960, 900 und 390 Pixel, hell, dunkel, mit Glas) mit erfundenen Unterlagen. Dabei behoben: Knopfleiste klebte unter 1200 Pixel nicht, schwebendes Symbol lag über dem Knopf.
 - **Tests:** Testlauf 1027, Rechentest 816, Server 305, Sicherung 43, Claude 89, Lesetest 31, Ordnungstest 35, FinTS 23, alle grün; Archivtest ohne Fehler. Voller Klicktest: 149 Seiten, 1178 Knöpfe, 221 Dialoge, 0 Fehler.
 - **Nicht geprüft:** echte Unterlagen, echtes iPhone, Trefferquote im echten Archiv.
 
-## Zwei Erkennungen für Scans und Fotos (E-46, 2027-01-01, nicht veröffentlicht)
+## Zwei Erkennungen für Scans und Fotos (E-46, 2027-01-01, veröffentlicht mit 0.44.0)
 - **Gebaut:** `electron/paddle.cjs`, `electron/abgleich.cjs`, Markierung uneiniger Werte, Hinweis auf der Statusseite, Rauchtest des Server-Images liest mit PaddleOCR.
 - **Tests:** Testlauf 1027, Rechentest 816, Server 305, Sicherung 43, Claude 89, Lesetest 43, Ordnungstest 35, FinTS 23, alle grün. Archivtest und Update einer Datenbank von 0.43 ohne Fehler. Voller Klicktest: 149 Seiten, 1178 Knöpfe, 221 Dialoge, 0 Fehler. Gepackte Mac-App liest einen A4-Brief mit Kleingedrucktem vollständig.
 - **Nicht geprüft:** Server-Image (Docker lief auf dem Mac nicht; der Rauchtest läuft vor jeder Veröffentlichung bei GitHub), Geschwindigkeit auf dem NAS, echte Unterlagen, um 90° gedrehte Seiten.

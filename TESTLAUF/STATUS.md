@@ -30,7 +30,7 @@
 2. `plist` im Packwerkzeug beobachten (E-20)
 3. Mietrechtsreform nach der Verkündung bauen (E-24)
 
-## Stand 0.44.0 (2027-01-01, nicht veröffentlicht)
+## Stand 0.44.0 (2027-01-01, veröffentlicht mit 0.44.0)
 - E-45 gebaut, F-164 behoben. E-46 gebaut: PaddleOCR liest Scans und Fotos, Tesseract prüft mit.
 
 ## Zähler

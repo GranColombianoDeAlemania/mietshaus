@@ -1621,4 +1621,4 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ort:** scripts/rechentest.cjs, testlauf.cjs, servertest.cjs.
 - **Ablauf:** Die Beispieldaten gehören ins Jahr 2026. Seit dem 01.01.2027 sperrt Mietshaus Nachzahlungen für 2025 (§ 556 Abs. 3 BGB) und zählt Belegnummern für 2027; die Tests erwarteten den Stand von 2026. Auch am unveränderten Stand 0.43.2 nachgestellt.
 - **Fix:** gemeinsame Testuhr `scripts/uhr.cjs` (30.12.2026, für JavaScript und SQLite). Keine Erwartung geändert; nur „Rendite der letzten 2 Jahre“ fragt jetzt bis 2025 zurück. Anderer Tag: `TESTTAG=JJJJ-MM-TT`.
-- **Status:** behoben, noch nicht veröffentlicht.
+- **Status:** behoben, veröffentlicht mit 0.44.0.
