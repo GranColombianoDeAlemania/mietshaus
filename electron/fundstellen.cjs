@@ -1,6 +1,8 @@
 // Where in the document does a value stand? Looked up by the value itself (as printed: 09.12.2026, 9. Dezember 2026,
 // 1.840,20), so it also holds for values someone corrected. Returns per field { seite, zeile, wort, sicher, grund }:
 // the line and the words to mark in the original (src/Original.tsx), and why a value needs a second look.
+const { zahlen } = require('./abgleich.cjs');
+
 const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
 const muster = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -85,6 +87,10 @@ function fundstellen(text, d, gelesen = null) {
     out.objekt_id = { ...out.objekt_id, sicher: true, grund: 'Wie beim letzten Schreiben dieses Absenders korrigiert' };
   // Taken from similar filed papers: shown as a guess, with the reason.
   else if (gelesen?.warum?.objekt_id && d.objekt_id === gelesen.gesetzt?.objekt_id) out.objekt_id = { ...out.objekt_id, sicher: false, grund: gelesen.warum.objekt_id };
+  // The two readers of a scan saw different digits here (abgleich.cjs).
+  const uneinig = new Set(gelesen?.zweifel);
+  if (uneinig.size) for (const k of ['datum', 'betrag', 'faellig', 'iban', 'rechnungsnr'])
+    if (zahlen(out[k]?.wort ?? '').some((z) => uneinig.has(z))) out[k] = { ...out[k], sicher: false, grund: 'Schlecht lesbar, mit dem Original vergleichen' };
   // E-invoice data is exact, whatever the visible page says.
   if (exakt) for (const k of ['datum', 'betrag', 'faellig', 'iban', 'rechnungsnr', 'typ']) if (out[k]) { out[k].sicher = true; delete out[k].grund; }
   return out;

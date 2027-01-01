@@ -30,5 +30,8 @@
 2. `plist` im Packwerkzeug beobachten (E-20)
 3. Mietrechtsreform nach der Verkündung bauen (E-24)
 
+## Stand 0.44.0 (2027-01-01, nicht veröffentlicht)
+- E-45 gebaut, F-164 behoben. E-46 gebaut: PaddleOCR liest Scans und Fotos, Tesseract prüft mit.
+
 ## Zähler
 - Funde: 156 (kritisch 0, hoch 28, mittel 70, niedrig 58) · behoben: 155 (F-069 teilweise) · entfällt: 1 (F-053) · offen: 0 · Runde 1: 29 Backlog-Punkte erledigt · Runde 2: 8 Perspektiven erledigt (Stichtage, Rollen, Nebenläufigkeit, Mutationsprüfung, Wiedervorlage, Ablauf Miete, Hintergrundjobs, Ablauf WEG)

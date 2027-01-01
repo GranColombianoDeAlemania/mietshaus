@@ -11,7 +11,7 @@ aufraeumen() { docker logs mietshaus-rauch 2>&1 | tail -40 || true; docker rm -f
 trap aufraeumen EXIT
 
 docker run -d --name mietshaus-rauch --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-  --memory 1g --pids-limit 256 -v "$DATEN:/daten" -p 127.0.0.1:18080:8080 "$BILD" >/dev/null
+  --memory 2g --pids-limit 256 -v "$DATEN:/daten" -p 127.0.0.1:18080:8080 "$BILD" >/dev/null
 
 for i in $(seq 1 60); do curl -fsS "$URL/api/status" >/dev/null 2>&1 && break; sleep 1; done
 curl -fsS "$URL/api/status" | grep -q '"einrichtung":true'
@@ -38,6 +38,11 @@ for i in $(seq 1 90); do
 done
 echo "$DOK" | grep -q '"betrag_ct":4890' || { echo "OCR fehlgeschlagen: $DOK"; exit 1; }
 echo "OCR ok"
+# PaddleOCR reads along: its own process starts in the locked-down container and knows the amount.
+docker exec mietshaus-rauch node -e "
+  const p = require('/app/electron/paddle.cjs')({ ordner: '/app/resources/tessdata/paddle' });
+  p.lesen(require('fs').readFileSync('/daten/dokumente/' + require('fs').readdirSync('/daten/dokumente').find((x) => x.endsWith('.png')))).then((z) => { p.beenden();
+    if (!z.some((x) => x.text.includes('48,90'))) throw new Error(JSON.stringify(z.map((x) => x.text))); console.log('PaddleOCR ok'); })"
 
 # The same receipt as a scanned PDF: read in a process of its own (F-151), which has to start in the locked-down container.
 ID=$(curl -fsS -b "$KEKS" -H 'X-Mietshaus: 1' -H 'Content-Type: application/octet-stream' --data-binary @scripts/testdaten/beleg-scan.pdf \

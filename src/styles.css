@@ -265,6 +265,17 @@ thead tr:first-child th:first-child { border-top-left-radius: var(--radius); }
 thead tr:first-child th:last-child { border-top-right-radius: var(--radius); }
 tbody tr:hover td { background: var(--hover); }
 tfoot td { font-weight: 600; border-top: 1px solid var(--line-stark); }
+/* Wide tables on a computer: the first column stays while the rest moves sideways (on the phone nothing moves, E-45).
+   :where keeps the background weaker than every hover and selection colour. */
+@media (min-width: 801px) {
+  .scroll-x > table > * > tr > :first-child:not([colspan]) { position: sticky; left: 0; z-index: 1; }
+  .scroll-x > table > thead > tr > :first-child:not([colspan]) { z-index: 2; }
+  :where(.scroll-x > table > * > tr > :first-child:not([colspan])) { background: var(--panel); }
+}
+@media (min-width: 801px) and (max-width: 1000px) {
+  main table:not(.kompakt):not(.positionen) > * > tr > :first-child:not([colspan]) { position: sticky; left: 0; z-index: 1; }
+  :where(main table:not(.kompakt):not(.positionen) > * > tr > :first-child:not([colspan])) { background: var(--panel); }
+}
 tr.inaktiv, tr.vergangen { color: var(--muted); }
 tr.inaktiv td, tr.vergangen td { font-style: italic; }
 tr.zwischen td { background: var(--hover); font-weight: 600; }
@@ -1364,6 +1375,13 @@ ul.bon-liste li.bon-gesamt { font-weight: 600; border-bottom: 0; }
 /* ---------- inbox as work basket ---------- */
 .postfach-detail { display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 14px; height: calc(100vh - 230px); min-height: 420px; }
 .postfach-detail .dokformular { overflow-y: auto; }
+/* The buttons stay in view while the form scrolls; the filing button says where the paper goes (E-45). */
+.dok-fuss { position: sticky; bottom: -12px; z-index: 3; margin: 18px -14px -12px; padding: 10px 14px 12px; background: var(--panel); border-top: 1px solid var(--line); }
+@media (min-width: 801px) { body:has(.jago-schwebend) main .dok-fuss { padding-right: 78px; } } /* room for the floating dog */
+button.links { text-align: left; }
+.buttons.eng { margin-top: 0; }
+.knopf-ziel { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--klein-3); font-weight: 400; }
+button:has(> .knopf-ziel) { height: auto; text-align: center; line-height: 1.3; flex-direction: column; }
 .korb-alle { padding: 8px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }
 /* the box sits in a label whose padding is part of the tap area */
 .korb-haken { padding: 12px 0 0 10px; flex: none; cursor: pointer; }
@@ -1384,6 +1402,9 @@ ul.bon-liste li.bon-gesamt { font-weight: 600; border-bottom: 0; }
 @media (max-width: 1200px) {
   .postfach-detail:not(.orig-gross) { grid-template-columns: minmax(0, 1fr); height: auto; }
   .postfach-detail:not(.orig-gross) .original { height: 48dvh; min-height: 260px; }
+  /* Here the page scrolls, not the form: only then the buttons can stay at the bottom of the window. */
+  .postfach-detail:not(.orig-gross) .dokformular { overflow: visible; }
+  .postfach-detail:not(.orig-gross) .dok-fuss { bottom: 0; }
   .vergleich .postfach-detail:not(.orig-gross) .original { height: 36dvh; position: sticky; top: 8px; z-index: 2; }
 }
 /* ---------- original beside the form ---------- */

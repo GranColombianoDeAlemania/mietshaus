@@ -1,5 +1,6 @@
 // File intake and text recognition for the document archive, in plain Node (Mac app and server alike).
-// PDFs are read with pdf.js (pdf.cjs, scans rendered as images); images and scanned pages go through Tesseract OCR.
+// PDFs are read with pdf.js (pdf.cjs, scans rendered as images); images and scanned pages are read by PaddleOCR and
+// Tesseract, which check each other (E-46).
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -11,6 +12,8 @@ const { pdfGetrenntLesen } = require('./pdfprozess.cjs');
 const { unterlagenArt } = require('./stammdatenlesen.cjs');
 const bildmasse = require('./bildmasse.cjs');
 const bereit = require('./bildaufbereiten.cjs');
+const paddle = require('./paddle.cjs');
+const { abgleich } = require('./abgleich.cjs');
 
 const BILDER = new Set(['.png', '.jpg', '.jpeg', '.tif', '.tiff', '.bmp', '.webp', '.gif']);
 const TEXT = new Set(['.txt', '.csv', '.md', '.xml', '.json', '.eml', '.html', '.htm']);
@@ -34,14 +37,18 @@ const htmlText = (h) => h.replace(/<!--[\s\S]*?-->/g, '').replace(/<(style|scrip
   .replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
 // How many papers are read at once: a processor core each, one stays free for whoever works in the app. Each may take
-// 1.5 GB (a scan of 50 pages is drawn in one go), and 1 GB is kept for the server itself. Never more than four.
-const JE_PLATZ = 1.5 * 1024 ** 3, FUER_SERVER = 1024 ** 3;
+// 1.5 GB (a scan of 50 pages is drawn in one go), and 2 GB are kept for the server itself and PaddleOCR. Never more than four.
+const GB = 1024 ** 3, JE_PLATZ = 1.5 * GB, FUER_SERVER = 2 * GB;
 const plaetze = (kerne, speicher) => Math.max(1, Math.min(4, kerne - 1, Math.floor((speicher - FUER_SERVER) / JE_PLATZ)));
 // The memory this server may use: its container's limit (mem_limit), or all there is.
-const plaetzeHier = () => plaetze(os.availableParallelism(), Math.min(os.totalmem(), process.constrainedMemory() || Infinity));
+const speicherHier = () => Math.min(os.totalmem(), process.constrainedMemory() || Infinity);
+const plaetzeHier = () => plaetze(os.availableParallelism(), speicherHier());
+// PaddleOCR takes up to 0.9 GB more: with less than 2 GB Tesseract reads alone, as before.
+const mitPaddle = (speicher = speicherHier()) => speicher >= 2 * GB;
 
 module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig, tessdata = path.join(__dirname, '..', 'resources', 'tessdata'),
-  cacheOrdner = path.join(os.tmpdir(), 'mietshaus-ocr'), gleichzeitig = 1 }) {
+  cacheOrdner = path.join(os.tmpdir(), 'mietshaus-ocr'), gleichzeitig = 1, paddleOrdner = path.join(tessdata, 'paddle') }) {
+  const zweiter = mitPaddle() ? paddle({ ordner: paddleOrdner }) : null;
   // Documents left 'läuft' by a process that ended mid-read are not read again on their own (F-062).
   try { db.analyseAbgebrochen?.(); db.nachlesen?.(); } catch (e) { console.error('Analyse', e); }
 
@@ -85,7 +92,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
     }
   }
 
-  async function ocr(bild) {
+  async function tesseract(bild) {
     const platz = await holen();
     let data, a;
     try {
@@ -101,6 +108,14 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
       if (t) zeilen.push({ text: t, y: l.bbox.y0, hoehe: l.bbox.y1 - l.bbox.y0, links: l.bbox.x0, rechts: l.bbox.x1, ...(a ? { ort: bereit.zurueck(l.bbox, a) } : {}) });
     }
     return { text: data.text ?? '', zeilen };
+  }
+
+  // Both read the page at the same time. PaddleOCR reads poor scans far better; without it Tesseract's reading counts.
+  async function ocr(bild) {
+    const [t, p] = await Promise.all([tesseract(bild), zweiter?.lesen(bild).catch((e) => { console.error('PaddleOCR', e.message); return null; })]);
+    if (!p?.length) return { ...t, zweifel: [] };
+    const { zeilen, zweifel } = abgleich(p, t.text);
+    return { text: zeilen.map((z) => z.text).join('\n'), zeilen, zweifel };
   }
 
   // The lines of a scanned page as shares of its size (0–1), to mark a value in the original at any zoom.
@@ -120,7 +135,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
       const unterlage = !!unterlagenArt(r.seiten.map((s) => s.text).join('\n\f\n'));
       let ocrNoetig = false;
       let layout = null;
-      const stellen = [];
+      const stellen = [], zweifel = [];
       const seiten = [];
       // The scanned pages go to whoever is free; they are put together below in their order.
       const gelesen = new Map(r.seiten.filter((s) => s.bild).map((s) => [s, ocr(s.bild)]));
@@ -135,6 +150,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
           const o = await gelesen.get(s);
           if (!seiten.length) layout = o.zeilen;
           stellen.push(...stellenVon(png, o.zeilen, s.nr));
+          zweifel.push(...o.zweifel);
           seiten.push(o.text);
         } else seiten.push((unterlage || s.formular) && s.lage ? s.lage : s.text);
       }
@@ -142,7 +158,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
       const e = r.xml ? erechnung.lesen(r.xml) : null;
       // Scanned pages past the OCR limit are named in the text, so a search does not silently miss them.
       const rest = r.ohneOcr ? `\n\f\n[${r.ohneOcr} weitere gescannte Seite(n) ohne Texterkennung – nur die ersten Seiten werden gelesen.]` : '';
-      return { text: seiten.join('\n\f\n') + rest + (e ? `\n\f\n${erechnung.alsText(e)}` : ''), seiten: r.seiten.length, ocr: ocrNoetig, erechnung: e, layout, stellen };
+      return { text: seiten.join('\n\f\n') + rest + (e ? `\n\f\n${erechnung.alsText(e)}` : ''), seiten: r.seiten.length, ocr: ocrNoetig, erechnung: e, layout, stellen, zweifel };
     }
     if (BILDER.has(ext)) {
       const bild = fs.readFileSync(voll);
@@ -150,7 +166,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
       const o = await ocr(bild);
       // A photo with a rotation flag that could not be prepared is read as stored: its places would not fit.
       const gedreht = await require('exifr').orientation(bild).catch(() => 1);
-      return { text: o.text, seiten: 1, ocr: true, layout: o.zeilen, foto: await fotoDaten(bild), stellen: (gedreht ?? 1) === 1 || o.zeilen.some((z) => z.ort) ? stellenVon(bild, o.zeilen, 1) : null };
+      return { text: o.text, seiten: 1, ocr: true, layout: o.zeilen, zweifel: o.zweifel, foto: await fotoDaten(bild), stellen: (gedreht ?? 1) === 1 || o.zeilen.some((z) => z.ort) ? stellenVon(bild, o.zeilen, 1) : null };
     }
     if (ext === '.xml') {
       const xml = fs.readFileSync(voll, 'utf8');
@@ -179,7 +195,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
         try {
           db.analyseBeginnen?.(d.id);
           const r = await lesen(d.datei);
-          db.analyseSpeichern(d.id, r.text, r.seiten, r.ocr, r.erechnung ?? null, r.layout ?? null, r.foto ?? null, r.stellen ?? null);
+          db.analyseSpeichern(d.id, r.text, r.seiten, r.ocr, r.erechnung ?? null, r.layout ?? null, r.foto ?? null, r.stellen ?? null, r.zweifel ?? []);
         } catch (e) {
           db.analyseFehler(d.id, String(e?.message ?? e));
         }
@@ -279,6 +295,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
       setImmediate(warteschlange);
     },
     beenden: async () => {
+      zweiter?.beenden();
       for (const p of erkenner) await p.w.then((w) => w.terminate(), () => {});
       if (ziffernWorker) await ziffernWorker.terminate();
     },
@@ -288,6 +305,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
 module.exports.htmlText = htmlText;
 module.exports.plaetze = plaetze;
 module.exports.plaetzeHier = plaetzeHier;
+module.exports.mitPaddle = mitPaddle;
 module.exports.heicZuJpeg = (...a) => heicZuJpeg(...a);
 
 // HEIC/HEIF → JPEG, or null when it cannot be converted (the file is then kept as it is).

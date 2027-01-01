@@ -439,3 +439,19 @@ Von mir festgelegt:
 - **Anschriften:** Die Worte daneben entscheiden (Mietobjekt, Leistungsort … gegen Vermieter, Käufer …). Steht nur die Anschrift der Eigentümer da, wird kein Haus geraten.
 - Gemessen mit `scripts/ordnungstest.cjs` (erfundene, nach Vorlagen gebaute Unterlagen, leichter als echte): Haus 20 % → 100 %, falsches Haus 80 % → 0 %, Art 88 % → 100 % nach 160 Ablagen. Für echte Unterlagen gibt es „Einordnung prüfen“ auf der Statusseite.
 - **Abläufe:** `electron/ablauf.cjs` vergleicht eine Unterlage mit allen offenen Vorgängen und laufenden Projekten derselben Welt (Firma, Person, Wohnung, Betrag, Thema). Ein schwaches Zeichen allein genügt nicht. Höchstens drei Vorschläge mit Grund, zugeordnet wird nur per Klick. Für fünf weitere Arten führt ein Knopf zur passenden Seite; eingetragen wird dort von Hand.
+
+## E-45 · Ideen aus Videos (2027-01-01, Auswahl des Eigentümers)
+- **Quelle:** zwei Gestaltungsvideos (uxpeak) und vier weitere (NN/g, immocloud, cloudstrive, WEGDigital). Gelesen wurden die Texte, nicht die Bilder. Nicht übernommen: Verlustangst, Countdown, Belohnungen (Verkaufstricks).
+- **Ablage prüfen:** vergleicht jede abgelegte Unterlage mit allen anderen. Es zählt zuerst die Anschrift im Text, dann Vertrags-, Zähler- und Aktennummern (klare Mehrheit: mindestens 3 und dreimal so viele wie der Rest), dann Ähnlichkeit. Steht die Anschrift des eigenen Hauses im Text, wird nichts gemeldet. Verschoben wird nur per Klick; gebuchte Belege nicht, weil die Buchung zu den Konten des Hauses gehört. „Stimmt so“ gilt, solange die Unterlage bei diesem Haus bleibt.
+- **Titel:** nur Namen von Scanner, Kamera oder Download werden ersetzt. Ein Titel von Mietshaus folgt einer Korrektur von Art, Absender oder Datum, ein selbst geschriebener nie. Früher Gelesenes bekommt nur einen Vorschlag.
+- **Knopf und Tabellen:** Ziel am Knopf „Ablegen und weiter“, Knopfleiste bleibt sichtbar; erste Spalte bleibt ab 801 Pixel Breite stehen.
+- Gemessen mit `scripts/ordnungstest.cjs`: 10 von 10 absichtlich falsch abgelegten Unterlagen gefunden, kein Fehlalarm (erfundene Unterlagen, leichter als echte).
+
+## E-46 · Zwei Erkennungen für Scans und Fotos (2027-01-01, Auftrag des Eigentümers)
+- **PaddleOCR** (PP-OCRv6 small, Apache 2.0, 31 MB, `resources/tessdata/paddle`, Herkunft und Prüfsummen dort) liest, **Tesseract** liest dieselbe Seite zur Kontrolle. Läuft mit dem vorhandenen `onnxruntime-node`, keine neue Abhängigkeit. Immich selbst wird nicht verwendet, kein Code daraus übernommen.
+- **Abgleich** (`electron/abgleich.cjs`): Gleiche Ziffern, andere Zeichensetzung: Die Schreibweise als Betrag oder Datum gilt. Andere Ziffern: PaddleOCR gilt, der Wert bekommt am Feld „Bitte prüfen“.
+- **Eigener Prozess**, eine Seite zur Zeit, endet nach einer Minute ohne Arbeit. Fällt er aus, gilt Tesseract allein wie bisher.
+- **Speicher:** bis 0,9 GB. Unter 2 GB (ausgelieferte `compose.yaml`: 1 GB, unverändert wegen kleiner NAS) bleibt PaddleOCR aus, die Statusseite sagt es. Für den Server sind jetzt 2 statt 1 GB zurückgelegt: zwei Unterlagen gleichzeitig ab 5 GB, vier weiterhin ab 8 GB.
+- **Gemessen** über den echten Leseweg, 55 erfundene Seiten in 11 Arten: Zahlen richtig 591 → 701 von 737, falsche 111 → 15, davon 12 zum Prüfen markiert; 64 richtige Zahlen werden ebenfalls markiert. Saubere Scans unverändert fehlerfrei.
+- Schon Gelesenes wird nicht von selbst neu gelesen; „Neu lesen“ nimmt die neue Erkennung.
+- Beleg: `scripts/lesetest.cjs`, 7 Prüfungen vorher rot.

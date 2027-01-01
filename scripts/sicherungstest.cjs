@@ -3,6 +3,7 @@
 // rotation of the automatic backups.
 // Run: ELECTRON_RUN_AS_NODE=1 npx electron scripts/sicherungstest.cjs
 //   The old database is scripts/testdaten/mietshaus-0.9.0.sqlite, made with version 0.9.0 (object „Altbau 3“).
+require('./uhr.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

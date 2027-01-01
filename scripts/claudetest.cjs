@@ -1,6 +1,7 @@
 // Test of Claude's proposals and of undoing changes: talks to the real MCP server (electron/mcp.cjs) over stdio like
 // Claude Desktop does, accepts and rejects proposals through the app's API and undoes entries of the change log.
 // Run: ELECTRON_RUN_AS_NODE=1 npx electron scripts/claudetest.cjs
+require('./uhr.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

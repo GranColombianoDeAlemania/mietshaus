@@ -2,6 +2,7 @@
 // requests, live events, upload and analysis of an e-invoice, documents only for logged-in users, backup and restore in
 // two steps, and the local mode with its token.
 // Run: ELECTRON_RUN_AS_NODE=1 npx electron scripts/servertest.cjs
+require('./uhr.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

@@ -2,6 +2,7 @@ const { extname } = require('node:path');
 const ortszeit = require('./zeit.cjs');
 const belege = require('./belege.cjs');
 const brief = require('./briefart.cjs');
+const { vomGeraet, titelVorschlag } = require('./titel.cjs');
 const einordnung = require('./einordnung.cjs');
 const ablauf = require('./ablauf.cjs');
 const { fundstellen } = require('./fundstellen.cjs');
@@ -378,6 +379,17 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
   // The links of a document (new values over the stored ones) must lie in one world, and a new or changed link in the
   // world being worked in; so must the document itself.
   const VERWEISE = [['objekt', 'objekt_id'], ['einheit', 'einheit_id'], ['projekt', 'projekt_id'], ['vorgang', 'vorgang_id'], ['buchung', 'buchung_id']];
+  // Papers still named by a device get a proposal the form offers.
+  const mitTitel = (d) => (d && d.typ !== 'Foto' && vomGeraet(d.titel, d.name) ? { ...d, titel_vorschlag: titelVorschlag(d) } : d);
+
+  // A title Mietshaus made follows a corrected kind, sender or date; one written by hand never changes.
+  function titelFolgt(id, vorher) {
+    const d = get('SELECT titel, typ, absender, datum FROM dokumente WHERE id = ?', id);
+    if (!d?.titel || d.titel !== vorher?.titel || d.titel !== titelVorschlag(vorher)) return;
+    const neu = titelVorschlag(d);
+    if (neu && neu !== d.titel) db.prepare('UPDATE dokumente SET titel = ? WHERE id = ?').run(neu, id);
+  }
+
   function weltPruefen(id, werte = {}) {
     if (id) wl.zugriff('dokument', id);
     const alt = id ? get('SELECT objekt_id, einheit_id, projekt_id, vorgang_id, buchung_id FROM dokumente WHERE id = ?', id) ?? {} : {};
@@ -490,9 +502,40 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       return { anzahl: liste.length, mit_haus: liste.filter((d) => d.objekt_id != null).length, regeln, gelernt };
     },
 
+    // Filed papers that look as if they belonged to another house, a few at a time (nach: the last id seen). Each is compared
+    // with all others, without itself. Nothing is moved: the user decides, and „Stimmt so“ is kept for this house (E-45).
+    ablagePruefen: (nach = 0, anzahl = 50) => {
+      const liste = all(`SELECT d.id, d.titel, d.name, d.datei, d.typ, d.datum, d.absender, d.objekt_id, d.buchung_id, d.text, o.bezeichnung AS objekt, o.art
+        FROM dokumente d JOIN objekte o ON o.id = d.objekt_id
+        WHERE d.id > ? AND d.status = 'abgelegt' AND coalesce(d.typ, '') <> 'Foto' AND length(coalesce(d.text, '')) >= 40
+          AND json_extract(d.gelesen, '$.ablage_ok') IS NOT d.objekt_id AND ${IN_WELT('d')} ORDER BY d.id LIMIT ?`, Number(nach) || 0, Math.min(100, Math.max(1, Number(anzahl) || 50)));
+      const zeilen = [];
+      for (const { text, name, art, ...d } of liste) {
+        const welt = art === 'gemischt' ? null : art === 'weg' ? 'weg' : 'privat';
+        const z = zuordnungVorschlagen(text, welt);
+        if (z.objekt_id === d.objekt_id && z.gewicht >= 0) continue; // its own address is on the paper
+        const wie = ordnung.vergleichen({ id: d.id, text, name, erlaubt: erlaubtIn(welt) });
+        // One other paper with the same number is word against word: either of the two may be the wrong one.
+        const nr = wie.nummer?.n >= 2 ? wie.nummer : ordnung.mehrheit({ id: d.id, text, erlaubt: erlaubtIn(welt) });
+        const v = z.objekt_id && z.gewicht >= 2 ? { objekt_id: z.objekt_id, grund: 'Im Text steht die Anschrift dieses Hauses' }
+          : nr ? { objekt_id: nr.objekt_id, grund: `Dieselbe Vertrags-, Zähler- oder Aktennummer wie ${nr.n} Unterlagen dieses Hauses` }
+            : wie.objekt ? { objekt_id: wie.objekt.wert, grund: `Sieht aus wie ${wie.objekt.n} andere Unterlagen dieses Hauses` } : null;
+        if (!v || v.objekt_id === d.objekt_id) continue;
+        zeilen.push({ ...d, grund: v.grund, vorschlag: { objekt_id: v.objekt_id, objekt: get('SELECT bezeichnung FROM objekte WHERE id = ?', v.objekt_id).bezeichnung } });
+      }
+      return { zeilen, geprueft: liste.length, weiter: liste.length ? liste.at(-1).id : null };
+    },
+    // „Stimmt so“: not asked again as long as the paper stays with this house.
+    ablageStimmt: (dokumentId) => {
+      wl.zugriff('dokument', dokumentId);
+      db.prepare(`UPDATE dokumente SET gelesen = json_set(coalesce(gelesen, '{}'), '$.ablage_ok', objekt_id) WHERE id = ?`).run(dokumentId);
+      return dokumentId;
+    },
+
     // Stores recognised text and fills empty fields from the rule-based extraction.
-    // stellen: the lines of scanned pages with their place, for marking a value in the original.
-    analyseSpeichern: (id, text, seiten, ocr, er = null, layout = null, foto = null, stellen = null) => tx(() => {
+    // stellen: the lines of scanned pages with their place, for marking a value in the original; zweifel: numbers the two
+    // readers of a scan did not agree on.
+    analyseSpeichern: (id, text, seiten, ocr, er = null, layout = null, foto = null, stellen = null, zweifel = []) => tx(() => {
       let d = get('SELECT * FROM dokumente WHERE id = ?', id);
       const nurText = JSON.parse(get(`SELECT wert FROM einstellungen WHERE schluessel = 'nur_text'`)?.wert ?? '[]');
       if (nurText.includes(id)) {
@@ -587,8 +630,8 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       const neu = { typ: f.typ ?? null, datum: f.datum ?? null, faellig: f.faellig ?? null, objekt_id: z.objekt_id ?? null, einheit_id: einheit, person_id: personId, absender: f.absender ?? null };
       const gesetzt = Object.fromEntries(Object.entries(neu).filter(([k, v]) => v != null && d?.[k] == null));
       const { art, ...b } = f.brief ?? {};
-      db.prepare('UPDATE dokumente SET einheit_id = coalesce(einheit_id, ?), layout = ?, gelesen = ? WHERE id = ?')
-        .run(einheit, stellen?.length ? JSON.stringify(stellen) : null, JSON.stringify({ ...roh, ...b, gesetzt, gelernt: Object.keys(gelerntes), ...(Object.keys(warum).length ? { warum } : {}) }), id);
+      db.prepare(`UPDATE dokumente SET einheit_id = coalesce(einheit_id, ?), layout = ?, gelesen = json_patch(?, json_object('ablage_ok', json_extract(gelesen, '$.ablage_ok'))) WHERE id = ?`)
+        .run(einheit, stellen?.length ? JSON.stringify(stellen) : null, JSON.stringify({ ...roh, ...b, gesetzt, gelernt: Object.keys(gelerntes), ...(Object.keys(warum).length ? { warum } : {}), ...(zweifel.length ? { zweifel: zweifel.slice(0, 500) } : {}) }), id);
       db.prepare(`UPDATE dokumente SET text = ?, seiten = ?, ocr = ?, analyse = 'fertig',
         typ = coalesce(typ, ?), betrag_ct = coalesce(betrag_ct, ?), datum = coalesce(datum, ?), faellig = coalesce(faellig, ?),
         absender = coalesce(absender, ?), rechnungsnr = coalesce(rechnungsnr, ?), iban = coalesce(iban, ?),
@@ -596,7 +639,10 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
         .run(text ?? '', seiten ?? null, ocr ? 1 : 0, f.typ ?? null, f.betrag_ct ?? null, f.datum ?? null, f.faellig ?? null,
           f.absender ?? null, f.rechnungsnr ?? null, f.iban ?? null, z.objekt_id ?? null, personId,
           belege.kurztext(r?.positionen), id);
-      if (d && !d.titel) db.prepare('UPDATE dokumente SET titel = ? WHERE id = ?').run(d.name ?? 'Dokument', id);
+      // Read afresh: a photo or an e-invoice got its own title above.
+      const jetzt = get('SELECT titel, name, typ, absender, datum FROM dokumente WHERE id = ?', id);
+      if (jetzt && !/^Foto vom /.test(jetzt.titel ?? '') && vomGeraet(jetzt.titel, jetzt.name)) db.prepare('UPDATE dokumente SET titel = ? WHERE id = ?')
+        .run(titelVorschlag(jetzt) ?? jetzt.titel ?? jetzt.name ?? 'Dokument', id);
       indexieren(id);
     }),
     // Which values of a document Mietshaus read by itself: they were empty before a reading and unchanged since (E-41).
@@ -679,10 +725,12 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       }
       // Filing: the other fields are stored first (a corrected invoice number counts), then a copy of a filed or booked
       // invoice is refused and the sender becomes a contact.
+      const vorher = get('SELECT titel, typ, absender, datum FROM dokumente WHERE id = ?', row.id);
       const ablegen = r.status === 'abgelegt' && get('SELECT status FROM dokumente WHERE id = ?', row.id)?.status !== 'abgelegt';
       const keys = cols.filter((c) => c in r && !(ablegen && c === 'status'));
       if (keys.length) db.prepare(`UPDATE dokumente SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)
         .run(...keys.map((k) => (r[k] === '' || r[k] === undefined ? null : r[k])), row.id);
+      titelFolgt(row.id, vorher);
       if (ablegen) {
         duplikatSperre(row.id);
         db.prepare(`UPDATE dokumente SET status = 'abgelegt' WHERE id = ?`).run(row.id);
@@ -704,11 +752,11 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       indexieren(id);
     },
 
-    dokument: (id) => wl.zugriff('dokument', id) ?? mitDuplikat(mitJson(get(`SELECT d.*, o.bezeichnung AS objekt, e.bezeichnung AS einheit, ${PERSON_NAME} AS person,
+    dokument: (id) => wl.zugriff('dokument', id) ?? mitTitel(mitDuplikat(mitJson(get(`SELECT d.*, o.bezeichnung AS objekt, e.bezeichnung AS einheit, ${PERSON_NAME} AS person,
         (SELECT b.soll_id FROM buchungen b WHERE b.id = d.buchung_id) AS buchung_konto_id, (SELECT b.datum FROM buchungen b WHERE b.id = d.buchung_id) AS buchung_datum,
         EXISTS (SELECT 1 FROM buchungen b WHERE b.storno_von = d.buchung_id) AS buchung_storniert, ${ZAHLWEG('d.buchung_id')} AS zahlweg, ${AUSZUG_AM('d.buchung_id')} AS auszug_am, ${UEBERWEISUNG_AM('d.id')} AS ueberweisung_am
       FROM dokumente d LEFT JOIN objekte o ON o.id = d.objekt_id LEFT JOIN einheiten e ON e.id = d.einheit_id
-      LEFT JOIN personen p ON p.id = d.person_id WHERE d.id = ?`, id))),
+      LEFT JOIN personen p ON p.id = d.person_id WHERE d.id = ?`, id)))),
 
     // Where the values of a document stand in its text, and which of them need a second look (electron/fundstellen.cjs).
     dokumentFundstellen: (dokumentId) => {
@@ -790,8 +838,10 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
           + 'Duplikat(e) einer Rechnung, die es schon gibt (gleiche Nummer, gleicher Betrag, gleicher Absender). Bitte abwählen oder löschen.');
       }
       for (const id of ids) {
+        const vorher = get('SELECT titel, typ, absender, datum FROM dokumente WHERE id = ?', id);
         if (keys.length) db.prepare(`UPDATE dokumente SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)
           .run(...keys.map((k) => (felder[k] === '' ? null : felder[k])), id);
+        titelFolgt(id, vorher);
         if (ablegen) { db.prepare(`UPDATE dokumente SET status = 'abgelegt' WHERE id = ?`).run(id); kontaktSicherstellen(id); }
         indexieren(id);
       }

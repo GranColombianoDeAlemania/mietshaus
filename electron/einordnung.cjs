@@ -119,6 +119,19 @@ module.exports = function einordnung({ all }) {
     }
     return aus;
   }
-  return { vergleichen };
+  // For papers already filed: the house where most of the others with the same number lie. Two wrong ones must not hide each
+  // other, so a clear majority is enough here (three at least, three times the rest) – it only leads to a question.
+  function mehrheit({ id, text, erlaubt = () => true }) {
+    aufbauen();
+    let best = null;
+    for (const n of nummern(text).keys()) {
+      const je = new Map();
+      for (const x of index.nr.get(n) ?? []) { const h = x === id ? null : merk.get(x).objekt_id; if (h != null) je.set(h, (je.get(h) ?? 0) + 1); }
+      const [erste, ...rest] = [...je].sort((a, b) => b[1] - a[1]);
+      if (erste && erste[1] >= 3 && erste[1] >= 3 * rest.reduce((s, x) => s + x[1], 0) && erlaubt(erste[0]) && erste[1] > (best?.n ?? 0)) best = { objekt_id: erste[0], n: erste[1] };
+    }
+    return best;
+  }
+  return { vergleichen, mehrheit };
 };
 module.exports.nummern = nummern;

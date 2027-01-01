@@ -2,6 +2,7 @@
 // opens and closes dialogs, writes the important letters and files and checks their content
 // (PDF text, SEPA XML against the ISO 20022 schemas, ZIP, CSV).
 // Run: npm run build && npx electron scripts/klicktest.cjs <outdir>   (XSD=<folder with pain.*.xsd> for the schema check)
+const { imFenster } = require('./uhr.cjs');
 const { app } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -63,6 +64,7 @@ app.whenReady().then(async () => {
   const js = (s) => win.webContents.executeJavaScript(s).catch((e) => { meldeFehler('Skript:', s.slice(0, 120), e.message); return null; });
   const stubs = `window.confirm = () => true; window.alert = (m) => console.log('ALERT: ' + m); window.prompt = () => null;
     window.hvTest = { bestaetigen: () => true, hinweis: (m) => console.log('ALERT: ' + m) }; true`;
+  await imFenster(win);
   await js(`localStorage.clear(); localStorage.setItem('thema', 'hell')`);
   await win.reload(); await wait(800); await js(stubs);
   const zu = async (ziel) => { await js(`window.dispatchEvent(new CustomEvent('hv-zu', { detail: ${JSON.stringify(ziel)} }))`); await wait(500); };
@@ -448,6 +450,9 @@ app.whenReady().then(async () => {
         const druecke = (t) => js(`(() => { const b = [...document.querySelectorAll('.dokformular button')].find((x) => x.textContent.trim().startsWith(${JSON.stringify(t)})); b?.click(); return !!b; })()`);
         await js(`(() => { const e = [...document.querySelectorAll('.postfach-korb *')].find((x) => !x.children.length && x.textContent.trim() === ${JSON.stringify(titel)}); (e?.closest('button, li, [role=button]') ?? e)?.click(); })()`); await wait(900);
         const da = await druecke(knopf); await wait(900);
+        // The button names kind and house, and stays in view however long the form is (E-45).
+        const ziel = await js(`(() => { const z = document.querySelector('.dokformular .knopf-ziel'); const r = z?.getBoundingClientRect(); return { text: z?.textContent ?? null, da: !!r && r.bottom <= innerHeight && r.top >= 0 }; })()`);
+        if (!ziel.text?.includes(' · ') || ziel.text.includes('ohne') || !ziel.da) meldeFehler('Postfach: Knopf zum Ablegen ohne Ziel oder nicht zu sehen', JSON.stringify(ziel));
         const abgelegt = await druecke('Ablegen und weiter'); await wait(900);
         const d = db.dokument(id);
         if (!da || !abgelegt || d.status !== 'abgelegt' || !d.vorgang_id || (id === re && d.vorgang_id !== vk)) meldeFehler(`Postfach: ${titel} verliert den Vorgang beim Ablegen`, JSON.stringify([da, abgelegt, d.status, d.vorgang_id]));
@@ -455,6 +460,23 @@ app.whenReady().then(async () => {
       }
     }
     const h2 = db.neuesObjekt({ bezeichnung: 'Zweithaus Birkenweg', art: 'miete', strasse: 'Birkenweg 2', plz: '10115', ort: 'Berlin' });
+    // A paper filed with the wrong house is found in the archive and moved only by the click (E-45).
+    {
+      const papier = (i, haus, nr) => { const { id } = db.dokumentNeu({ titel: `Ablage ${i}`, name: `Ablage ${i}.pdf`, datei: `ablage${i}.pdf`, groesse: 1, sha256: `ablage${i}` });
+        db.analyseSpeichern(id, `Stadtwerke Musterstadt\nVerbrauchsabrechnung Strom\nVertragskonto ${nr}\nVerbrauch ${1000 + i} kWh Arbeitspreis Grundpreis Abschlag`, 1, false);
+        db.dokumentSpeichern({ id, titel: `Ablage ${i}`, typ: 'Abrechnung', objekt_id: haus, status: 'abgelegt' }); return id; };
+      for (let i = 0; i < 24; i++) papier(i, i % 2 ? o : h2, i % 2 ? '2011112222' : '2033334444');
+      const daneben = papier(99, h2, '2011112222');
+      await win.reload(); await wait(1200); await js(stubs);
+      await zu({ seite: 'archiv', welt: 'privat' }); await wait(600);
+      const klick = (t, wo = '') => js(`(() => { const b = [...document.querySelectorAll('${wo} button')].find((x) => x.textContent.trim().startsWith(${JSON.stringify(t)})); b?.click(); return !!b; })()`);
+      await klick('Ablage prüfen', 'main'); await wait(1500);
+      const zeile = await js(`[...document.querySelectorAll('[role=dialog] tbody tr')].map((x) => x.textContent).filter((x) => x.includes('Ablage 99')).length`);
+      const vorher = db.dokument(daneben).objekt_id;
+      await js(`[...document.querySelectorAll('[role=dialog] tbody tr')].find((x) => x.textContent.includes('Ablage 99'))?.querySelector('td:last-child button')?.click()`); await wait(700);
+      if (zeile !== 1 || vorher !== h2 || db.dokument(daneben).objekt_id !== o) meldeFehler('Archiv: falsch Abgelegtes', JSON.stringify([zeile, vorher, db.dokument(daneben).objekt_id, o]));
+      await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await wait(300);
+    }
     const v1 = db.save('vorgaenge', { titel: 'Licht im ersten Haus', objekt_id: o, status: 'offen', prioritaet: 2 });
     const v2 = db.save('vorgaenge', { titel: 'Licht im zweiten Haus', objekt_id: h2, status: 'offen', prioritaet: 2 });
     void v1;

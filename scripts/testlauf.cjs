@@ -1,6 +1,7 @@
 // Test run (QA and subject review, from 2 December 2026): invariants with expected values worked out by hand – never
 // with the formula of the code under test. Every block names its backlog item (B-xx) and, for a finding, its id (F-xxx).
 // Run: ELECTRON_RUN_AS_NODE=1 npx electron scripts/testlauf.cjs
+require('./uhr.cjs');
 const { open, api, kontextSetzen } = require('../electron/db.cjs');
 
 let ok = 0, falsch = 0;

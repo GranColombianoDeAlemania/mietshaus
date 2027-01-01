@@ -1,5 +1,6 @@
 // Calculation test: builds a sample house with two years of data and recomputes every figure independently, to the cent.
 // Run: ELECTRON_RUN_AS_NODE=1 npx electron scripts/rechentest.cjs
+require('./uhr.cjs');
 const { open, api, kontextSetzen } = require('../electron/db.cjs');
 const kalender = require('../electron/kalender.cjs');
 
@@ -761,7 +762,7 @@ const wa = db.wegAbrechnung(w, '2025-01-01', '2025-12-31');
     [Math.round(300000 / 1.19) + Math.round(Math.round(150000 / 1.19) * a15), 300000 + Math.round(150000 * a15)]);
 
   // ----- N5: yield of the rented part, or as if the own flat were let at the comparative rent -----
-  const r25 = k.rendite(ko, 2).zeilen.find((z) => z.jahr === 2025);
+  const r25 = k.rendite(ko, new Date().getFullYear() - 2024).zeilen.find((z) => z.jahr === 2025);
   const kostenTeil = 300000 + Math.round(150000 * A7) + [120000, 240000, 120000, 96000].reduce((x, ct) => x + Math.round(ct * A7), 0) + Math.round(60000 * A7);
   gleich('N5 Kaltmiete und Umlagen 2025 (alles pünktlich bezahlt)', [r25.ist_kaltmiete_ct, r25.umlagen_ct],
     [12 * 60000 + 5 * 80000 + 5 * 96000 + 12 * 5000, 12 * 20000 + 5 * 25000 + 5 * 27000]);

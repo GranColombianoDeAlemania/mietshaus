@@ -5,7 +5,8 @@ async function unterschriftPruefen({ win, js, wait, zu, db, objekt, vertrag, mel
   const cdp = win.webContents.debugger;
   const id = db.uebergabeNeu({ einheit_id: db.get('mietverhaeltnisse', vertrag).einheit_id, vertrag_id: vertrag, art: 'einzug', datum: '2026-12-01' });
   win.setContentSize(375, 700); await wait(400);
-  cdp.attach('1.3');
+  const schonDa = cdp.isAttached(); // the click test's clock (uhr.cjs) uses it too
+  if (!schonDa) cdp.attach('1.3');
   await cdp.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
   const pruefe = (name, ok, ist) => { if (!ok) meldeFehler(`Unterschrift: ${name}`, JSON.stringify(ist)); };
   const feld = async (n = 0) => {
@@ -85,7 +86,7 @@ async function unterschriftPruefen({ win, js, wait, zu, db, objekt, vertrag, mel
   pruefe('ein Tippen setzt einen Punkt', !!(await tinte()));
 
   await cdp.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: false });
-  cdp.detach();
+  if (!schonDa) cdp.detach();
   await wait(300);
   await js(`window.hvTest = { ...(window.hvTest ?? {}), bestaetigen: () => true }; true`);
   await knopf('Schließen'); await wait(300);

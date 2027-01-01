@@ -200,7 +200,8 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
       {props.postfach && <Schritte dok={d} werte={f} sichern={() => speichern(undefined, false)} onGeaendert={ladeD} />}
       {artOffen && <p className="hinweisbox klein">Die Art dieses Schreibens ist nicht eindeutig. Bitte oben auswählen – oder in Claude Desktop, falls verbunden: „Lies das Dokument „{d.titel}“ im Mietshaus-Postfach und schlage Art und nächsten Schritt vor“. Erst dann geht der Text an Claude.</p>}
       <div className="maske zwei">
-        <label className="breit">Titel<input value={f.titel ?? ''} onChange={(e) => set('titel', e.target.value)} /></label>
+        <label className="breit">Titel<input value={f.titel ?? ''} onChange={(e) => set('titel', e.target.value)} />
+          {d.titel_vorschlag && f.titel === d.titel && <span className="klein">Vorschlag: <button type="button" className="link" onClick={() => set('titel', d.titel_vorschlag)}>{d.titel_vorschlag}</button></span>}</label>
         <label {...feld('typ')}>Dokumenttyp
           <select value={f.typ ?? ''} onChange={(e) => set('typ', e.target.value)}>
             <option value="">–</option>{typen?.map((t) => <option key={t}>{t}</option>)}
@@ -274,7 +275,7 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
         </p>
       )}
       {buchen && f.objekt_id && <Belegbuchung dok={{ ...d, ...f, betrag_ct: parseCent(f.betrag) }} onFertig={() => { setBuchen(false); ladeD(); props.onFertig(); }} onAbbruch={() => setBuchen(false)} />}
-      <div className="buttons">
+      <div className="buttons dok-fuss">
         <button onClick={async () => {
           const p = d.person_id ? await call<Row>('get', 'personen', d.person_id) : null;
           emailSchreiben({ an: p?.email ?? '', betreff: d.titel ?? '', dokumente: [{ id: d.id, titel: d.titel ?? d.name }], ablage: { objekt_id: d.objekt_id, person_id: d.person_id, einheit_id: d.einheit_id } });
@@ -284,7 +285,7 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
           <button disabled={!f.objekt_id || !parseCent(f.betrag) || !!kopie} title={kopie ? 'Duplikat – wird nicht doppelt gebucht' : !f.objekt_id ? 'Bitte zuerst ein Objekt wählen' : ''} onClick={async () => { if (await speichern(undefined, false)) setBuchen(true); }}>Buchen…</button>
         )}
         <button className="primary" disabled={!!kopie && props.postfach} title={kopie && props.postfach ? 'Duplikat – wird nicht doppelt abgelegt' : ''}
-          onClick={() => speichern(props.postfach ? 'abgelegt' : undefined)}>{props.postfach ? 'Ablegen und weiter' : 'Speichern'}</button>
+          onClick={() => speichern(props.postfach ? 'abgelegt' : undefined)}>{props.postfach ? <>Ablegen und weiter<span className="knopf-ziel">{[f.typ || 'ohne Art', objektListe.find((o) => o.id === f.objekt_id)?.bezeichnung ?? 'ohne Haus'].join(' · ')}</span></> : 'Speichern'}</button>
       </div>
     </div>
   );
@@ -560,6 +561,7 @@ export function Archiv(props: { objekte: Row[] }) {
   const [liste, reload] = useLoad<Row[]>(() => call('dokumentListe', { q, typ: typ || null, jahr: jahr || null, objekt_id: haus || null }),
     [q, typ, jahr, haus]);
   const [offen, setOffen] = useState<Row | null>(null);
+  const [pruefen, setPruefen] = useState(false);
   useEffect(() => { sessionStorage.removeItem('archivSuche'); }, []);
 
   return (
@@ -574,6 +576,7 @@ export function Archiv(props: { objekte: Row[] }) {
         <select aria-label="Jahr" value={jahr} onChange={(e) => setJahr(e.target.value)}><option value="">alle Jahre</option>{Array.from({ length: 12 }, (_, i) => diesesJahr() - i).map((j) => <option key={j}>{j}</option>)}</select>
         <span className="spacer" />
         <span className="hinweis klein">{liste?.length ?? 0} Treffer</span>
+        <button onClick={() => setPruefen(true)}>Ablage prüfen…</button>
         <button onClick={() => window.hv.dateienImportieren({ status: 'abgelegt', objekt_id: hausId }, { dokument: true }).then(reload, fehler)}>Direkt ablegen…</button>
       </div>
       <table>
@@ -603,7 +606,63 @@ export function Archiv(props: { objekte: Row[] }) {
           : 'Noch keine Dokumente abgelegt. Dateien einfach ins Fenster ziehen – auf eine Person, eine Einheit oder eine Buchung gezogen, landen sie gleich dort.'} />
       )}
       {offen && <DokumentDialog id={offen.id} datei={offen.datei} onClose={() => { setOffen(null); reload(); }} />}
+      {pruefen && <AblagePruefen onClose={() => { setPruefen(false); reload(); }} />}
     </section>
+  );
+}
+
+// Filed papers that look as if they belonged to another house (db: ablagePruefen). Looked through in small steps, so the
+// window stays usable; nothing moves without a click (E-45).
+function AblagePruefen(props: { onClose: () => void }) {
+  const [zeilen, setZeilen] = useState<Row[]>([]);
+  const [geprueft, setGeprueft] = useState(0);
+  const [fertig, setFertig] = useState(false);
+  const [offen, setOffen] = useState<Row | null>(null);
+  useEffect(() => {
+    let da = true;
+    (async () => {
+      try {
+        for (let nach: number | null = 0; da && nach != null;) {
+          const r: Row = await call<Row>('ablagePruefen', nach);
+          if (!da) return;
+          setZeilen((z) => [...z, ...r.zeilen]); setGeprueft((n) => n + r.geprueft);
+          nach = r.weiter;
+        }
+      } catch (e) { fehler(e); }
+      if (da) setFertig(true);
+    })();
+    return () => { da = false; };
+  }, []);
+  const erledigt = (id: number) => setZeilen((z) => z.filter((x) => x.id !== id));
+  const tun = async (x: Row, was: () => Promise<unknown>) => { try { await was(); erledigt(x.id); } catch (e) { fehler(e); } };
+  // Corrected in the document itself: the row goes once the house has changed.
+  const zurueck = async () => { const x = offen!; setOffen(null); const d = await call<Row>('dokument', x.id); if (d?.objekt_id !== x.objekt_id || d?.status !== 'abgelegt') erledigt(x.id); };
+  return (
+    <Dialog titel="Ablage prüfen" onClose={props.onClose} breit>
+      <p className="klein hinweis">Mietshaus vergleicht jede abgelegte Unterlage mit allen anderen und zeigt, was nach einem anderen Haus aussieht. Verschoben wird nur, was du anklickst.</p>
+      <p role="status">{fertig ? `${zahl(geprueft)} Unterlagen geprüft, ${zeilen.length ? `${zeilen.length} zum Ansehen` : 'nichts mehr zum Ansehen'}.` : `Prüft … ${zahl(geprueft)} Unterlagen, ${zeilen.length} gefunden.`}</p>
+      {!!zeilen.length && (
+        <table className="liste">
+          <thead><tr><th>Unterlage</th><th>Liegt bei</th><th>Sieht aus wie</th><th /></tr></thead>
+          <tbody>
+            {zeilen.map((x) => (
+              <tr key={x.id}>
+                <td><button className="link links" onClick={() => setOffen(x)}><b>{x.titel}</b></button><div className="klein hinweis">{[x.typ, x.absender, x.datum && datum(x.datum), x.buchung_id && 'gebucht'].filter(Boolean).join(' · ')}</div></td>
+                <td>{x.objekt}</td>
+                <td><b>{x.vorschlag.objekt}</b><div className="klein hinweis">{x.grund}</div></td>
+                <td><div className="buttons eng">
+                  {/* A booked receipt belongs to the accounts of its house; moving only the paper would part the two. */}
+                  {!x.buchung_id && <button onClick={() => tun(x, () => call('dokumentSpeichern', { id: x.id, objekt_id: x.vorschlag.objekt_id, einheit_id: null, vorgang_id: null }))}>Verschieben</button>}
+                  <button onClick={() => tun(x, () => call('ablageStimmt', x.id))}>Stimmt so</button>
+                </div></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {zeilen.some((x) => x.buchung_id) && <p className="klein hinweis">Gebuchte Belege lassen sich hier nicht verschieben: Die Buchung gehört zu den Konten des Hauses. Erst dort stornieren und im richtigen Haus neu buchen.</p>}
+      {offen && <DokumentDialog id={offen.id} datei={offen.datei} onClose={zurueck} />}
+    </Dialog>
   );
 }
 

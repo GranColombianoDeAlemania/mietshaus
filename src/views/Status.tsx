@@ -54,7 +54,9 @@ export function Status() {
         <Zeile ok={platzOk} titel="Speicherplatz">
           {s.platz ? <>{groesse(s.platz.frei)} frei von {groesse(s.platz.gesamt)}</> : 'unbekannt'} · Datenbank {groesse(s.datenbank.bytes)} · {s.dokumente.anzahl} Dokumentdateien, {groesse(s.dokumente.bytes)}
         </Zeile>
-        <Zeile ok={s.analyse === 0} titel="Texterkennung">{s.analyse ? `${s.analyse} Dokument(e) werden noch gelesen.` : 'Alle Dokumente gelesen.'}</Zeile>
+        <Zeile ok={s.analyse === 0} titel="Texterkennung">{s.analyse ? `${s.analyse} Dokument(e) werden noch gelesen.` : 'Alle Dokumente gelesen.'}{' '}
+          {s.zweiErkennungen ? 'Scans und Fotos lesen zwei Erkennungen (PaddleOCR und Tesseract), die sich gegenseitig prüfen.'
+            : 'Scans und Fotos liest nur die einfache Erkennung: Die bessere braucht mindestens 2 GB Arbeitsspeicher (mem_limit: 2g in der compose.yaml).'}</Zeile>
         <Zeile ok={null} titel="Einordnung neuer Unterlagen">
           {!guete ? 'Mietshaus lernt aus dem, was du ablegst. Die Prüfung liest deine letzten Ablagen, als wären sie neu, und vergleicht. Geändert wird nichts.'
             : !guete.anzahl ? 'Noch keine abgelegten Unterlagen mit Text.'

@@ -1,5 +1,6 @@
 // Filing: how many of the invented papers get the right kind and the right house, after others were filed (E-44).
 // ELECTRON_RUN_AS_NODE=1 npx electron scripts/ordnungstest.cjs
+require('./uhr.cjs');
 const { open, api } = require('../electron/db.cjs');
 let gut = 0, schlecht = 0;
 const pruefe = (name, ok, dazu = '') => { if (ok) gut++; else { schlecht++; console.log(`FALSCH ${name} ${dazu}`); } };
@@ -86,6 +87,50 @@ pruefe('Selbstprüfung an den eigenen Ablagen', q?.anzahl === 150 && q.gelernt.t
   const ziel = (typ, text = 'Unterlage ohne weitere Angaben', x = { objekt_id: haus[1].id }) => t.dokumentSchritte(doc(typ, x, text))?.weiter?.seite ?? null;
   const ziele = [ziel('Zählerablesung'), ziel('Versicherung'), ziel('Mietvertrag'), ziel('Protokoll', 'Übergabeprotokoll der Wohnung, Zählerstände und Schlüssel'), ziel('Vertrag', 'Darlehensvertrag mit Zinsbindung und Tilgung'), ziel('Zählerablesung', 'Unterlage', {}), ziel('Sonstiges')];
   pruefe('Ablauf: nächste Seite je Art, nur mit Haus', JSON.stringify(ziele) === JSON.stringify(['zaehler', 'versicherungen', 'vertraege', 'uebergabe', 'darlehen', null, null]), JSON.stringify(ziele));
+}
+
+// Filed in the wrong place (E-45): found among the right ones, with a reason, and never moved by itself.
+{
+  const pruefen = () => { const alle = []; let nach = 0; for (;;) { const r = t.ablagePruefen?.(nach, 25); if (!r) break; alle.push(...r.zeilen); if (!r.weiter) break; nach = r.weiter; } return alle; };
+  const vorher = pruefen();
+  pruefe('Ablage: richtig Abgelegtes wird kaum beanstandet', !!t.ablagePruefen && vorher.length <= 2, `${vorher.length} Fehlalarme`);
+  const falsch = [];
+  for (let i = 0; i < 10; i++) {
+    const p = papier(i % 8), { id } = lies(p), h = haus.findIndex((x) => x.id === p.objekt_id), daneben = haus[(h + 1) % haus.length].id;
+    t.stapelAblegen([id], { typ: p.typ, objekt_id: daneben }, true); falsch.push({ id, richtig: p.objekt_id, daneben });
+  }
+  const da = pruefen(), treffer = falsch.filter((x) => da.find((z) => z.id === x.id)?.vorschlag.objekt_id === x.richtig);
+  console.log(`Falsch abgelegt: ${treffer.length} von ${falsch.length} gefunden, ${da.filter((z) => !falsch.some((x) => x.id === z.id)).length} Fehlalarme`);
+  pruefe('Ablage: falsches Haus gefunden', treffer.length >= 9, treffer.length);
+  pruefe('Ablage: jede Zeile mit Grund', da.length > 0 && da.every((z) => z.grund.length > 10));
+  pruefe('Ablage: nichts von selbst verschoben', falsch.every((x) => t.dokument(x.id).objekt_id === x.daneben));
+  const eine = treffer[0]?.id;
+  if (eine) t.ablageStimmt(eine);
+  pruefe('Ablage: „Stimmt so“ bleibt gemerkt', !!eine && !pruefen().some((z) => z.id === eine));
+  if (eine) t.dokumentSpeichern({ id: eine, objekt_id: haus.find((h) => ![treffer[0].richtig, treffer[0].daneben].includes(h.id)).id });
+  pruefe('Ablage: nach einer Änderung wird neu geprüft', !!eine && pruefen().some((z) => z.id === eine));
+}
+// Titles that say what it is (E-45).
+{
+  const titelVon = (name, x = {}) => { const { id } = t.dokumentNeu({ titel: name.replace(/\.[^.]+$/, ''), name, datei: `${zahl(9)}.pdf`, groesse: 1, ...x }); t.analyseSpeichern(id, 'Kesselbau Nord GmbH\nWerkstraße 1, 10999 Berlin\n\nRechnung Nr. K-9\nRechnungsdatum 14.03.2025\nGesamtbetrag 416,50 €', 1, true); return id; };
+  const scan = titelVon('Scan_0047.pdf');
+  pruefe('Titel: aus dem Inhalt statt „Scan_0047“', t.dokument(scan).titel === 'Rechnung Kesselbau Nord GmbH, 14.03.2025', t.dokument(scan).titel);
+  pruefe('Titel: auch bei reinen Zahlen', /^Rechnung /.test(t.dokument(titelVon('20250314_101500.pdf')).titel));
+  pruefe('Titel: ein sprechender Dateiname bleibt', t.dokument(titelVon('Heizung Keller Pumpe.pdf')).titel === 'Heizung Keller Pumpe');
+  pruefe('Titel: von Hand geschrieben bleibt', t.dokument(titelVon('Scan_0048.pdf', { titel: 'Mein Titel' })).titel === 'Mein Titel');
+  const d = t.dokument(scan);
+  t.dokumentSpeichern({ id: scan, titel: d.titel, typ: 'Angebot', status: 'abgelegt' });
+  pruefe('Titel: folgt der korrigierten Art beim Ablegen', t.dokument(scan).titel === 'Angebot Kesselbau Nord GmbH, 14.03.2025', t.dokument(scan).titel);
+  t.dokumentSpeichern({ id: scan, titel: 'Pumpe', typ: 'Rechnung' });
+  pruefe('Titel: nach Handeingabe nie überschrieben', t.dokument(scan).titel === 'Pumpe');
+  const alt = t.dokumentNeu({ titel: 'IMG_1', name: 'IMG_1.pdf', datei: 'alt.pdf', groesse: 1, typ: 'Rechnung' }).id;
+  t.analyseSpeichern(alt, 'Kesselbau Nord GmbH\nRechnung Nr. K-10\nRechnungsdatum 15.03.2025', 1, true); raw.prepare(`UPDATE dokumente SET titel = 'IMG_1' WHERE id = ?`).run(alt);
+  pruefe('Titel: früher Gelesenes bekommt nur einen Vorschlag', t.dokument(alt).titel === 'IMG_1' && /^Rechnung .*15\.03\.2025$/.test(t.dokument(alt).titel_vorschlag ?? ''), t.dokument(alt).titel_vorschlag);
+  const { vomGeraet } = require('../electron/titel.cjs');
+  const geraet = ['Scan_0047', 'IMG_4711', '20250314', 'WhatsApp Image 2026-01-02 at 10.11.12'], mensch = ['2025 Grundsteuer', 'Dachausbau', 'Fassade', 'Dokumentation Heizung', 'Foto vom Dach'];
+  pruefe('Titel: Gerätenamen von sprechenden unterschieden', geraet.every((x) => vomGeraet(x, `${x}.pdf`)) && !mensch.some((x) => vomGeraet(x, `${x}.pdf`)));
+  const unklar = (() => { const { id } = t.dokumentNeu({ titel: 'Scan_0049', name: 'Scan_0049.pdf', datei: `${zahl(9)}.pdf`, groesse: 1 }); t.analyseSpeichern(id, 'Sommerfest mit Kuchen und Musik auf der Wiese', 1, true); return t.dokument(id).titel; })();
+  pruefe('Titel: nichts erkannt, nichts erfunden', unklar === 'Scan_0049', unklar);
 }
 console.log(`Ordnungstest: ${gut} Prüfungen richtig, ${schlecht} falsch.`);
 process.exit(schlecht ? 1 : 0);

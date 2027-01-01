@@ -183,6 +183,39 @@ process.on('exit', (c) => { if (!zuEnde && !c) { console.error('Lesetest: vorzei
     const [mx, my] = wo(300, 160 + 5 * 80);
     pruefe('… und der Betrag an seiner Stelle im Original', !!s && mx > s.x && mx < s.x + s.b && my > s.y && my < s.y + s.h && s.h < 0.08);
   } finally { fs.rmSync(o3, { recursive: true, force: true }); }
+  // Two readers (E-46): PaddleOCR reads, Tesseract checks. Where the digits agree, the better punctuation counts.
+  const { abgleich } = require('../electron/abgleich.cjs');
+  const ab = (a, b) => { const r = abgleich([{ text: a }], b); return [r.zeilen[0].text, r.zweifel]; };
+  pruefe('Einig: nichts zu prüfen', ab('Gesamtbetrag 267,16 €', 'Gesamtbetrag 267,16 €'), ['Gesamtbetrag 267,16 €', []]);
+  pruefe('Andere Ziffer: zum Prüfen', ab('Gesamtbetrag 267,16 €', 'Gesamtbetrag 287,16 €'), ['Gesamtbetrag 267,16 €', ['267,16']]);
+  pruefe('Punkt statt Komma: wie der andere', ab('Summe 176.79', 'Summe 176,79'), ['Summe 176,79', []]);
+  pruefe('Punkt statt Komma vor Euro', ab('Summe 2,040.00 € und 60.86 €', ''), ['Summe 2.040,00 € und 60,86 €', ['2.040,00', '60,86']]);
+  pruefe('Datum und Uhrzeit bleiben', ab('am 15.02 um 16.42 Uhr', 'am 15.02 um 16.42 Uhr'), ['am 15.02 um 16.42 Uhr', []]);
+  pruefe('IBAN ohne Leerzeichen ist dieselbe', ab('IBAN DE12500105170648489890', 'IBAN DE12 5001 0517 0648 4898 90'), ['IBAN DE12500105170648489890', []]);
+  const { fundstellen } = require('../electron/fundstellen.cjs');
+  const stelle = (zweifel, mehr = {}) => fundstellen('Gesamtbetrag 267,16 €', { betrag_ct: 26716, ...mehr }, { zweifel }).betrag;
+  pruefe('Uneinig gelesener Betrag: bitte prüfen', [stelle(['267,16']).sicher, stelle(['267,16']).grund, stelle(['12,50']).sicher], [false, 'Schlecht lesbar, mit dem Original vergleichen', true]);
+  pruefe('E-Rechnung bleibt sicher', stelle(['267,16'], { erechnung: {} }).sicher);
+  // A pale copy: Tesseract alone reads about a third of its numbers. And without the second reader all goes on as before.
+  const o4 = fs.mkdtempSync(path.join(os.tmpdir(), 'mietshaus-lesetest-'));
+  try {
+    const { createCanvas } = require('@napi-rs/canvas');
+    const zeilen = ['Kesselbau Nord GmbH', 'Rechnung Nr. 2025-0417', 'Rechnungsdatum 14.03.2025', 'Wartung der Heizung 189,50 €', 'Gesamtbetrag 267,16 €', 'Zahlbar bis 28.03.2025'];
+    const malen = (name, blass) => { const c = createCanvas(1240, 700), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1240, 700); g.fillStyle = '#1a1a1a'; g.font = '25px Helvetica, Arial, sans-serif'; zeilen.forEach((z, i) => g.fillText(z, 110, 110 + i * 60));
+      if (blass) { let zufall = 7; const rausch = (n) => { zufall = (zufall * 16807) % 2147483647; return (zufall / 2147483647 - 0.5) * n; }, d = g.getImageData(0, 0, 1240, 700); for (let i = 0; i < d.data.length; i += 4) { const v = 205 + Math.min(255, d.data[i] + rausch(26)) * 0.17 + rausch(14); d.data[i] = d.data[i + 1] = d.data[i + 2] = v; } g.putImageData(d, 0, 0); }
+      fs.writeFileSync(path.join(o4, name), c.toBuffer('image/png')); };
+    malen('blass.png', true); malen('klar.png', false);
+    const lesen = async (datei, mehr = {}) => { let offen = [{ id: 1, datei }], erg = null;
+      const a = lese({ db: { zuAnalysieren: () => offen, analyseBeginnen: () => { offen = []; }, analyseSpeichern: (...x) => { erg = x; }, analyseFehler: (id, m) => { erg = [id, m]; } }, dokumentOrdner: () => o4, vorschauOrdner: () => o4, cacheOrdner: path.join(o4, 'c'), ...mehr });
+      await a.warteschlange(); await a.beenden(); return erg; };
+    const fehlt = (erg) => zeilen.filter((z) => !String(erg?.[1]).includes(z));
+    const blass = await lesen('blass.png');
+    pruefe('Blasse Kopie: alle Zeilen gelesen', fehlt(blass), []);
+    pruefe('… und Uneiniges gemeldet', Array.isArray(blass?.[8]));
+    fs.mkdirSync(path.join(o4, 'kaputt')); for (const n of ['zeilen.onnx', 'text.onnx', 'zeichen.json']) fs.writeFileSync(path.join(o4, 'kaputt', n), 'kein Modell');
+    pruefe('Zweite Erkennung fällt aus: wie bisher gelesen', fehlt(await lesen('klar.png', { paddleOrdner: path.join(o4, 'kaputt') })), []);
+    pruefe('Wenig Speicher: ohne zweite Erkennung', [1, 2, 8].map((g) => lese.mitPaddle?.(g * GB)), [false, true, true]);
+  } finally { fs.rmSync(o4, { recursive: true, force: true }); }
   zuEnde = true;
   console.log(`Lesetest: ${gut} Prüfungen richtig, ${schlecht} falsch.`);
   process.exit(schlecht ? 1 : 0);

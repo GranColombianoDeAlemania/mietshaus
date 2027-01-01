@@ -3,6 +3,16 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.44.0',
+    punkte: [
+      'Scans und Fotos werden deutlich besser gelesen, vor allem blasse Kopien und schiefe Handyfotos: Zwei Erkennungen lesen jede Seite und prüfen sich gegenseitig. Wo sie verschiedene Ziffern sehen, steht am Feld „Bitte prüfen“. Auf dem NAS braucht das mindestens 2 GB Arbeitsspeicher (mem_limit); ob es läuft, zeigt die Statusseite unter „Texterkennung“.',
+      'Falsch Abgelegtes finden: Im Archiv vergleicht „Ablage prüfen“ alle Unterlagen miteinander und zeigt, was nach einem anderen Haus aussieht, mit Grund. Du entscheidest je Zeile: „Verschieben“ oder „Stimmt so“.',
+      'Sprechende Titel: Aus „Scan_0047“ wird zum Beispiel „Rechnung Kesselbau Nord GmbH, 14.03.2025“. Was schon im Postfach oder Archiv liegt, bekommt den Titel als Vorschlag zum Anklicken. Selbst geschriebene Titel bleiben.',
+      'Im Postfach steht am Knopf „Ablegen und weiter“ jetzt, als welche Art und in welches Haus abgelegt wird. Der Knopf bleibt beim Scrollen sichtbar.',
+      'Breite Tabellen am Computer: Die erste Spalte bleibt beim seitlichen Schieben stehen.',
+    ],
+  },
+  {
     version: '0.43.2',
     punkte: [
       'Mietshaus lernt aus deinen Ablagen: Neue Unterlagen werden mit allen schon abgelegten verglichen. Daraus schlägt es Art und Haus vor und nennt den Grund. Ist es unsicher, bleibt das Feld offen.',

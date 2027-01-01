@@ -36,7 +36,8 @@ Mac-App / Browser ──Tailscale (verschlüsselt)──▶ Synology: tailscale 
 4. Projekt starten. Unter `https://<synology>.<tailnet>.ts.net` erscheint **„Ersten Benutzer anlegen“**.
 5. **Abgesichert** (ab 0.13): `compose.yaml` startet den Container schreibgeschützt (`read_only`, nur `/daten`,
    `/eingang` und `/tmp` sind beschreibbar), ohne Sonderrechte (`cap_drop: ALL`, `no-new-privileges`) und mit
-   Grenzen für Speicher und Prozesse. Wer eine ältere `compose.yaml` hat: den Block ab `read_only:` aus der
+   Grenzen für Speicher und Prozesse. Ab `mem_limit: 2g` liest Mietshaus Scans und Fotos
+   deutlich besser (zweite Erkennung), mit `8g` bis zu vier Unterlagen gleichzeitig. Wer eine ältere `compose.yaml` hat: den Block ab `read_only:` aus der
    aktuellen [`compose.yaml`](compose.yaml) unter `ports:` ergänzen und `docker compose up -d` ausführen. GitHub
    startet jedes neue Image genau so eingeschränkt und prüft es, bevor es veröffentlicht wird.
 

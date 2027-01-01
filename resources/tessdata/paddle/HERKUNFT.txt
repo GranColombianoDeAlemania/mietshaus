@@ -1,0 +1,4 @@
+PP-OCRv6 small by PaddlePaddle, Apache License 2.0 (see LICENSE), unchanged except for the file names.
+zeilen.onnx   https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx   SHA-256 d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e
+text.onnx     https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx   SHA-256 5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634
+zeichen.json  the character_dict of the second model's inference.yml
