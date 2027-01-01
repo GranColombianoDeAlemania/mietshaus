@@ -455,3 +455,10 @@ Von mir festgelegt:
 - **Gemessen** über den echten Leseweg, 55 erfundene Seiten in 11 Arten: Zahlen richtig 591 → 701 von 737, falsche 111 → 15, davon 12 zum Prüfen markiert; 64 richtige Zahlen werden ebenfalls markiert. Saubere Scans unverändert fehlerfrei.
 - Schon Gelesenes wird nicht von selbst neu gelesen; „Neu lesen“ nimmt die neue Erkennung.
 - Beleg: `scripts/lesetest.cjs`, 7 Prüfungen vorher rot.
+
+## E-47 · Werte richtig einsetzen ohne Sprachmodell (2027-01-02, Auftrag des Eigentümers)
+- **Rollen** (`electron/felder.cjs`, `briefart.cjs`): Jeder Betrag bekommt aus den Wörtern daneben eine Rolle (zu zahlen, Guthaben, Summe, Netto, Steuer, Abschlag, Skonto). Schilder über ihren Werten (Tabellenkopf) werden zugeordnet. Zahlungsziele in Tagen zählen ab dem Datum des Schreibens und bleiben als gerechnet markiert.
+- **Lernen** (`electron/lernstelle.cjs`): aus den letzten fünf abgelegten Unterlagen eines Absenders, nur aus Werten, die der Nutzer geändert hat, und nur bei genau einer passenden Stelle. Widerspricht eine andere Ablage, gilt die Regel. Keine neue Tabelle, Schema bleibt 73.
+- **Abgleich:** Netto + Steuer gegen Gesamtbetrag, Prüfziffer und bisherige IBAN des Absenders, Datum in der Zukunft, Guthaben; Nummern aus Versicherungen, Darlehen und Zählern führen zum Haus. Immer nur Hinweis oder Vorschlag.
+- **Gemessen** mit fehlerfreiem Text: 20 unbequeme Schreiben, nach den Regeln verfasst, 0.44.0: 68 von 85 Feldern, neu im ersten Anlauf 81; falsch ohne Hinweis 3 → 1. Danach die vier Lücken geschlossen. 34 frühere Schreiben: 112 → 143 von 143 (an ihnen entwickelt, daher kein Maßstab).
+- **Nicht gemessen:** echte Unterlagen. **Nicht gebaut:** eigenes Sprachmodell (erst nach einer Messung und mit Zustimmung zum Download).

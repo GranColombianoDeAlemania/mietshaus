@@ -19,8 +19,8 @@ const locker = (s) => [...String(s).replace(/\s/g, '')].map(muster).join('\\s?')
 
 const SCHILD = {
   datum: /datum|den\s|^\s*[A-ZÄÖÜ][\wäöüß -]+,/i,
-  faellig: /bis|fällig|frist|zahlbar|termin|spätestens/i,
-  betrag: /gesamt|rechnungsbetrag|endbetrag|zu zahlen|zahlbetrag|brutto|summe|betrag|fällig/i,
+  faellig: /bis|fällig|frist|zahlbar|termin|spätestens|abgebucht|eingezogen|buchen|ziehen/i,
+  betrag: /gesamt|rechnungsbetrag|endbetrag|zu zahlen|zahlbetrag|brutto|summe|betrag|fällig|nachzahlung|nachforderung|guthaben|zusammen/i,
 };
 const EIN_DATUM = /(?<!\d)\d{1,2}\.\s?(?:\d{1,2}\.\s?(?:\d{4}|\d{2})(?!\d)|(?:Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez)[a-zä]*\.?\s+\d{4})/g;
 const PRUEFEN = { datum: 'Mehrere Daten im Schreiben', faellig: 'Nicht als Frist beschriftet', betrag: 'Nicht als Summe beschriftet' };
@@ -57,7 +57,7 @@ function fundstellen(text, d, gelesen = null) {
   // Unlabelled, but alone on its line (letter head) or the only date there is: nothing to mix it up with.
   if (out.datum?.wort && !out.datum.sicher && (out.datum.zeile === out.datum.wort
     || (zeilen.map((x) => x.z).join('\n').match(EIN_DATUM) ?? []).length === 1)) { out.datum.sicher = true; delete out.datum.grund; }
-  if (d.betrag_ct) setze('betrag', betragMuster(d.betrag_ct), SCHILD.betrag);
+  if (d.betrag_ct) setze('betrag', betragMuster(d.betrag_ct).replace(/,00(?=\(\?!)/, ',(?:00|--?|–)'), SCHILD.betrag);
   if (d.faellig) {
     if (gelesen?.frist_wort && gelesen.gesetzt?.faellig === d.faellig) {
       setze('faellig', muster(gelesen.frist_wort));
@@ -87,6 +87,13 @@ function fundstellen(text, d, gelesen = null) {
     out.objekt_id = { ...out.objekt_id, sicher: true, grund: 'Wie beim letzten Schreiben dieses Absenders korrigiert' };
   // Taken from similar filed papers: shown as a guess, with the reason.
   else if (gelesen?.warum?.objekt_id && d.objekt_id === gelesen.gesetzt?.objekt_id) out.objekt_id = { ...out.objekt_id, sicher: false, grund: gelesen.warum.objekt_id };
+  // Found where the user had found it in an earlier letter of this sender, or something does not add up (archiv.cjs).
+  for (const k of ['betrag', 'datum', 'faellig', 'iban', 'rechnungsnr']) {
+    const spalte = k === 'betrag' ? 'betrag_ct' : k;
+    if (!out[k]?.wort || d[spalte] !== gelesen?.gesetzt?.[spalte]) continue;
+    if (gelesen.gelernt?.includes(spalte)) out[k] = { ...out[k], sicher: true, grund: 'Wie beim letzten Schreiben dieses Absenders korrigiert' };
+    else if (gelesen.pruef?.[k]) out[k] = { ...out[k], sicher: false, grund: gelesen.pruef[k] };
+  }
   // The two readers of a scan saw different digits here (abgleich.cjs).
   const uneinig = new Set(gelesen?.zweifel);
   if (uneinig.size) for (const k of ['datum', 'betrag', 'faellig', 'iban', 'rechnungsnr'])

@@ -1622,3 +1622,11 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ablauf:** Die Beispieldaten gehören ins Jahr 2026. Seit dem 01.01.2027 sperrt Mietshaus Nachzahlungen für 2025 (§ 556 Abs. 3 BGB) und zählt Belegnummern für 2027; die Tests erwarteten den Stand von 2026. Auch am unveränderten Stand 0.43.2 nachgestellt.
 - **Fix:** gemeinsame Testuhr `scripts/uhr.cjs` (30.12.2026, für JavaScript und SQLite). Keine Erwartung geändert; nur „Rendite der letzten 2 Jahre“ fragt jetzt bis 2025 zurück. Anderer Tag: `TESTTAG=JJJJ-MM-TT`.
 - **Status:** behoben, veröffentlicht mit 0.44.0.
+
+## F-165 · „Neu lesen“ ließ Betrag, Nummer, IBAN und Steuer stehen
+- **Schwere:** mittel · **Typ:** Fehler, Widerspruch zum eigenen Kommentar im Code.
+- **Ort:** electron/archiv.cjs (`analyseSpeichern`).
+- **Ablauf:** Eine schlecht gelesene Unterlage im Postfach neu lesen: Art, Datum und Absender wurden frisch gelesen, der falsche Betrag blieb, weil nur gemerkte Felder geleert wurden und diese vier fehlten.
+- **Fix:** Auch diese Werte werden gemerkt; bei früher Gelesenem entscheidet das Änderungsprotokoll, ob Mietshaus oder der Nutzer den Wert eingetragen hat. Handeingaben bleiben.
+- **Beleg:** `scripts/feldertest.cjs`, vorher rot.
+- **Status:** behoben, noch nicht veröffentlicht.

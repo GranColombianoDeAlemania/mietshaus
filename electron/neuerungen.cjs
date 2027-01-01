@@ -3,6 +3,16 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.45.0',
+    punkte: [
+      'Betrag, Datum, Fälligkeit und Rechnungsnummer werden viel öfter richtig eingesetzt: Mietshaus achtet darauf, was neben einer Zahl steht. Bei einer Abrechnung nimmt es die Nachzahlung statt der Gesamtkosten, bei Skonto die Frist ohne Abzug, und „14 Tage netto“ rechnet es in ein Datum um.',
+      'Mietshaus lernt aus deinen Korrekturen: Änderst du Betrag, Datum, Fälligkeit oder Nummer und legst die Unterlage ab, sucht es beim nächsten Brief dieses Absenders an derselben Stelle. Das steht dann am Feld.',
+      'Mehr Hinweise „Bitte prüfen“: wenn Netto und Steuer einen anderen Betrag ergeben, wenn ein Absender eine andere IBAN als bisher nennt, wenn die Prüfziffer einer IBAN nicht stimmt, bei einem Datum in der Zukunft und bei einem Guthaben.',
+      'Steht auf einer Unterlage eine Versicherungs-, Darlehens- oder Zählernummer, die du bei einem Haus eingetragen hast, schlägt Mietshaus dieses Haus vor.',
+      'Behoben: „Neu lesen“ hat im Postfach Betrag, Rechnungsnummer, IBAN und Steuer nicht aufgefrischt. Jetzt werden auch sie neu gelesen. Was du selbst eingetragen hast, bleibt.',
+    ],
+  },
+  {
     version: '0.44.0',
     punkte: [
       'Scans und Fotos werden deutlich besser gelesen, vor allem blasse Kopien und schiefe Handyfotos: Zwei Erkennungen lesen jede Seite und prüfen sich gegenseitig. Wo sie verschiedene Ziffern sehen, steht am Feld „Bitte prüfen“. Auf dem NAS braucht das mindestens 2 GB Arbeitsspeicher (mem_limit); ob es läuft, zeigt die Statusseite unter „Texterkennung“.',

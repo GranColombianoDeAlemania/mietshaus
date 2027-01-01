@@ -371,3 +371,8 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Gebaut:** `electron/paddle.cjs`, `electron/abgleich.cjs`, Markierung uneiniger Werte, Hinweis auf der Statusseite, Rauchtest des Server-Images liest mit PaddleOCR.
 - **Tests:** Testlauf 1027, Rechentest 816, Server 305, Sicherung 43, Claude 89, Lesetest 43, Ordnungstest 35, FinTS 23, alle grün. Archivtest und Update einer Datenbank von 0.43 ohne Fehler. Voller Klicktest: 149 Seiten, 1178 Knöpfe, 221 Dialoge, 0 Fehler. Gepackte Mac-App liest einen A4-Brief mit Kleingedrucktem vollständig.
 - **Nicht geprüft:** Server-Image (Docker lief auf dem Mac nicht; der Rauchtest läuft vor jeder Veröffentlichung bei GitHub), Geschwindigkeit auf dem NAS, echte Unterlagen, um 90° gedrehte Seiten.
+
+## Werte richtig einsetzen (E-47, F-165, 2027-01-02, nicht veröffentlicht)
+- **Gebaut:** Rollen für Beträge, Daten und Nummern, Lernen aus Korrekturen je Absender, Abgleich mit Rechnung und Stammdaten, „Neu lesen“ für alle Werte. Version 0.45.0.
+- **Messung, Grenzen:** siehe E-47.
+- **Tests:** Feldertest 30 (neu), Testlauf 1027, Rechentest 816, Server 305, Claude 89, Sicherung 43, Lesetest 43, Ordnungstest 35, FinTS 23, Archivtest und Update von 0.43 ohne Fehler. Klicktest in Auswahl (alle 149 Seiten geöffnet, keine Oberflächendatei geändert): 0 Fehler.

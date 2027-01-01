@@ -21,8 +21,11 @@ function daten(text) {
     const jahr = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : Number(m[5]);
     const d = new Date(Date.UTC(jahr, monat - 1, Number(m[1])));
     if (d.getUTCMonth() !== monat - 1 || d.getUTCDate() !== Number(m[1])) continue;
-    out.push({ iso: d.toISOString().slice(0, 10), von: m.index, bis: m.index + m[0].length, vor: text.slice(Math.max(0, m.index - 45), m.index), wort: m[0] });
+    out.push({ iso: d.toISOString().slice(0, 10), von: m.index, bis: m.index + m[0].length, vor: text.slice(Math.max(0, m.index - 45), m.index), wort: m[0],
+      nach: text.slice(m.index + m[0].length, m.index + m[0].length + 90) });
   }
+  // The first day of a period („01.01.2024 - 31.12.2024“) is no date of a letter.
+  for (const x of out) x.zeitraum = /^\s*(?:-|–|bis)\s*(?:zum\s*)?\d{1,2}\./i.test(x.nach);
   return out;
 }
 const plusTage = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
@@ -30,23 +33,52 @@ const plusTage = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString()
 // The date of the letter: a labelled one, „Ort, den …“, else the first that is not a deadline or a reference.
 function briefdatum(text) {
   const d = daten(text);
-  return (d.find((x) => /(?:Rechnungsdatum|Bescheiddatum|Datum)[^\d\n]{0,15}$/i.test(x.vor))
-    ?? d.find((x) => /(?:^|\n)\s*[A-ZÄÖÜ][\wäöüß. -]{2,30},\s*(?:den\s+)?$/.test(x.vor))
-    ?? d.find((x) => !/(?:\bbis|\bzum|\bab|\bseit|\bam|\bvom|spätestens|\bdem|[-–])\s*$/i.test(x.vor)))?.iso ?? null;
+  return (d.find((x) => /(?<!(?:liefer|leistungs|fälligkeits|geburts|ausführungs|buchungs|eingangs|vertrags|einzugs|auszugs)[- ]?)datum[^\d\n]{0,15}$|(?:erstellt|ausgestellt)\s+am:?\s*$/i.test(x.vor))
+    ?? d.find((x) => /(?:^|\n)\s*(?:\d{5}\s+)?[A-ZÄÖÜ][\wäöüß. -]{2,30},\s*(?:den\s+)?$/.test(x.vor))
+    ?? d.find((x) => !x.zeitraum && !/(?:\bbis|\bzum|\bab|\bseit|\bam|\bvom|spätestens|\bdem|[-–])\s*$/i.test(x.vor)))?.iso ?? null;
 }
 
 // By when: „bis (spätestens/zum) …“, „fällig am …“, „Frist: …“. The end of a period („vom … bis …“) and how long an offer
 // holds are none. „binnen 14 Tagen“ counts from the date of the letter: earlier than from its receipt, so on the safe side.
-const FRIST_VOR = /(?:zahlbar\s+bis|fällig(?:keit)?|\bbis|\bfrist|\btermin|spätestens)(?:\s*:|\s+(?:am|zum|spätestens|den|dem))*\s*$/i;
+const FRIST_VOR = /(?:zahlbar\s+bis|fällig(?:keit(?:sdatum|stag)?)?|\bbis|\bfrist|\btermin|spätestens)(?:\s*:|\s+(?:am|zum|spätestens|den|dem))*\s*$/i;
 const ZAHLWORT = { zwei: 2, drei: 3, vier: 4, fuenf: 5, sechs: 6, sieben: 7, acht: 8, zehn: 10, vierzehn: 14, einer: 1 };
-function frist(text, datum, brief) {
-  const d = daten(text);
-  for (const x of d) {
-    if (!FRIST_VOR.test(x.vor) || (datum && x.iso < datum)) continue;
-    const satz = x.vor.split(/[.!?]\s|\n/).pop();
-    if (/gilt|gültig|befristet|bindend/i.test(satz) || d.some((y) => y.bis <= x.von && x.von - y.bis < 14 && /^\s*(?:bis|-|–)/i.test(text.slice(y.bis, x.von)))) continue;
-    return { iso: x.iso, wort: x.wort, sicher: true };
+// The part of the sentence a place stands in; a line that goes on in small letters belongs to it.
+const teilsatz = (text, von, bis) => (/(?:[^\n;.,]|[.,](?=\d)|\n(?=[a-zäöü]))*$/.exec(text.slice(Math.max(0, von - 120), von))?.[0] ?? '')
+  + text.slice(von, bis) + (/^(?:[^\n;.,]|[.,](?=\d)|\n(?=[a-zäöü]))*/.exec(text.slice(bis, bis + 120))?.[0] ?? '');
+const ABBUCHUNG_VOR = /(?:buchen|ziehen)\b[^.!?\n]{0,60}\b(?:am|zum|ab)\s*$/i, ABBUCHUNG_NACH = /^[^.!?\n]{0,60}\b(?:abgebucht|eingezogen|abbuchen|einziehen|belastet)\b/i;
+const TAGE = /(?:(binnen|innerhalb)\s+(?:von\s+)?)?\b(\d{1,2}|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|vierzehn|einer)\s+(Tage?n?|Wochen?)\b(\s+(?:rein\s+)?netto|\s+ohne\s+Abzug)?/gi;
+// An invoice's period of payment: the longest one without discount.
+function zahlungsziel(text) {
+  let best = null;
+  for (const m of text.matchAll(TAGE)) {
+    const satz = teilsatz(text, m.index, m.index + m[0].length), zeile = text.slice(text.lastIndexOf('\n', m.index) + 1, m.index + m[0].length + 60);
+    if (/skonto/i.test(satz) || /widerruf|widerspruch|einspruch|gewährleistung|lieferzeit/i.test(satz)) continue;
+    if (!m[4] && !(m[1] && /zahl|überweis|begleich|ausgleich|fällig|abzug/i.test(zeile)) && !/(?:zahlungsziel|zahlungsbedingung\w*|zahlbar)[:\s]*(?:in\s+)?$/i.test(text.slice(Math.max(0, m.index - 30), m.index))) continue;
+    const tage = (Number(m[2]) || ZAHLWORT[norm(m[2])]) * (/^w/i.test(m[3]) ? 7 : 1);
+    if (tage > (best?.tage ?? 0)) best = { tage, wort: m[0] };
   }
+  return best;
+}
+// brief: a letter, any „binnen 14 Tagen“ counts; rechnung: days count only as a period of payment.
+function frist(text, datum, brief, rechnung = false) {
+  const d = daten(text);
+  let abschlag = null;
+  for (const x of d) {
+    const abgebucht = ABBUCHUNG_VOR.test(x.vor) || (/\b(?:am|zum|ab)\s*$/i.test(x.vor) && ABBUCHUNG_NACH.test(x.nach));
+    if ((!FRIST_VOR.test(x.vor) && !abgebucht) || (datum && x.iso < datum)) continue;
+    const satz = x.vor.split(/[.!?]\s|\n/).pop(), teil = teilsatz(text, x.von, x.bis);
+    if (/gilt|gültig|befristet|bindend/i.test(satz) || /^[^.!?\n]{0,30}\b(?:gebunden|gültig|bindend)/i.test(x.nach)
+      || d.some((y) => y.bis <= x.von && x.von - y.bis < 14 && /^\s*(?:bis|-|–)/i.test(text.slice(y.bis, x.von)))) continue;
+    // Until then with a discount only: the invoice itself is due later.
+    if (/skonto/i.test(teil) && !/ohne\s+skonto/i.test(teil)) continue;
+    const r = { iso: x.iso, wort: x.wort, sicher: true };
+    // The next instalment comes after what this letter itself asks for.
+    if (/abschl(?:ag|äg)/i.test(satz)) { abschlag ??= r; continue; }
+    return r;
+  }
+  const ziel = !brief && rechnung && datum ? zahlungsziel(text) : null;
+  if (ziel) return { iso: plusTage(datum, ziel.tage), wort: ziel.wort, sicher: false };
+  if (abschlag) return abschlag;
   const r = brief && datum && /(?:binnen|innerhalb)\s+(?:von\s+)?(\d{1,2}|zwei|drei|vier|fuenf|sechs|sieben|acht|zehn|vierzehn|einer)\s+(tag|woche)\w*/.exec(norm(text));
   if (!r) return null;
   const wort = /(?:binnen|innerhalb)\s+(?:von\s+)?\S+\s+(?:Tag|Woche)\w*/i.exec(text)?.[0] ?? null;

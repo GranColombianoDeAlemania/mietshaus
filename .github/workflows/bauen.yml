@@ -32,6 +32,7 @@ jobs:
       - run: node scripts/claudetest.cjs
       - run: node scripts/lesetest.cjs
       - run: node scripts/ordnungstest.cjs
+      - run: node scripts/feldertest.cjs
       # The server test also checks the page, logo and service worker: they come from the built interface.
       - run: npx vite build
       - run: node scripts/servertest.cjs

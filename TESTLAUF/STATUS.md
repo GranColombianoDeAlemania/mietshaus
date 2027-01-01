@@ -35,3 +35,6 @@
 
 ## Zähler
 - Funde: 156 (kritisch 0, hoch 28, mittel 70, niedrig 58) · behoben: 155 (F-069 teilweise) · entfällt: 1 (F-053) · offen: 0 · Runde 1: 29 Backlog-Punkte erledigt · Runde 2: 8 Perspektiven erledigt (Stichtage, Rollen, Nebenläufigkeit, Mutationsprüfung, Wiedervorlage, Ablauf Miete, Hintergrundjobs, Ablauf WEG)
+
+## Stand 0.45.0 (2027-01-02, nicht veröffentlicht)
+- E-47 und F-165 gebaut, neuer Test `scripts/feldertest.cjs` (auch im Workflow). Veröffentlichung wartet auf das Wort des Eigentümers.
