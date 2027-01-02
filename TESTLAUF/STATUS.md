@@ -36,8 +36,8 @@
 ## Zähler
 - Funde: 159 (kritisch 0, hoch 29, mittel 71, niedrig 59) · behoben: 158 (F-069 teilweise) · entfällt: 1 (F-053) · offen: 0 · Runde 1: 29 Backlog-Punkte erledigt · Runde 2: 8 Perspektiven erledigt (Stichtage, Rollen, Nebenläufigkeit, Mutationsprüfung, Wiedervorlage, Ablauf Miete, Hintergrundjobs, Ablauf WEG)
 
-## Stand 0.45.0 (2027-01-02, nicht veröffentlicht)
-- E-47, E-48 („Alles neu lesen“) und F-165 bis F-167 gebaut, neuer Test `scripts/feldertest.cjs` (auch im Workflow). Veröffentlichung wartet auf das Wort des Eigentümers.
+## Stand 0.45.0 (2027-01-02, veröffentlicht mit 0.46.0)
+- E-47, E-48 („Alles neu lesen“) und F-165 bis F-167 gebaut, neuer Test `scripts/feldertest.cjs` (auch im Workflow).
 
-## Stand 0.46.0 (2027-01-02, nicht veröffentlicht)
-- E-49 („Sichere ablegen“), E-50 (Buchungen ohne Beleg), E-51 (alte Word- und Excel-Dateien, Bausteine) und F-168. Enthält 0.45.0. Veröffentlichung wartet auf das Wort des Eigentümers.
+## Stand 0.46.0 (2027-01-02, veröffentlicht mit 0.46.0)
+- E-49 („Sichere ablegen“), E-50 (Buchungen ohne Beleg), E-51 (alte Word- und Excel-Dateien, Bausteine) und F-168. Enthält 0.45.0.

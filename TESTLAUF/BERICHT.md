@@ -372,17 +372,17 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Tests:** Testlauf 1027, Rechentest 816, Server 305, Sicherung 43, Claude 89, Lesetest 43, Ordnungstest 35, FinTS 23, alle grün. Archivtest und Update einer Datenbank von 0.43 ohne Fehler. Voller Klicktest: 149 Seiten, 1178 Knöpfe, 221 Dialoge, 0 Fehler. Gepackte Mac-App liest einen A4-Brief mit Kleingedrucktem vollständig.
 - **Nicht geprüft:** Server-Image (Docker lief auf dem Mac nicht; der Rauchtest läuft vor jeder Veröffentlichung bei GitHub), Geschwindigkeit auf dem NAS, echte Unterlagen, um 90° gedrehte Seiten.
 
-## Werte richtig einsetzen (E-47, F-165, 2027-01-02, nicht veröffentlicht)
+## Werte richtig einsetzen (E-47, F-165, 2027-01-02, veröffentlicht mit 0.46.0)
 - **Gebaut:** Rollen für Beträge, Daten und Nummern, Lernen aus Korrekturen je Absender, Abgleich mit Rechnung und Stammdaten, „Neu lesen“ für alle Werte. Version 0.45.0.
 - **Messung, Grenzen:** siehe E-47.
 - **Tests:** Feldertest 30 (neu), Testlauf 1027, Rechentest 816, Server 305, Claude 89, Sicherung 43, Lesetest 43, Ordnungstest 35, FinTS 23, Archivtest und Update von 0.43 ohne Fehler. Klicktest in Auswahl (alle 149 Seiten geöffnet, keine Oberflächendatei geändert): 0 Fehler.
 
-## Alles neu lesen, Excel-Beträge (E-48, F-166, F-167, 2027-01-02, nicht veröffentlicht)
+## Alles neu lesen, Excel-Beträge (E-48, F-166, F-167, 2027-01-02, veröffentlicht mit 0.46.0)
 - **Gebaut:** Knopf „Alles neu lesen…“ in Postfach und Archiv mit Fortschritt, Ergebnisliste und Mitteilung am Ende. Gehört zu 0.45.0.
 - **Tests:** Lesetest 49, Feldertest 47, Server 307, Testlauf 1027, Rechentest 816, Claude 89, Sicherung 43, Ordnungstest 35, FinTS 23, alle grün; Archivtest ohne Fehler. Klicktest in Auswahl (Postfach, Archiv und Rechnungen mit allen Knöpfen): 0 Fehler. Im Browser mit erfundenen Unterlagen angesehen (1024 und 375 Pixel).
 - **Nicht geprüft:** echte Unterlagen, Dauer auf dem NAS.
 
-## Sichere ablegen, Buchungen ohne Beleg, alte Dateien, Bausteine (E-49 bis E-51, F-168, 2027-01-02, nicht veröffentlicht)
+## Sichere ablegen, Buchungen ohne Beleg, alte Dateien, Bausteine (E-49 bis E-51, F-168, 2027-01-02, veröffentlicht mit 0.46.0)
 - **Gebaut:** „Sichere ablegen…“ im Postfach, Reiter „Ohne Beleg“ unter Buchungen, Lesen von .doc und .xls, nodemailer 11 und zehn kleinere Aktualisierungen. Version 0.46.0.
 - **Tests:** Testlauf 1027, Rechentest 816, Server 309, Claude 89, Lesetest 57, Ordnungstest 57, Feldertest 47, Sicherung 43, FinTS 23, alle grün; Archivtest und Öffnen einer Datenbank aus 0.43 ohne Fehler. Mailversand mit nodemailer 11 gegen den Test-Mailserver.
 - **Klicktest voll:** alle vier Teile 0 Fehler. Der Teil „rest“ wurde einzeln wiederholt, weil eine neue Prüfung selbst fehlerhaft war (Testbuchung über ein Jahr alt). Danach nur noch die Knopfleiste im Fenster „Sichere ablegen“ gestaltet, im Browser angesehen (1100 und 375 Pixel, nur helle Ansicht).

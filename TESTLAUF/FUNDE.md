@@ -1629,7 +1629,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ablauf:** Eine schlecht gelesene Unterlage im Postfach neu lesen: Art, Datum und Absender wurden frisch gelesen, der falsche Betrag blieb, weil nur gemerkte Felder geleert wurden und diese vier fehlten.
 - **Fix:** Auch diese Werte werden gemerkt; bei früher Gelesenem entscheidet das Änderungsprotokoll, ob Mietshaus oder der Nutzer den Wert eingetragen hat. Handeingaben bleiben.
 - **Beleg:** `scripts/feldertest.cjs`, vorher rot.
-- **Status:** behoben, noch nicht veröffentlicht.
+- **Status:** behoben, veröffentlicht mit 0.46.0.
 
 ## F-166 · Beträge aus Excel gingen verloren
 - **Schwere:** mittel · **Typ:** Fehler.
@@ -1637,7 +1637,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ablauf:** Excel speichert 1.190,00 € als 1190 und das Format getrennt. Mietshaus las „1190“, und ohne Cent gilt eine Zahl nicht als Betrag: Das Feld blieb leer.
 - **Fix:** Geld-, Euro- und Prozentformate werden beachtet. Zellen ohne Geldformat bleiben, wie sie sind.
 - **Beleg:** `scripts/lesetest.cjs`, vorher rot.
-- **Status:** behoben, noch nicht veröffentlicht.
+- **Status:** behoben, veröffentlicht mit 0.46.0.
 
 ## F-167 · Text einer gelöschten Unterlage landete bei der nächsten
 - **Schwere:** hoch (falscher Inhalt, auch über Welten hinweg möglich), selten · **Typ:** Fehler, Nebenläufigkeit.
@@ -1645,7 +1645,7 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ablauf:** Unterlage endgültig löschen, während sie gelesen wird, und gleich eine neue hochladen: Die Datenbank vergibt die Nummer erneut, das Leseergebnis wurde bei der neuen gespeichert. Aufgefallen im Servertest zu E-48.
 - **Fix:** Vor dem Speichern wird geprüft, ob die Nummer noch zu derselben Datei gehört. Sonst wird das Ergebnis verworfen.
 - **Beleg:** `scripts/lesetest.cjs`, vorher rot.
-- **Status:** behoben, noch nicht veröffentlicht.
+- **Status:** behoben, veröffentlicht mit 0.46.0.
 
 ## F-168 · Beenden während des Lesens griff auf die geschlossene Datenbank zu
 - **Schwere:** niedrig · **Typ:** BUG.
@@ -1653,4 +1653,4 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Ablauf:** App oder Server beenden, während eine Unterlage gelesen wird. War das Lesen fertig, bevor der Prozess endete, wollte es noch speichern und brach mit „database is not open“ ab. Aufgefallen im Servertest zu E-50. Daten gingen nicht verloren; die Unterlage steht wie bisher mit „Analyse abgebrochen“ zum erneuten Lesen bereit (F-062).
 - **Fix:** Nach dem Beenden nimmt kein Leser mehr eine Unterlage an und keiner speichert mehr.
 - **Beleg:** `scripts/lesetest.cjs`, vorher rot.
-- **Status:** behoben, noch nicht veröffentlicht.
+- **Status:** behoben, veröffentlicht mit 0.46.0.
