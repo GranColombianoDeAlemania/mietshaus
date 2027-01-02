@@ -462,3 +462,9 @@ Von mir festgelegt:
 - **Abgleich:** Netto + Steuer gegen Gesamtbetrag, Prüfziffer und bisherige IBAN des Absenders, Datum in der Zukunft, Guthaben; Nummern aus Versicherungen, Darlehen und Zählern führen zum Haus. Immer nur Hinweis oder Vorschlag.
 - **Gemessen** mit fehlerfreiem Text: 20 unbequeme Schreiben, nach den Regeln verfasst, 0.44.0: 68 von 85 Feldern, neu im ersten Anlauf 81; falsch ohne Hinweis 3 → 1. Danach die vier Lücken geschlossen. 34 frühere Schreiben: 112 → 143 von 143 (an ihnen entwickelt, daher kein Maßstab).
 - **Nicht gemessen:** echte Unterlagen. **Nicht gebaut:** eigenes Sprachmodell (erst nach einer Messung und mit Zustimmung zum Download).
+
+## E-48 · „Alles neu lesen“ (2027-01-02, Auftrag des Eigentümers)
+- **Postfach:** wie „Neu lesen“ je Unterlage. **Abgelegtes:** nur der Text für die Suche wird erneuert; fehlende oder abweichende Angaben werden gezeigt und erst auf Klick übernommen. Selbst Eingetragenes wird weder geändert noch beanstandet, „Bleibt so“ gilt auch beim nächsten Lauf. Gebuchte Beträge nur zur Ansicht.
+- **Ablauf** (`electron/neulesen.cjs`): eigene Warteschlange in den Einstellungen (Schema bleibt 73), neue Post hat Vorrang, übersteht einen Neustart, anhaltbar. Findet ein Lauf keinen Text, bleibt der alte. Nur die Welt, in der man arbeitet; Fotos und selbst erzeugte Schreiben bleiben außen vor.
+- **Gemessen:** Übernahme 13 ms je Unterlage bei 1.500 abgelegten (ohne die Texterkennung selbst). **Nicht gemessen:** Dauer auf dem NAS, echte Unterlagen.
+- **Alte Dateien** (.doc, .xls) werden weiterhin nicht gelesen.

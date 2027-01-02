@@ -184,22 +184,33 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
   // Works through all documents waiting for analysis in the background, as many at once as there are places.
   let leser = 0;
   const liste = [];
+  // Deleted for good while it was being read, its number may belong to the next paper already, which must not get this
+  // text (F-167). A paper whose file was exchanged meanwhile is read again.
+  const gleicheDatei = (d) => !db.dokument || db.dokument(d.id)?.datei === d.datei;
+  function verwerfen(d, neu) {
+    if (!neu) db.neuLesenVerworfen(d.id);
+    if (db.dokument(d.id)?.analyse === 'läuft') db.analyseZuruecksetzen(d.id);
+  }
   async function leseWeiter() {
     leser++;
     try {
       for (;;) {
         // Taking a document and marking it as being read happen without a pause, so no two readers get the same one.
         if (!liste.length) liste.push(...db.zuAnalysieren());
-        const d = liste.shift();
+        const neu = liste.shift();
+        // Nothing new left: one of those to be read once more (neulesen.cjs).
+        const d = neu ?? db.neuLesenNaechste?.();
         if (!d) return;
         try {
-          db.analyseBeginnen?.(d.id);
+          if (neu) db.analyseBeginnen?.(d.id);
           const r = await lesen(d.datei);
-          db.analyseSpeichern(d.id, r.text, r.seiten, r.ocr, r.erechnung ?? null, r.layout ?? null, r.foto ?? null, r.stellen ?? null, r.zweifel ?? []);
+          if (!gleicheDatei(d)) { verwerfen(d, neu); continue; }
+          db[neu ? 'analyseSpeichern' : 'neuLesenErgebnis'](d.id, r.text, r.seiten, r.ocr, r.erechnung ?? null, r.layout ?? null, r.foto ?? null, r.stellen ?? null, r.zweifel ?? []);
         } catch (e) {
-          db.analyseFehler(d.id, String(e?.message ?? e));
+          if (!gleicheDatei(d)) { verwerfen(d, neu); continue; }
+          db[neu ? 'analyseFehler' : 'neuLesenFehler'](d.id, String(e?.message ?? e));
         }
-        onFertig?.(d.id);
+        onFertig?.(d.id, !neu);
       }
     } finally {
       // In the same step as finding nothing left: a document added a moment later must start a new reader.

@@ -398,7 +398,7 @@ function api(db) {
     konten: 'kontoLoeschen', ratenplaene: 'ratenplanSetzen ratenplanStand', zaehlerstaende: '',
     buchungen: 'doppelteStornieren buchungStornieren buchungenPruefen buchungLoeschen zahlungZuordnen zahlungZuordnung rechnungGebucht kautionZuBuchung',
     zaehler: 'verbrauch zaehlerstaende', kautionen: 'kautionsbewegungen kautionZinsVorschlag', schluessel: 'schluesselausgabenListe',
-    dokumente: 'ablageStimmt bildStichworteSetzen dokumenteZusammenfuegbar dokumenteZusammengefuegt kontaktAusSteller kontaktSicherstellen dokumentDuplikat dokumentAehnlich analyseSpeichern analyseFehler analyseZuruecksetzen analyseBeginnen dokumentZuordnen belegAufteilung belegBuchen rechnungWieBisher bekannteBuchen',
+    dokumente: 'ablageStimmt bildStichworteSetzen dokumenteZusammenfuegbar dokumenteZusammengefuegt kontaktAusSteller kontaktSicherstellen dokumentDuplikat dokumentAehnlich analyseSpeichern analyseFehler analyseZuruecksetzen analyseBeginnen neuLesenErgebnis neuLesenFehler neuLesenVerworfen neuLesenBleibt dokumentZuordnen belegAufteilung belegBuchen rechnungWieBisher bekannteBuchen',
     pflichten: 'pflichtErledigen pflichtVerlauf', vorgaenge: 'ablaufSchritte', begehungen: 'begehung begehungMangel',
     uebergaben: 'uebergabe uebergabePruefen uebergabeBestaetigung uebergabeLoeschen uebergabeOeffnen', darlehen: 'tilgungsplan darlehenAuszahlungBuchen darlehenRateBuchen',
     kautionsabrechnungen: 'kautionBrief kautionAusgezahlt kautionZuruecknehmen', interessenten: 'zusage', projektposten: 'einkaufGekauft angebotAnnehmen',

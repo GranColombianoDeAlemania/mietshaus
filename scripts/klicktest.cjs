@@ -476,6 +476,15 @@ app.whenReady().then(async () => {
       await js(`[...document.querySelectorAll('[role=dialog] tbody tr')].find((x) => x.textContent.includes('Ablage 99'))?.querySelector('td:last-child button')?.click()`); await wait(700);
       if (zeile !== 1 || vorher !== h2 || db.dokument(daneben).objekt_id !== o) meldeFehler('Archiv: falsch Abgelegtes', JSON.stringify([zeile, vorher, db.dokument(daneben).objekt_id, o]));
       await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await wait(300);
+      // „Alles neu lesen“ (E-48): a finding is shown with both values and taken over by the click.
+      const fund = papier(98, o, '2011112222');
+      db.neuLesenStarten({ abgelegt: true }); db.neuLesenAnhalten();
+      db.neuLesenErgebnis(fund, `${db.dokument(fund).text}\nRechnungsbetrag 77,10 €`, 1, false);
+      await klick('Alles neu lesen', 'main'); await wait(900);
+      const neu = await js(`[...document.querySelectorAll('[role=dialog] tbody tr')].map((x) => x.textContent).find((x) => x.includes('Ablage 98') && x.includes('77,10'))`);
+      await js(`[...document.querySelectorAll('[role=dialog] tbody tr')].find((x) => x.textContent.includes('77,10'))?.querySelector('td:last-child button')?.click()`); await wait(900);
+      if (!neu || db.dokument(fund).betrag_ct !== 7710) meldeFehler('Archiv: Alles neu lesen', JSON.stringify([neu, db.dokument(fund).betrag_ct]));
+      await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await wait(300);
     }
     const v1 = db.save('vorgaenge', { titel: 'Licht im ersten Haus', objekt_id: o, status: 'offen', prioritaet: 2 });
     const v2 = db.save('vorgaenge', { titel: 'Licht im zweiten Haus', objekt_id: h2, status: 'offen', prioritaet: 2 });

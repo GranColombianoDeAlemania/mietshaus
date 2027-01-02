@@ -7,6 +7,7 @@ const lernstelle = require('./lernstelle.cjs');
 const { vomGeraet, titelVorschlag } = require('./titel.cjs');
 const einordnung = require('./einordnung.cjs');
 const ablauf = require('./ablauf.cjs');
+const neulesen = require('./neulesen.cjs');
 const { fundstellen } = require('./fundstellen.cjs');
 const { OFFICE } = require('./office.cjs');
 const LESESTAND = 2;
@@ -468,7 +469,7 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     return dateien;
   }
 
-  return {
+  const ar = {
     norm,
     felderErkennen,
     kontaktFinden,
@@ -701,7 +702,7 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
         betrag_ct: f.betrag_ct ?? null, rechnungsnr: f.rechnungsnr ?? null, iban: f.iban ?? null };
       const gesetzt = Object.fromEntries(Object.entries(neu).filter(([k, v]) => v != null && d?.[k] == null));
       const { art, ...b } = f.brief ?? {};
-      db.prepare(`UPDATE dokumente SET einheit_id = coalesce(einheit_id, ?), layout = ?, gelesen = json_patch(?, json_object('ablage_ok', json_extract(gelesen, '$.ablage_ok'))) WHERE id = ?`)
+      db.prepare(`UPDATE dokumente SET einheit_id = coalesce(einheit_id, ?), layout = ?, gelesen = json_patch(?, json_object('ablage_ok', json_extract(gelesen, '$.ablage_ok'), 'nachlese_ok', json_extract(gelesen, '$.nachlese_ok'))) WHERE id = ?`)
         .run(einheit, stellen?.length ? JSON.stringify(stellen) : null, JSON.stringify({ ...roh, ...b, gesetzt, gelernt: [...Object.keys(gelerntes), ...Object.keys(anStelle)], ...(Object.keys(pruef).length ? { pruef } : {}), ...(Object.keys(warum).length ? { warum } : {}), ...(zweifel.length ? { zweifel: zweifel.slice(0, 500) } : {}) }), id);
       db.prepare(`UPDATE dokumente SET text = ?, seiten = ?, ocr = ?, analyse = 'fertig',
         typ = coalesce(typ, ?), betrag_ct = coalesce(betrag_ct, ?), datum = coalesce(datum, ?), faellig = coalesce(faellig, ?),
@@ -741,8 +742,8 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     // While a document is being read it is 'läuft' (F-062). One still 'läuft' when the server starts was being read when
     // the process ended (e.g. out of memory): it becomes a failure instead of being read again and again.
     analyseBeginnen: (id) => db.prepare(`UPDATE dokumente SET analyse = 'läuft' WHERE id = ?`).run(id),
-    analyseAbgebrochen: () => db.prepare(`UPDATE dokumente SET analyse = 'fehler: Analyse abgebrochen – der Server wurde beim Lesen beendet (z. B. Speicher voll). „Neu lesen“ versucht es erneut.' WHERE analyse = 'läuft'`).run().changes,
-    analyseAusstehend: () => get(`SELECT count(*) AS n FROM dokumente WHERE analyse IN ('offen', 'läuft')`).n,
+    analyseAbgebrochen: () => { ar.neuLesenAbgebrochen(); return db.prepare(`UPDATE dokumente SET analyse = 'fehler: Analyse abgebrochen – der Server wurde beim Lesen beendet (z. B. Speicher voll). „Neu lesen“ versucht es erneut.' WHERE analyse = 'läuft'`).run().changes; },
+    analyseAusstehend: () => get(`SELECT count(*) AS n FROM dokumente WHERE analyse IN ('offen', 'läuft')`).n + ar.neuLesenWartend(),
 
     dokumentNeu: (row) => {
       const vorhanden = row.sha256 ? get('SELECT id, titel, status FROM dokumente WHERE sha256 = ?', row.sha256) : null;
@@ -978,6 +979,7 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       for (const { id } of all('SELECT id FROM dokumente')) indexieren(id);
     }),
   };
+  return Object.assign(ar, neulesen({ db, all, get, tx, wl, ar, merken, indexieren, selbstErkannt, IN_WELT }));
 };
 
 module.exports.norm = norm;

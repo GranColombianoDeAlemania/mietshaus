@@ -523,6 +523,17 @@ function client(adresse) {
     const vorher = await anna.call('mitteilungenUngelesen');
     pruefe('Glocke: Mitteilungen anlegen nur der Server', await anna.call('mitteilungAnlegen', { art: 'server', titel: 'x' }).then(() => false, (e) => e.status === 403));
     pruefe('Glocke: eigener Zähler', typeof vorher === 'number' && Array.isArray(await anna.call('mitteilungen')));
+    // „Alles neu lesen“ (E-48): started by a call, done in the background, the bell says so once.
+    const warteBis = async (f) => { for (let i = 0; i < 100; i++) { if (await f()) return true; await new Promise((ok) => setTimeout(ok, 100)); } return false; };
+    const brief = async (nr, betrag) => (await (await anna.anfrage(`/api/hochladen?name=neu${nr}.txt&opt=${encodeURIComponent(JSON.stringify({ objekt_id: oid }))}`, { methode: 'POST', roh: `Malerbetrieb Pinsel GmbH\nRechnung\nRechnungsnummer: NL-${nr}\nDatum: 14.03.2025\nRechnungsbetrag ${betrag} €` })).json())[0].id;
+    const n1 = await brief(1, '119,00');
+    await warteBis(async () => (await anna.call('dokument', n1)).analyse === 'fertig');
+    await anna.call('dokumentSpeichern', { id: n1, betrag_ct: null, status: 'abgelegt', typ: 'Rechnung' });
+    await anna.call('neuLesenStarten', { abgelegt: true, postfach: true });
+    const durch = await warteBis(async () => (await anna.call('neuLesenStand')).offen === 0);
+    const fund = (await anna.call('neuLesenFunde')).filter((x) => x.id === n1);
+    pruefe('Alles neu lesen: läuft im Hintergrund, zeigt Fehlendes', durch && fund.length === 1 && fund[0].neu === 11900 && (await anna.call('dokument', n1)).betrag_ct === null, JSON.stringify([durch, fund]));
+    pruefe('Alles neu lesen: eine Mitteilung', (await anna.call('mitteilungen')).filter((m) => m.titel === 'Alles neu gelesen').length === 1);
     const bild = fs.readFileSync(path.join(__dirname, 'testdaten', 'zaehler.png'));
     const f1 = await (await anna.anfrage(`/api/hochladen?name=keller.png&opt=${encodeURIComponent(JSON.stringify({ objekt_id: oid }))}`, { methode: 'POST', roh: bild })).json();
     const d1 = await anna.call('dokument', f1[0].id);

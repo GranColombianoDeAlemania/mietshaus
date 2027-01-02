@@ -376,3 +376,8 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Gebaut:** Rollen für Beträge, Daten und Nummern, Lernen aus Korrekturen je Absender, Abgleich mit Rechnung und Stammdaten, „Neu lesen“ für alle Werte. Version 0.45.0.
 - **Messung, Grenzen:** siehe E-47.
 - **Tests:** Feldertest 30 (neu), Testlauf 1027, Rechentest 816, Server 305, Claude 89, Sicherung 43, Lesetest 43, Ordnungstest 35, FinTS 23, Archivtest und Update von 0.43 ohne Fehler. Klicktest in Auswahl (alle 149 Seiten geöffnet, keine Oberflächendatei geändert): 0 Fehler.
+
+## Alles neu lesen, Excel-Beträge (E-48, F-166, F-167, 2027-01-02, nicht veröffentlicht)
+- **Gebaut:** Knopf „Alles neu lesen…“ in Postfach und Archiv mit Fortschritt, Ergebnisliste und Mitteilung am Ende. Gehört zu 0.45.0.
+- **Tests:** Lesetest 49, Feldertest 47, Server 307, Testlauf 1027, Rechentest 816, Claude 89, Sicherung 43, Ordnungstest 35, FinTS 23, alle grün; Archivtest ohne Fehler. Klicktest in Auswahl (Postfach, Archiv und Rechnungen mit allen Knöpfen): 0 Fehler. Im Browser mit erfundenen Unterlagen angesehen (1024 und 375 Pixel).
+- **Nicht geprüft:** echte Unterlagen, Dauer auf dem NAS.

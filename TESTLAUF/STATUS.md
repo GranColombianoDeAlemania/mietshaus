@@ -34,7 +34,7 @@
 - E-45 gebaut, F-164 behoben. E-46 gebaut: PaddleOCR liest Scans und Fotos, Tesseract prüft mit.
 
 ## Zähler
-- Funde: 156 (kritisch 0, hoch 28, mittel 70, niedrig 58) · behoben: 155 (F-069 teilweise) · entfällt: 1 (F-053) · offen: 0 · Runde 1: 29 Backlog-Punkte erledigt · Runde 2: 8 Perspektiven erledigt (Stichtage, Rollen, Nebenläufigkeit, Mutationsprüfung, Wiedervorlage, Ablauf Miete, Hintergrundjobs, Ablauf WEG)
+- Funde: 158 (kritisch 0, hoch 29, mittel 71, niedrig 58) · behoben: 157 (F-069 teilweise) · entfällt: 1 (F-053) · offen: 0 · Runde 1: 29 Backlog-Punkte erledigt · Runde 2: 8 Perspektiven erledigt (Stichtage, Rollen, Nebenläufigkeit, Mutationsprüfung, Wiedervorlage, Ablauf Miete, Hintergrundjobs, Ablauf WEG)
 
 ## Stand 0.45.0 (2027-01-02, nicht veröffentlicht)
-- E-47 und F-165 gebaut, neuer Test `scripts/feldertest.cjs` (auch im Workflow). Veröffentlichung wartet auf das Wort des Eigentümers.
+- E-47, E-48 („Alles neu lesen“) und F-165 bis F-167 gebaut, neuer Test `scripts/feldertest.cjs` (auch im Workflow). Veröffentlichung wartet auf das Wort des Eigentümers.

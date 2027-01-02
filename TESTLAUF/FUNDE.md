@@ -1630,3 +1630,19 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Auch diese Werte werden gemerkt; bei früher Gelesenem entscheidet das Änderungsprotokoll, ob Mietshaus oder der Nutzer den Wert eingetragen hat. Handeingaben bleiben.
 - **Beleg:** `scripts/feldertest.cjs`, vorher rot.
 - **Status:** behoben, noch nicht veröffentlicht.
+
+## F-166 · Beträge aus Excel gingen verloren
+- **Schwere:** mittel · **Typ:** Fehler.
+- **Ort:** electron/office.cjs (`excel`).
+- **Ablauf:** Excel speichert 1.190,00 € als 1190 und das Format getrennt. Mietshaus las „1190“, und ohne Cent gilt eine Zahl nicht als Betrag: Das Feld blieb leer.
+- **Fix:** Geld-, Euro- und Prozentformate werden beachtet. Zellen ohne Geldformat bleiben, wie sie sind.
+- **Beleg:** `scripts/lesetest.cjs`, vorher rot.
+- **Status:** behoben, noch nicht veröffentlicht.
+
+## F-167 · Text einer gelöschten Unterlage landete bei der nächsten
+- **Schwere:** hoch (falscher Inhalt, auch über Welten hinweg möglich), selten · **Typ:** Fehler, Nebenläufigkeit.
+- **Ort:** electron/analyse.cjs (`leseWeiter`).
+- **Ablauf:** Unterlage endgültig löschen, während sie gelesen wird, und gleich eine neue hochladen: Die Datenbank vergibt die Nummer erneut, das Leseergebnis wurde bei der neuen gespeichert. Aufgefallen im Servertest zu E-48.
+- **Fix:** Vor dem Speichern wird geprüft, ob die Nummer noch zu derselben Datei gehört. Sonst wird das Ergebnis verworfen.
+- **Beleg:** `scripts/lesetest.cjs`, vorher rot.
+- **Status:** behoben, noch nicht veröffentlicht.

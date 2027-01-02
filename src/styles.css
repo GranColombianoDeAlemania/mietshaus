@@ -2098,3 +2098,7 @@ details.block > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
   .anlegen .anl-fuss { padding-right: 0; }
   .anlegen button, .anlegen .maske input:not([type=checkbox]), .anlegen .maske select, .fehlt-knoepfe button { min-height: 40px; }
 }
+
+/* „Alles neu lesen“: choice and progress in one line */
+.neulesen-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0; }
+.neulesen-start progress { flex: 1 1 160px; max-width: 320px; accent-color: var(--accent-fill); }

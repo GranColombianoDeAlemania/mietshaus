@@ -1,5 +1,5 @@
 // Document inbox, archive with full-text search and the invoice overview.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { betrag, call, datum, diesesJahr, euro, fehler, heute, parseCent, personName, zahl, type Row, objekteDerWelt } from '../api';
 import { Merkfeld, werteArt } from '../Merkfeld';
 import { useLoad } from '../useLoad';
@@ -17,6 +17,7 @@ import { Arbeitskorb } from '../Arbeitskorb';
 import { Bild } from '../Symbol';
 import { dokUrl, istBild, Original } from '../Original';
 import type { Fundstelle } from '../fundstelle';
+import { NeuLesen } from './NeuLesen';
 import { Schritte } from './Schritte';
 import { belegDaten, belegWerte, BetraegeUndPositionen, Rechnungssteller, type BelegWerte } from './Beleg';
 import { Kette, postKette } from '../Ablauf';
@@ -106,10 +107,15 @@ function DokumentFormular(props: { id: number; onFertig: () => void; postfach?: 
   const [fokus, setFokus] = useState<string | null>(null);
   const [vorschlag] = useLoad<Row | null>(() => (props.postfach ? call('rechnungWieBisher', props.id) : Promise.resolve(null)), [props.id, d?.analyse, d?.objekt_id, d?.typ]);
 
+  // Read afresh while open („Alles neu lesen“): the form follows, what was typed and not saved yet stays.
+  const geladen = useRef<Row | null>(null);
   useEffect(() => {
-    if (d) setF({ ...d, betrag: d.betrag_ct != null ? (d.betrag_ct / 100).toFixed(2).replace('.', ',') : '' });
-    if (d) setW(belegWerte(d));
-  }, [d?.id, d?.analyse, d?.person_id, d?.vorgang_id, d?.projekt_id, d?.objekt_id]);
+    if (!d) return;
+    const neu: Row = { ...d, betrag: d.betrag_ct != null ? (d.betrag_ct / 100).toFixed(2).replace('.', ',') : '' }, alt = geladen.current;
+    geladen.current = neu;
+    setF((x) => (x && alt && alt.id === neu.id && alt.gelesen !== neu.gelesen ? { ...neu, ...Object.fromEntries(Object.entries(x).filter(([k, v]) => k in neu && v !== alt[k])) } : neu));
+    setW(belegWerte(d));
+  }, [d?.id, d?.analyse, d?.gelesen, d?.person_id, d?.vorgang_id, d?.projekt_id, d?.objekt_id]);
   const [einheiten] = useLoad<Row[]>(async () => (f?.objekt_id ? call('einheiten', f.objekt_id) : []), [f?.objekt_id]);
   // Open repairs of the house; the one this contractor works for is proposed, not chosen (E-28).
   const [aufgaben] = useLoad<Row[]>(async () => (f?.objekt_id ? call('schadenFuerDokument', props.id, f.objekt_id) : []), [props.id, f?.objekt_id, d?.vorgang_id]);
@@ -369,6 +375,7 @@ export function Postfach() {
   const gewaehlt = (liste ?? []).filter((x) => auswahl[x.id]);
   const [korb, ladeKorb] = useLoad<number>(() => call('papierkorbAnzahl'), [liste]);
   const [korbOffen, setKorbOffen] = useState(false);
+  const [neuLesen, setNeuLesen] = useState(false);
   const loeschen = async (docs: Row[]) => { if (await inPapierkorb(docs)) { setAuswahl({}); reload(); } };
   return (
     <section className="postfach">
@@ -377,6 +384,7 @@ export function Postfach() {
         <span className="hinweis">{liste?.length ?? 0} Dokumente warten</span>
         <span className="spacer" />
         {!!bekannt?.length && <button onClick={bekannteBuchen} title="Rechnungen von Absendern, die schon mindestens zweimal gleich gebucht wurden">{bekannt.length} bekannte Rechnung{bekannt.length === 1 ? '' : 'en'} buchen</button>}
+        <button className="link" onClick={() => setNeuLesen(true)} title="Alle Unterlagen noch einmal lesen">Alles neu lesen…</button>
         <button className="link" onClick={() => setKorbOffen(true)} title="Gelöschte Dokumente, 30 Tage wiederherstellbar">Papierkorb{korb ? ` (${korb})` : ''}</button>
         <BelegFoto onFertig={reload} />
         <OrdnerKnopf fertig={reload} />
@@ -431,6 +439,7 @@ export function Postfach() {
             )} />
         </>
       )}
+      {neuLesen && <NeuLesen onClose={() => { setNeuLesen(false); reload(); }} />}
       {korbOffen && <Papierkorb onClose={() => { setKorbOffen(false); reload(); ladeKorb(); }} />}
     </section>
   );
@@ -562,6 +571,7 @@ export function Archiv(props: { objekte: Row[] }) {
     [q, typ, jahr, haus]);
   const [offen, setOffen] = useState<Row | null>(null);
   const [pruefen, setPruefen] = useState(false);
+  const [neuLesen, setNeuLesen] = useState(false);
   useEffect(() => { sessionStorage.removeItem('archivSuche'); }, []);
 
   return (
@@ -576,6 +586,7 @@ export function Archiv(props: { objekte: Row[] }) {
         <select aria-label="Jahr" value={jahr} onChange={(e) => setJahr(e.target.value)}><option value="">alle Jahre</option>{Array.from({ length: 12 }, (_, i) => diesesJahr() - i).map((j) => <option key={j}>{j}</option>)}</select>
         <span className="spacer" />
         <span className="hinweis klein">{liste?.length ?? 0} Treffer</span>
+        <button onClick={() => setNeuLesen(true)}>Alles neu lesen…</button>
         <button onClick={() => setPruefen(true)}>Ablage prüfen…</button>
         <button onClick={() => window.hv.dateienImportieren({ status: 'abgelegt', objekt_id: hausId }, { dokument: true }).then(reload, fehler)}>Direkt ablegen…</button>
       </div>
@@ -606,6 +617,7 @@ export function Archiv(props: { objekte: Row[] }) {
           : 'Noch keine Dokumente abgelegt. Dateien einfach ins Fenster ziehen – auf eine Person, eine Einheit oder eine Buchung gezogen, landen sie gleich dort.'} />
       )}
       {offen && <DokumentDialog id={offen.id} datei={offen.datei} onClose={() => { setOffen(null); reload(); }} />}
+      {neuLesen && <NeuLesen onClose={() => { setNeuLesen(false); reload(); }} />}
       {pruefen && <AblagePruefen onClose={() => { setPruefen(false); reload(); }} />}
     </section>
   );

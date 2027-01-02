@@ -96,6 +96,15 @@ process.on('exit', (c) => { if (!zuEnde && !c) { console.error('Lesetest: vorzei
   pruefe('Word', lies('brief.docx'), 'Mietvertrag & Anlage\nKaltmiete\t650,00 €');
   pruefe('LibreOffice Text', lies('brief.odt'), 'Garagenmietvertrag\nMiete\t50,00  €');
   pruefe('Excel mit Datum', lies('liste.xlsx'), 'Kosten 2025\nGrundsteuer\t271,01\t01.01.2025\nMüllabfuhr\t98,5');
+  // Excel keeps 1.190,00 € as 1190 with a format: without its cents the amount was not recognised (F-166).
+  const geld = (code, v) => officeText(zip([
+    { name: 'xl/workbook.xml', daten: '<workbook><sheets><sheet name="B" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', daten: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' },
+    { name: 'xl/styles.xml', daten: `<styleSheet><numFmts><numFmt numFmtId="170" formatCode="${typeof code === 'string' ? code : ''}"/></numFmts><cellXfs><xf numFmtId="${typeof code === 'string' ? 170 : code}"/></cellXfs></styleSheet>` },
+    { name: 'xl/worksheets/sheet1.xml', daten: `<worksheet><sheetData><row r="1"><c r="A1" s="0"><v>${v}</v></c></row></sheetData></worksheet>` }]), '.xlsx').split('\n')[1];
+  pruefe('Excel: Beträge mit Cent', [geld(4, 1190), geld(44, 98.5), geld('#,##0.00\\ &quot;€&quot;', 1190), geld('#,##0.00\\ [$€-407];[Red]\\-#,##0.00\\ [$€-407]', -12.345), geld('#,##0\\ &quot;€&quot;', 650)],
+    ['1190,00', '98,50 €', '1190,00 €', '-12,35 €', '650,00 €']);
+  pruefe('Excel: Prozent, Zahl, Zählerstand', [geld(9, 0.19), geld(0, 98.5), geld('0.000', 123.4)], ['19 %', '98,5', '123,4']);
   pruefe('LibreOffice Tabelle', lies('liste.ods'), 'Zähler\nWasser\t123,4');
   pruefe('RTF', lies('notiz.rtf'), 'Kündigung\nzum 31.03.2027 € 5');
   pruefe('Alle Endungen bekannt', ['.docx', '.xlsx', '.odt', '.ott', '.ods', '.sxw', '.rtf'].every((e) => ENDUNGEN.has(e)));
@@ -137,6 +146,11 @@ process.on('exit', (c) => { if (!zuEnde && !c) { console.error('Lesetest: vorzei
     pruefe('… und die Suche findet ihn', db.dokumentListe({ q: 'Zauberwort' }).length, 1);
     db.analyseSpeichern(ids[0], 'Rechnung Nr. 5 vom 01.03.2026\nGesamtbetrag 119,00 €', 1, false);
     pruefe('Von Hand „Neu lesen“ füllt wie bisher', db.dokument(ids[0]).betrag_ct, 11900);
+    // „Alles neu lesen“ through the real queue: newly added papers go first.
+    db.neuLesenStarten?.({ postfach: true, abgelegt: true });
+    const alle = db.neuLesenStand?.().gesamt;
+    await analyse.warteschlange();
+    pruefe('Alles neu lesen: die ganze Schlange', [alle, db.neuLesenStand?.().offen, db.neuLesenStand?.().fehler.length], [4, 0, 0]);
     await analyse.beenden(); raw.close();
   } finally { fs.rmSync(ordner, { recursive: true, force: true }); }
   // Several papers and pages at once, as many as processor and memory allow (E-43).
@@ -157,6 +171,30 @@ process.on('exit', (c) => { if (!zuEnde && !c) { console.error('Lesetest: vorzei
     pruefe('Jedes genau einmal', [...begonnen].sort(), [0, 1, 2, 3, 4, 5]);
     pruefe('Jeder Text beim richtigen Dokument', woerter.map((_, i) => texte[i]), woerter);
     await a.beenden();
+    // New post overtakes what is only read once more.
+    const folge = [], nochmal = [3, 4, 5].map((id) => ({ id, datei: 'n.txt' })); let neue = [];
+    fs.writeFileSync(path.join(o2, 'n.txt'), 'Brief');
+    const db2 = { zuAnalysieren: () => neue.splice(0), analyseSpeichern: (id) => folge.push(`neu ${id}`), neuLesenNaechste: () => nochmal.shift() ?? null, neuLesenErgebnis: (id) => { folge.push(id); if (id === 3) neue = [{ id: 9, datei: 'n.txt' }]; } };
+    const a2 = lese({ db: db2, dokumentOrdner: () => o2, vorschauOrdner: () => o2, gleichzeitig: 1, cacheOrdner: path.join(o2, 'cache') });
+    await a2.warteschlange();
+    pruefe('Neue Post vor dem Neulesen', folge, [3, 'neu 9', 4, 5]);
+    await a2.beenden();
+    // Deleted for good while being read, and its number given to the next paper: the reading must not land there (F-167).
+    const { open, api } = require('../electron/db.cjs'), raw3 = open(':memory:'), d3 = api(raw3);
+    fs.writeFileSync(path.join(o2, 'alt.txt'), 'Alter Text der gelöschten Unterlage');
+    const neuer = (datei) => d3.dokumentNeu({ titel: datei, name: datei, datei, groesse: 1 }).id;
+    for (const nochmalLesen of [false, true]) {
+      const alt = neuer('alt.txt');
+      if (nochmalLesen) { raw3.exec(`UPDATE dokumente SET analyse = 'fertig'`); d3.neuLesenStarten({ postfach: true }); }
+      const a3 = lese({ db: d3, dokumentOrdner: () => o2, vorschauOrdner: () => o2, gleichzeitig: 1, cacheOrdner: path.join(o2, 'cache') });
+      const lauf = a3.warteschlange();
+      d3.dokumentLoeschen([alt]); d3.dokumentEndgueltig([alt]);
+      const ersatz = neuer('n.txt');
+      await lauf;
+      pruefe(`Text landet nicht bei der nächsten Unterlage${nochmalLesen ? ' (neu lesen)' : ''}`, [ersatz === alt, d3.dokument(ersatz).text], [true, 'Brief']);
+      await a3.beenden(); d3.dokumentLoeschen([ersatz]); d3.dokumentEndgueltig([ersatz]);
+    }
+    raw3.close();
   } finally { fs.rmSync(o2, { recursive: true, force: true }); }
   // A photo taken askew in the shade, sideways in the camera: read all the same, and each value marked where it stands (E-44).
   const o3 = fs.mkdtempSync(path.join(os.tmpdir(), 'mietshaus-lesetest-'));

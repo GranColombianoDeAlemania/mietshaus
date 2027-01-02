@@ -119,7 +119,14 @@ async function starten(o) {
   // ---------- background work ----------
   const ana = analyse({ db: dbSystem, dokumentOrdner, vorschauOrdner, tessdata: o.tessdata, cacheOrdner: path.join(daten, 'ocr-cache'),
     gleichzeitig: analyse.plaetzeHier(),
-    onFertig: (id) => { senden('dokumentAnalysiert', id); pulsSenden(); } });
+    onFertig: (id, nochmal) => { if (nochmal) return nachgelesen(); senden('dokumentAnalysiert', id); pulsSenden(); } });
+  // „Alles neu lesen“ goes on for hours: windows hear of it every few seconds instead of with every paper.
+  let sammel = null;
+  function nachgelesen() {
+    const m = dbSystem.neuLesenMeldung();
+    if (m) benachrichtigen({ art: 'postfach', ziel: { seite: 'archiv' }, titel: 'Alles neu gelesen', text: `${m.gesamt} Unterlagen gelesen${m.funde ? `, ${m.funde} Angaben zum Ansehen (Archiv → „Alles neu lesen“)` : ''}${m.fehler ? `, ${m.fehler} ließen sich nicht lesen` : ''}.` });
+    sammel ??= setTimeout(() => { sammel = null; senden('aktualisiert'); pulsSenden(); }, 5000).unref();
+  }
   ana.warteschlange();
   const push = pushModul({ daten, raw: () => raw, senden });
   // Every notification also goes to the bell (db: mitteilungAnlegen), then out as push / desktop notification.
@@ -464,6 +471,7 @@ async function starten(o) {
     if (fn === 'vorgangKommentieren' && wert?.benachrichtigen) { for (const n of [wert.benachrichtigen].flat()) benachrichtigen(n); wert = true; }
     // Removed for good: the records are gone, their files go too.
     if (fn === 'dokumentEndgueltig' || fn === 'papierkorbLeeren') { dateienEntfernen(wert); wert = wert.length; }
+    if (fn === 'neuLesenStarten' && wert) setImmediate(ana.warteschlange);
     if (zuweisung) {
       const id = args[1].id ?? wert;
       const v = raw.prepare('SELECT v.titel, v.faellig, v.objekt_id, v.zustaendig, v.mit_zustaendig, o.bezeichnung AS objekt FROM vorgaenge v LEFT JOIN objekte o ON o.id = v.objekt_id WHERE v.id = ?').get(id);

@@ -122,6 +122,58 @@ for (const [name, liste] of [['bekannt', bekannt], ['fremd', fremd], ['unbequem'
   pruefe('Stammdaten: dieselbe Nummer bei zwei Häusern, keine Antwort', t.dokument(lies(t, 'Musterversicherung AG\nVersicherungsschein-Nr. WG 44 556 677\nNachtrag')).objekt_id == null);
   raw.close();
 }
+// „Alles neu lesen“ (E-48): the inbox is read afresh, of filed papers only the text; what is missing or was read differently
+// before is shown and taken over by a click.
+{
+  const { t, raw } = neueDb();
+  const gut1 = 'Malerbetrieb Pinsel GmbH\nRechnung\nRechnungsnummer: R-118\nDatum: 14.03.2025\nRechnungsbetrag 1.190,00 €\nZahlbar bis 28.03.2025';
+  const schlecht1 = 'Malerbetrieb Pinsel GmbH\nRechnung\nRechnungsnummer: R-118\nDatum: 14.03.2025\nRechnungsbetrag 7.190,00 €';
+  const post = lies(t, schlecht1), hand = lies(t, schlecht1.replace('R-118', 'R-119')), ab = lies(t, schlecht1.replace('R-118', 'R-120')), abHand = lies(t, schlecht1.replace('R-118', 'R-121')), foto = lies(t, 'Haus'), leer = lies(t, schlecht1.replace('R-118', 'R-122'));
+  t.dokumentSpeichern({ id: hand, betrag_ct: 5000 });
+  for (const id of [ab, abHand, leer]) t.dokumentSpeichern({ id, status: 'abgelegt', typ: 'Rechnung', ...(id === abHand ? { betrag_ct: 4200 } : {}) });
+  t.dokumentSpeichern({ id: foto, typ: 'Foto', status: 'abgelegt' });
+  const umfang = t.neuLesenStand?.();
+  pruefe('Neu lesen: Umfang ohne Fotos', umfang?.postfach === 2 && umfang?.abgelegt === 3, JSON.stringify(umfang));
+  if (t.neuLesenStarten) {
+    t.neuLesenStarten({ postfach: true, abgelegt: true });
+    pruefe('Neu lesen: zählt als ausstehend, Unterlagen bleiben lesbar', t.analyseAusstehend() === 5 && t.dokument(ab).analyse === 'fertig');
+    const gelesen = [];
+    for (let d; (d = t.neuLesenNaechste());) { gelesen.push(d.id); t.neuLesenErgebnis(d.id, d.id === leer ? '' : gut1.replace('R-118', /R-\d+/.exec(t.dokument(d.id).text)[0]), 1, false); }
+    pruefe('Neu lesen: jede genau einmal', gelesen.sort((a, b) => a - b).join() === [post, hand, ab, abHand, leer].join(), gelesen.join());
+    pruefe('Postfach: frisch gelesen', t.dokument(post).betrag_ct === 119000 && t.dokument(post).faellig === '2025-03-28', JSON.stringify([t.dokument(post).betrag_ct, t.dokument(post).faellig]));
+    pruefe('Postfach: Handeingabe bleibt', t.dokument(hand).betrag_ct === 5000);
+    pruefe('Danach noch als selbst gelesen erkannt', t.selbstErkannt(post)('betrag_ct') && !t.selbstErkannt(hand)('betrag_ct'));
+    pruefe('Abgelegt: nur der Text ist neu', t.dokument(ab).betrag_ct === 719000 && t.dokument(ab).faellig == null && t.dokument(ab).status === 'abgelegt' && t.dokument(ab).text.includes('1.190,00'));
+    const stand = t.neuLesenStand();
+    pruefe('Kein Text gefunden: der alte bleibt, und es wird gemeldet', t.dokument(leer).text.includes('7.190') && stand.fehler.length === 1 && stand.fehler[0].id === leer, JSON.stringify(stand));
+    pruefe('Fertig gemeldet, genau einmal', stand.offen === 0 && !!t.neuLesenMeldung() && !t.neuLesenMeldung());
+    const f = t.neuLesenFunde(), von = (id, k) => f.find((x) => x.id === id && x.feld === k);
+    pruefe('Abweichung und Fehlendes gezeigt', von(ab, 'betrag_ct')?.alt === 719000 && von(ab, 'betrag_ct')?.neu === 119000 && von(ab, 'faellig')?.alt == null && von(ab, 'faellig')?.neu === '2025-03-28', JSON.stringify(f));
+    pruefe('Selbst Eingetragenes wird nicht beanstandet', !von(abHand, 'betrag_ct') && !!von(abHand, 'faellig'));
+    t.neuLesenUebernehmen([{ id: ab, feld: 'betrag_ct' }]); t.neuLesenBleibt(ab, 'faellig');
+    pruefe('Übernehmen und „Bleibt so“', t.dokument(ab).betrag_ct === 119000 && t.dokument(ab).faellig == null && !t.neuLesenFunde().some((x) => x.id === ab));
+    t.neuLesenStarten({ abgelegt: true });
+    for (let d; (d = t.neuLesenNaechste());) t.neuLesenErgebnis(d.id, t.dokument(d.id).text, 1, false);
+    pruefe('„Bleibt so“ gilt auch beim nächsten Lauf', !t.neuLesenFunde().some((x) => x.id === ab && x.feld === 'faellig'));
+    // A value the user has entered meanwhile wins over the finding.
+    t.dokumentSpeichern({ id: abHand, faellig: '2025-04-01' }); t.neuLesenUebernehmen([{ id: abHand, feld: 'faellig' }]);
+    pruefe('Inzwischen Eingetragenes bleibt', t.dokument(abHand).faellig === '2025-04-01' && !t.neuLesenFunde().some((x) => x.id === abHand));
+    // Stopped by a restart: once more, then given up; stopped by the user: the rest stays as it is.
+    t.neuLesenStarten({ postfach: true });
+    const a = t.neuLesenNaechste().id; t.analyseAbgebrochen(); t.neuLesenNaechste(); const b = t.neuLesenNaechste().id; t.analyseAbgebrochen();
+    pruefe('Neustart: ein zweiter Versuch, dann Fehler', a === b && t.neuLesenStand().fehler.some((x) => x.id === a), JSON.stringify(t.neuLesenStand()));
+    t.neuLesenStarten({ postfach: true }); t.neuLesenAnhalten();
+    pruefe('Anhalten', t.neuLesenStand().offen === 0 && t.neuLesenNaechste() == null && t.analyseAusstehend() === 0);
+    // Only the world the user works in, and never a paper of the other one by its number.
+    const { kontextSetzen } = require('../electron/db.cjs'), o = t.neuesObjekt({ bezeichnung: 'Testweg 1', art: 'weg', strasse: 'Testweg 1', plz: '10115', ort: 'Berlin' });
+    t.dokumentSpeichern({ id: ab, objekt_id: o?.id ?? o });
+    kontextSetzen(raw, { welt: 'privat', begrenzt: 'privat' });
+    const wirft = (f) => { try { f(); return false; } catch { return true; } };
+    pruefe('Nur die eigene Welt', t.neuLesenStand().abgelegt === 2 && wirft(() => t.neuLesenBleibt(ab, 'datum')) && wirft(() => t.neuLesenUebernehmen([{ id: ab, feld: 'datum' }])) && wirft(() => t.neuLesenErgebnis(ab, 'x', 1, false)), JSON.stringify(t.neuLesenStand()));
+    kontextSetzen(raw, { welt: null, begrenzt: null });
+  }
+  raw.close();
+}
 // Nonsense from a bad scan must not hold up the server.
 {
   const { t, raw } = neueDb(), t0 = Date.now();

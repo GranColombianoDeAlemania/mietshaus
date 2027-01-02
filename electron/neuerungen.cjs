@@ -7,9 +7,12 @@ const NEUERUNGEN = [
     punkte: [
       'Betrag, Datum, Fälligkeit und Rechnungsnummer werden viel öfter richtig eingesetzt: Mietshaus achtet darauf, was neben einer Zahl steht. Bei einer Abrechnung nimmt es die Nachzahlung statt der Gesamtkosten, bei Skonto die Frist ohne Abzug, und „14 Tage netto“ rechnet es in ein Datum um.',
       'Mietshaus lernt aus deinen Korrekturen: Änderst du Betrag, Datum, Fälligkeit oder Nummer und legst die Unterlage ab, sucht es beim nächsten Brief dieses Absenders an derselben Stelle. Das steht dann am Feld.',
+      '„Alles neu lesen“ im Postfach und im Archiv: Mietshaus liest alle Unterlagen noch einmal mit der neuen Erkennung, im Hintergrund. Im Postfach frischt es auf, was es selbst eingetragen hatte. Bei abgelegten zeigt es dir, was fehlt oder anders gelesen wurde, und du entscheidest. Was du selbst eingetragen hast, bleibt.',
+      'Excel-Dateien: Beträge werden jetzt mit Cent und Euro gelesen und richtig eingesetzt.',
       'Mehr Hinweise „Bitte prüfen“: wenn Netto und Steuer einen anderen Betrag ergeben, wenn ein Absender eine andere IBAN als bisher nennt, wenn die Prüfziffer einer IBAN nicht stimmt, bei einem Datum in der Zukunft und bei einem Guthaben.',
       'Steht auf einer Unterlage eine Versicherungs-, Darlehens- oder Zählernummer, die du bei einem Haus eingetragen hast, schlägt Mietshaus dieses Haus vor.',
       'Behoben: „Neu lesen“ hat im Postfach Betrag, Rechnungsnummer, IBAN und Steuer nicht aufgefrischt. Jetzt werden auch sie neu gelesen. Was du selbst eingetragen hast, bleibt.',
+      'Behoben: Wurde eine Unterlage endgültig gelöscht, während Mietshaus sie noch las, konnte ihr Text bei der nächsten hochgeladenen Unterlage landen.',
     ],
   },
   {

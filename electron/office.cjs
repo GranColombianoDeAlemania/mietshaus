@@ -29,6 +29,14 @@ function libre(datei) {
     .replace(/<text:line-break\s*\/>|<\/(text:p|text:h|table:table-row)>/g, '\n'));
 }
 
+// An amount is stored without its cents (1190) and shown with them (1.190,00 €): that, too, is the cell's format (F-166).
+const GELD_FEST = new Set([2, 4, 5, 6, 7, 8, 39, 40, 41, 42, 43, 44]), EURO_FEST = new Set([5, 6, 7, 8, 42, 44]);
+function zahlArt(n, code = '') {
+  const c = code.split(';')[0], euro = EURO_FEST.has(n) || /€|EUR/.test(c), blank = c.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
+  return n === 9 || n === 10 || /%/.test(blank) ? 'prozent' : euro ? 'euro' : GELD_FEST.has(n) || /0\.00(?!0)/.test(blank) ? 'geld' : null;
+}
+const zahlWie = (v, art) => (!art || !Number.isFinite(Number(v)) ? zahlDe(v) : art === 'prozent' ? `${zahlDe(String(Number(v) * 100))} %` : `${Number(v).toFixed(2).replace('.', ',')}${art === 'euro' ? ' €' : ''}`);
+
 // Excel stores days as numbers; whether a cell shows a date is a matter of its format.
 const DATUM_FEST = (n) => (n >= 14 && n <= 17) || n === 22;
 function excel(datei) {
@@ -36,9 +44,9 @@ function excel(datei) {
     .map((m) => [...m[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => klar(t[1])).join(''));
   const stil = datei('xl/styles.xml') ?? '';
   const eigene = new Map([...stil.matchAll(/<numFmt\s[^>]*>/g)].map((m) => [Number(attribut(m[0], 'numFmtId')), attribut(m[0], 'formatCode') ?? '']));
-  const istDatum = [...(/<cellXfs\b[\s\S]*?<\/cellXfs>/.exec(stil)?.[0] ?? '').matchAll(/<xf\s[^>]*>/g)].map((m) => {
+  const formate = [...(/<cellXfs\b[\s\S]*?<\/cellXfs>/.exec(stil)?.[0] ?? '').matchAll(/<xf\s[^>]*>/g)].map((m) => {
     const n = Number(attribut(m[0], 'numFmtId'));
-    return DATUM_FEST(n) || /[dyj]/i.test((eigene.get(n) ?? '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''));
+    return DATUM_FEST(n) || /[dyj]/i.test((eigene.get(n) ?? '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '')) ? 'datum' : zahlArt(n, eigene.get(n));
   });
   const buch = datei('xl/workbook.xml') ?? '', ab1904 = /date1904="(1|true)"/.test(buch);
   const ziele = new Map([...(datei('xl/_rels/workbook.xml.rels') ?? '').matchAll(/<Relationship\s[^>]*>/g)].map((m) => [attribut(m[0], 'Id'), attribut(m[0], 'Target')]));
@@ -52,7 +60,8 @@ function excel(datei) {
       if (art === 'inlineStr') return ohneTags(z);
       if (art === 'b') return v === '1' ? 'ja' : 'nein';
       if (!v || art === 'str' || art === 'e' || art === 'd') return v;
-      return istDatum[Number(attribut(a, 's') ?? 0)] && Number(v) > 0 && Number(v) < 2_900_000 ? tag(Number(v)) : zahlDe(v);
+      const wie = formate[Number(attribut(a, 's') ?? 0)];
+      return wie !== 'datum' ? zahlWie(v, wie) : Number(v) > 0 && Number(v) < 2_900_000 ? tag(Number(v)) : zahlDe(v);
     }).filter((x) => x.trim()).join('\t')).filter(Boolean);
     return reihen.length ? [attribut(m[0], 'name'), ...reihen].join('\n') : '';
   }).filter(Boolean).join('\n\n');
