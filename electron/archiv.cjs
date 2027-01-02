@@ -14,7 +14,7 @@ const { OFFICE } = require('./office.cjs');
 const { ALT } = require('./altoffice.cjs');
 const LESESTAND = 3;
 const { stammdatenLesen } = require('./stammdatenlesen.cjs');
-const { ZAHLWEG, AUSZUG_AM, UEBERWEISUNG_AM } = require('./zahlweg.cjs');
+const { ZAHLWEG, AUSZUG_AM, UEBERWEISUNG_AM, GILT } = require('./zahlweg.cjs');
 const { textAusLayout, wirr } = require('./textlage.cjs');
 const { KW, objektSql, zeileSql, dokumentOhne, weltVonArt } = require('./welt.cjs');
 // Documents of the world being worked in (electron/welt.cjs): by project, else house, else the world they were sorted to.
@@ -219,6 +219,13 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
   function aehnlich(id) {
     return get(`SELECT x.id, x.titel, x.datum, x.betrag_ct, x.absender, x.rechnungsnr, x.buchung_id FROM dokumente d JOIN dokumente x ON ${AEHNLICHE_RECHNUNG('x', 'd')}
       WHERE d.id = ? AND (x.status = 'abgelegt' OR x.buchung_id IS NOT NULL) AND NOT (${GLEICHE_RECHNUNG('x', 'd')}) ORDER BY x.buchung_id IS NOT NULL DESC, x.id LIMIT 1`, id) ?? null;
+  }
+  // The WHERE of a document list and its values, shared by the list and its count.
+  function dokumentFilter({ q = '', status = null, objekt_id = null, projekt_id = null, typ = null, jahr = null }) {
+    const fts = ftsAbfrage(q);
+    const wo = `${status ? '1 = 1' : "d.status <> 'papierkorb'"} AND ${IN_WELT('d')} ${fts ? 'AND dokumente_fts MATCH ?' : ''} ${status ? 'AND d.status = ?' : ''} ${objekt_id ? 'AND d.objekt_id = ?' : ''} ${projekt_id ? 'AND d.projekt_id = ?' : ''}
+      ${typ ? 'AND d.typ = ?' : ''} ${jahr ? "AND substr(coalesce(d.datum, d.erfasst), 1, 4) = ?" : ''}`;
+    return { fts, wo, werte: [fts || null, status, objekt_id, projekt_id, typ, jahr ? String(jahr) : null].filter((x) => x != null) };
   }
   const mitDuplikat = (d) => d && { ...d, duplikat: d.status === 'papierkorb' ? null : duplikat(d.id) };
   function duplikatSperre(id) {
@@ -875,18 +882,20 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
     }),
 
     // Archive listing with optional full-text search; matches come with a highlighted snippet.
-    dokumentListe: ({ q = '', status = null, objekt_id = null, projekt_id = null, typ = null, jahr = null, limit = 300 } = {}) => {
-      const fts = ftsAbfrage(q);
-      const sql = `SELECT d.id, d.titel, d.typ, d.kategorie, d.datum, d.erfasst, d.status, d.analyse, d.name, d.datei, d.groesse, d.betrag_ct,
+    dokumentListe: ({ limit = 300, ...filter } = {}) => {
+      const { fts, wo, werte } = dokumentFilter(filter);
+      return all(`SELECT d.id, d.titel, d.typ, d.kategorie, d.datum, d.erfasst, d.status, d.analyse, d.name, d.datei, d.groesse, d.betrag_ct,
           d.absender, d.objekt_id, d.einheit_id, d.person_id, d.buchung_id, d.projekt_id, d.welt, d.ocr, d.seiten, o.bezeichnung AS objekt, e.bezeichnung AS einheit, ${PERSON_NAME} AS person,
           (SELECT min(x.id) FROM dokumente x WHERE ${GLEICHE_RECHNUNG('x', 'd')}) AS duplikat_von
           ${fts ? ", snippet(dokumente_fts, 1, '[', ']', ' … ', 12) AS treffer" : ''}
         FROM dokumente d ${fts ? 'JOIN dokumente_fts f ON f.rowid = d.id' : ''}
         LEFT JOIN objekte o ON o.id = d.objekt_id LEFT JOIN einheiten e ON e.id = d.einheit_id LEFT JOIN personen p ON p.id = d.person_id
-        WHERE ${status ? '1 = 1' : "d.status <> 'papierkorb'"} AND ${IN_WELT('d')} ${fts ? 'AND dokumente_fts MATCH ?' : ''} ${status ? 'AND d.status = ?' : ''} ${objekt_id ? 'AND d.objekt_id = ?' : ''} ${projekt_id ? 'AND d.projekt_id = ?' : ''}
-          ${typ ? 'AND d.typ = ?' : ''} ${jahr ? "AND substr(coalesce(d.datum, d.erfasst), 1, 4) = ?" : ''}
-        ORDER BY ${fts ? 'rank' : "coalesce(d.datum, d.erfasst) DESC, d.id DESC"} LIMIT ?`;
-      return all(sql, ...[fts || null, status, objekt_id, projekt_id, typ, jahr ? String(jahr) : null].filter((x) => x != null), limit);
+        WHERE ${wo} ORDER BY ${fts ? 'rank' : "coalesce(d.datum, d.erfasst) DESC, d.id DESC"} LIMIT ?`, ...werte, limit);
+    },
+    // How many there are in all, however many the list shows (F-169).
+    dokumentAnzahl: (filter = {}) => {
+      const { fts, wo, werte } = dokumentFilter(filter);
+      return get(`SELECT count(*) AS n FROM dokumente d ${fts ? 'JOIN dokumente_fts f ON f.rowid = d.id' : ''} WHERE ${wo}`, ...werte).n;
     },
 
     // Applies the same fields to several documents and optionally files them.
@@ -896,8 +905,12 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       for (const id of ids) weltPruefen(id, felder);
       // Copies of filed invoices – or the same invoice twice in the selection – are not filed: nothing changes then.
       if (ablegen) {
-        const doppelt = ids.filter((id, i) => get(`SELECT status FROM dokumente WHERE id = ?`, id)?.status !== 'abgelegt'
-          && (duplikat(id, { abgelegt: true }) || ids.slice(0, i).some((j) => duplikat(id)?.id === j)));
+        const davor = new Set();
+        const doppelt = ids.filter((id) => {
+          const kopie = get(`SELECT status FROM dokumente WHERE id = ?`, id)?.status !== 'abgelegt' && (duplikat(id, { abgelegt: true }) || davor.has(duplikat(id)?.id));
+          davor.add(id);
+          return kopie;
+        });
         if (doppelt.length) throw new Error(`${doppelt.length === 1 ? `„${get('SELECT titel FROM dokumente WHERE id = ?', doppelt[0]).titel}“ ist` : `${doppelt.length} Dokumente sind`} `
           + 'Duplikat(e) einer Rechnung, die es schon gibt (gleiche Nummer, gleicher Betrag, gleicher Absender). Bitte abwählen oder löschen.');
       }
@@ -939,7 +952,8 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
 
     // Invoices with their booking and payment state. ueberweisbar: money we owe by it – never a credit note, and a reminder only when
     // its invoice is not here itself; else both would go into the transfer file (F-117).
-    rechnungen: ({ objekt_id = null, jahr = null } = {}) => all(`SELECT d.id, d.titel, d.datum, d.faellig, d.betrag_ct, d.absender, d.rechnungsnr,
+    // offene: with a year, those not booked yet show as well, whatever year they are from (F-170).
+    rechnungen: ({ objekt_id = null, jahr = null, offene = false } = {}) => all(`SELECT d.id, d.titel, d.datum, d.faellig, d.betrag_ct, d.absender, d.rechnungsnr,
         d.iban, d.buchung_id, d.datei, d.status, d.objekt_id, d.typ, d.vorgang_id, ${ZAHLWEG('d.buchung_id')} AS zahlweg, ${AUSZUG_AM('d.buchung_id')} AS auszug_am, ${UEBERWEISUNG_AM('d.id')} AS ueberweisung_am,
         d.typ = 'Rechnung' OR (d.typ = 'Mahnung' AND NOT EXISTS (SELECT 1 FROM dokumente x WHERE x.typ = 'Rechnung' AND x.status <> 'papierkorb'
           AND ((x.rechnungsnr IS NOT NULL AND lower(replace(x.rechnungsnr, ' ', '')) = lower(replace(d.rechnungsnr, ' ', '')))
@@ -950,8 +964,8 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       FROM dokumente d LEFT JOIN objekte o ON o.id = d.objekt_id LEFT JOIN buchungen b ON b.id = d.buchung_id
       LEFT JOIN konten k ON k.id = b.soll_id LEFT JOIN konten g ON g.id = b.haben_id
       WHERE d.typ IN ('Rechnung', 'Gutschrift', 'Mahnung') AND d.status <> 'papierkorb' AND ${IN_WELT('d')} AND (?1 IS NULL OR d.objekt_id = ?1)
-        AND (?2 IS NULL OR substr(coalesce(d.datum, d.erfasst), 1, 4) = ?2)
-      ORDER BY coalesce(d.datum, d.erfasst) DESC`, objekt_id, jahr ? String(jahr) : null),
+        AND (?2 IS NULL OR substr(coalesce(d.datum, d.erfasst), 1, 4) = ?2 OR (?3 AND (d.buchung_id IS NULL OR NOT ${GILT('d.buchung_id')})))
+      ORDER BY coalesce(d.datum, d.erfasst) DESC, d.id DESC`, objekt_id, jahr ? String(jahr) : null, offene ? 1 : 0),
 
     // One search over everything: documents (full text), people, objects, units, postings.
     suche: (q) => {

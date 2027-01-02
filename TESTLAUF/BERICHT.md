@@ -387,3 +387,8 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Tests:** Testlauf 1027, Rechentest 816, Server 309, Claude 89, Lesetest 57, Ordnungstest 57, Feldertest 47, Sicherung 43, FinTS 23, alle grün; Archivtest und Öffnen einer Datenbank aus 0.43 ohne Fehler. Mailversand mit nodemailer 11 gegen den Test-Mailserver.
 - **Klicktest voll:** alle vier Teile 0 Fehler. Der Teil „rest“ wurde einzeln wiederholt, weil eine neue Prüfung selbst fehlerhaft war (Testbuchung über ein Jahr alt). Danach nur noch die Knopfleiste im Fenster „Sichere ablegen“ gestaltet, im Browser angesehen (1100 und 375 Pixel, nur helle Ansicht).
 - **Nicht geprüft:** echte Unterlagen und Buchungen, Dauer bei rund 1.500 Unterlagen auf dem NAS, Versand über ein echtes Postfach.
+
+## Großes Postfach, offene Rechnungen, Ohne Beleg für alle, Jago (E-52, F-169 bis F-172, 2027-01-02, noch nicht veröffentlicht)
+- Anlass: Messung mit 8 Häusern, 64 Wohnungen und 5.000 erfundenen Unterlagen. Zahlen und Ursachen in FUNDE.md (F-169). Gemessen auf dem Mac, das NAS ist langsamer.
+- Datenbank aus 0.43 in einem Zug geöffnet (Schema 73 auf 74), keine Abweichung, Integrität in Ordnung.
+- Tests: Testlauf 1035, Rechentest 816, Server 311, Ordnung 61, Lesen 57, Felder 47, Sicherung 43, Claude 89, FinTS 23, je 0 falsch. Archivtest in Ordnung. Klicktest in Auswahl (Miete und Rest): 0 Fehler; WEG, Projekte und Finanzen wurden diesmal nicht durchgeklickt.

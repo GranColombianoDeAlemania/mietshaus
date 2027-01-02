@@ -484,3 +484,9 @@ Von mir festgelegt:
 - **.doc und .xls** liest `electron/altoffice.cjs` selbst (ab Office 97), keine neue Abhängigkeit. Mit Kennwort geschützte und ältere Dateien melden das verständlich. Schon hochgeladene werden nach dem Update einmal von selbst gelesen. Ersetzt den letzten Punkt in E-48.
 - **Bausteine:** nodemailer 11 und zehn kleinere Aktualisierungen aus den beiden wartenden Dependabot-Anfragen.
 - **Offen gelassen:** `npm audit` meldet drei mittlere Hinweise im Packwerkzeug (`@electron/packager`). Sie betreffen nur den Bau, nicht die App; die Behebung wäre ein größerer Versionssprung.
+
+## E-52 · Postfach, Rechnungen, Ohne Beleg für alle Häuser, Jago (2027-01-02, Auftrag des Eigentümers)
+- **Auswahl:** alle vier Vorschläge aus der Durchsicht: F-169, F-170, „Ohne Beleg“ für alle Häuser, Jago verdeckt keine Knöpfe.
+- **Ohne Beleg:** Bei „Alle Häuser“ eine Liste nach Haus mit Anzahl am Reiter. Die Unterlagen werden gemeinsam verteilt, damit eine ohne Haus nicht zwei Buchungen angeboten wird. Verknüpft wird weiter nur auf Klick.
+- **Jago:** Liegt ein Knopf, Link oder Feld unter ihm, rückt er an den Seitenrand und kommt eine halbe Sekunde nach dem Freiwerden zurück. Am Handy sitzt er ohnehin oben.
+- **Keine neue Abhängigkeit.** Die wartenden kleinen Aktualisierungen der Bausteine sind nicht enthalten.

@@ -110,7 +110,7 @@ module.exports = [
   T('Buchung ändern', 'buchung ändern korrigieren betrag falsch', 'buchen', 'Nicht festgeschriebene Buchungen lassen sich öffnen und ändern; festgeschriebene nur über Storno.'),
   T('Festschreibung', 'festschreiben gobd unveränderbar sperren', 'einstellungen', 'Unter Einstellungen → Festschreibung schreibst du Buchungen bis zu einem Datum fest (GoBD); danach nur noch Storno.'),
   T('Beleg an Buchung hängen', 'beleg zuordnen buchung dokument anhängen', 'buchen', 'Ein Dokument auf die Buchung ziehen oder Rechtsklick → „Beleg zuordnen…“.'),
-  T('Buchungen ohne Beleg', 'beleg fehlt fehlende belege ohne beleg rechnung fehlt steuer', 'buchen', 'Unter Buchungen → „Ohne Beleg“ stehen bezahlte Kosten ohne Unterlage. Passt eine aus Archiv oder Postfach, schlägt Mietshaus sie vor; „Verknüpfen“ hängt sie an.'),
+  T('Buchungen ohne Beleg', 'beleg fehlt fehlende belege ohne beleg rechnung fehlt steuer', 'buchen', 'Unter Buchungen → „Ohne Beleg“ stehen bezahlte Kosten ohne Unterlage. Bei „Alle Häuser“ ist es eine Liste für alle. Passt eine aus Archiv oder Postfach, schlägt Mietshaus sie vor; „Verknüpfen“ hängt sie an.'),
   T('Aufgeteilte Buchung', 'aufteilen mehrere konten splitten positionen', 'buchen', 'Eine Buchung kann mehrere Positionen haben, z. B. eine Rechnung auf zwei Kostenarten.'),
   T('Vorsteuer', 'vorsteuer mehrwertsteuer abziehen netto brutto', 'buchen', 'Bei Objekten mit Umsatzsteuer wird die Vorsteuer beim Buchen abgetrennt, nach der abziehbaren Quote des Objekts.'),
   T('Handwerkerleistung 35a', '35a handwerker haushaltsnah arbeitskosten lohn', 'buchen', 'Lohn- und Fahrtkosten einer Rechnung (§ 35a EStG) übernimmt Mietshaus beim Buchen; sie erscheinen in der Nebenkostenabrechnung.'),

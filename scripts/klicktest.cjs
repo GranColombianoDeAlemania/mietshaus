@@ -513,6 +513,36 @@ app.whenReady().then(async () => {
       await js(`[...([...document.querySelectorAll('.ohne-beleg li')].find((x) => x.innerText.includes('Klicktest'))?.querySelectorAll('button') ?? [])].find((x) => x.textContent === 'Verknüpfen')?.click()`); await wait(700);
       const weg = await js(`![...document.querySelectorAll('.ohne-beleg li')].some((x) => x.innerText.includes('Klicktest'))`);
       if (!/Passt dazu/.test(zeile) || frei != null || db.dokument(beleg).buchung_id !== b || !weg) meldeFehler('Buchungen: Ohne Beleg', JSON.stringify([zeile, frei, db.dokument(beleg).buchung_id, b, weg]).slice(0, 500));
+      // For all houses in one list, with the number in the tab and the house as heading (E-52).
+      db.buchen({ objekt_id: h2, datum: vor(18), text: 'Lücke Zwei Klicktest', positionen: [{ soll_id: konto('kosten'), haben_id: konto('geld'), betrag_ct: 12300 }] });
+      await zu({ seite: 'buchen', modus: 'miete', welt: 'privat', objektId: null }); await wait(900);
+      const reiter = await js(`[...document.querySelectorAll('main .tabs button')].map((x) => x.textContent).find((x) => x.startsWith('Ohne Beleg')) ?? ''`);
+      await klick('Ohne Beleg', 'main'); await wait(700);
+      const unter = await js(`(() => { const li = [...document.querySelectorAll('.ohne-beleg li')].find((x) => x.innerText.includes('Lücke Zwei')); return [li?.closest('section').querySelector('h2')?.textContent ?? '', document.querySelectorAll('.ohne-beleg li').length]; })()`);
+      if (!unter[0].startsWith(db.get('objekte', h2).bezeichnung) || reiter !== `Ohne Beleg (${unter[1]})`) meldeFehler('Buchungen: Ohne Beleg für alle Häuser', JSON.stringify([reiter, unter]));
+      // An open invoice of last year shows with this year chosen (F-170).
+      const altRechnung = neu('Vorjahresrechnung', 'Malerbetrieb Pinsel', { typ: 'Rechnung', objekt_id: h2, absender: 'Malerbetrieb Pinsel', betrag_ct: 9900, datum: `${new Date().getFullYear() - 1}-01-15`, status: 'abgelegt' });
+      await zu({ seite: 'rechnungen', modus: 'miete', welt: 'privat' }); await wait(700);
+      if (!await js(`document.querySelector('main table').innerText.includes('Malerbetrieb Pinsel')`)) meldeFehler('Rechnungen: offene aus dem Vorjahr fehlt');
+      // Jago makes room for a button under him and comes back (not on the phone, where he is in the header).
+      const jago = `(document.querySelector('.jago-schwebend')?.classList.contains('am-rand') ?? null)`;
+      await js(`document.querySelector('main').insertAdjacentHTML('beforeend', '<button id="unter-jago" style="position:fixed;right:40px;bottom:40px">x</button>')`); await wait(500);
+      const gewichen = await js(jago);
+      await js(`document.getElementById('unter-jago').remove()`); await wait(1200);
+      if (!gewichen || await js(jago)) meldeFehler('Jago weicht Knöpfen nicht aus', JSON.stringify([gewichen, await js(jago)]));
+      // Hidden texts far down the page must not make the whole window scroll (F-172).
+      const hoehe = await js(`(() => { const m = document.querySelector('main'); m.insertAdjacentHTML('beforeend', '<div id="tief" style="height:4000px"></div><span class="sr-only" id="tief2">x</span>');
+        const d = document.scrollingElement, h = [d.scrollHeight, innerHeight]; document.getElementById('tief').remove(); document.getElementById('tief2').remove(); return h; })()`);
+      if (hoehe[0] > hoehe[1]) meldeFehler('Fenster rollt neben dem Inhalt', JSON.stringify(hoehe));
+      // More papers than one piece of the list: all are counted and come while scrolling (F-169).
+      const viele = Array.from({ length: 320 }, (_, i) => neu(`Menge ${i}`, 'x'));
+      await zu({ seite: 'postfach', welt: 'privat' }); await wait(1200);
+      const stand = `[Number(document.querySelector('.postfach .toolbar .hinweis').textContent.replace(/\\D/g, '')), document.querySelectorAll('.postfach-korb li.eintrag').length]`;
+      const [warten, zuerst] = await js(stand);
+      for (let i = 0; i < 4; i++) { await js(`(() => { const k = document.querySelector('.korb-liste'); k.scrollTop = k.scrollHeight; })()`); await wait(500); }
+      const [, zuletzt] = await js(stand);
+      if (warten !== db.postfachAnzahl() || warten <= 300 || zuerst >= zuletzt || zuletzt !== warten) meldeFehler('Postfach: lange Liste', JSON.stringify([warten, db.postfachAnzahl(), zuerst, zuletzt]));
+      db.dokumentLoeschen([...viele, altRechnung]); db.dokumentEndgueltig([...viele, altRechnung]);
     }
     const v1 = db.save('vorgaenge', { titel: 'Licht im ersten Haus', objekt_id: o, status: 'offen', prioritaet: 2 });
     const v2 = db.save('vorgaenge', { titel: 'Licht im zweiten Haus', objekt_id: h2, status: 'offen', prioritaet: 2 });

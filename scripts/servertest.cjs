@@ -389,6 +389,17 @@ function client(adresse) {
 
   pruefe('Unbekannte Funktion abgelehnt', await anna.call('gibtEsNicht').then(() => false, (e) => e.status === 400));
 
+  // Long answers travel compressed, short ones and clients without gzip get plain text; the content is the same (F-169).
+  const notizVorher = (await anna.call('get', 'objekte', o)).notiz;
+  await anna.call('save', 'objekte', { id: o, notiz: 'Lange Notiz – '.repeat(2000) });
+  const lang = (fn, kodierung) => anna.anfrage('/api/call', { methode: 'POST', json: { fn, args: [] }, kopf: { 'Accept-Encoding': kodierung } });
+  const [klein, gross, ohne] = [await lang('postfachAnzahl', 'gzip'), await lang('objekte', 'gzip'), await lang('objekte', 'identity')];
+  const [textGross, textOhne] = [await gross.text(), await ohne.text()];
+  pruefe('F-169 lange Antwort komprimiert, kurze nicht', textOhne.length > 16_384 && gross.headers.get('content-encoding') === 'gzip' && !klein.headers.get('content-encoding') && !ohne.headers.get('content-encoding'),
+    JSON.stringify([textOhne.length, gross.headers.get('content-encoding'), klein.headers.get('content-encoding')]));
+  pruefe('F-169 komprimiert und unkomprimiert gleicher Inhalt', textGross === textOhne && gross.headers.get('cache-control') === 'no-store');
+  await anna.call('save', 'objekte', { id: o, notiz: notizVorher });
+
   // ---------- 3. events ----------
   const ereignisse = [];
   const strom = await fetch(`${s.url}/api/ereignisse?client=ben-1`, { headers: { Cookie: ben.keks() } });

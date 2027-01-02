@@ -1,13 +1,14 @@
 // Jago, the helper: answers questions from the help topics, opens pages and commands, makes a task from one sentence,
 // and keeps faults and ideas (with what was going on) to be worked on later. No AI: help topics and the dictation
 // reading run on the server (electron/jago.cjs, electron/diktat.cjs).
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as I from 'lucide-react';
 import { call, fehler, type Modus, type Row } from './api';
 import { useNavi } from './navi';
 import { Dialog } from './ui';
 import { JagoFigur } from './JagoFigur';
 import { DiktatKnopf } from './Diktat';
+import { useAusweichen } from './ausweichen';
 import { norm, type Befehl } from './Suche';
 import { diagnose, letzteFehler, letzteSeite } from './diagnose';
 
@@ -25,6 +26,9 @@ export function Jago(props: { befehle: Befehl[]; modus: Modus; objektId: number 
   const [offen, setOffen] = useState(false);
   // Someone points at the floating Jago (or focuses him): he looks up and thinks.
   const [zeigt, setZeigt] = useState(false);
+  // He steps to the edge while a button or field lies under him.
+  const knopf = useRef<HTMLButtonElement>(null);
+  const amRand = useAusweichen(knopf, !offen);
   const [text, setText] = useState('');
   const [melden, setMelden] = useState<Melden | null>(null);
   const [thema, setThema] = useState<Row | null>(null);
@@ -123,7 +127,7 @@ export function Jago(props: { befehle: Befehl[]; modus: Modus; objektId: number 
   return (
     <>
       {/* Jago floats at the bottom right, like the assistants of many apps: a tap opens his window. */}
-      <button type="button" className={`jago-schwebend${offen ? ' offen' : ''}`} aria-label="Jago – Fragen, Aufgaben, Fehler und Ideen" aria-expanded={offen} aria-haspopup="dialog"
+      <button ref={knopf} type="button" className={`jago-schwebend${offen ? ' offen' : ''}${amRand ? ' am-rand' : ''}`} aria-label="Jago – Fragen, Aufgaben, Fehler und Ideen" aria-expanded={offen} aria-haspopup="dialog"
         title="Jago – frag mich, oder halte einen Fehler oder eine Idee fest"
         onPointerEnter={(e) => { if (e.pointerType === 'mouse') setZeigt(true); }} onPointerLeave={() => setZeigt(false)}
         onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setZeigt(true); }} onBlur={() => setZeigt(false)}

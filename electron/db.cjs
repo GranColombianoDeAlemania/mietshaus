@@ -500,7 +500,7 @@ function api(db) {
   const ab = abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckfrage });
   const vw = verwaltung({ db, all, get, tx, PERSON_NAME, bh, wl });
   const ar = archiv({ db, all, get, tx, PERSON_NAME, wl });
-  const bl = belegluecken({ db, all, get, tx, bh, ar, wl, IN_WELT: (a) => weltModul.zeileSql(a, weltModul.dokumentOhne(a)) });
+  const bl = belegluecken({ db, all, get, tx, bh, ar, wl, IN_WELT: (a) => weltModul.zeileSql(a, weltModul.dokumentOhne(a)), haeuser: (modus) => alles.objekte(modus) });
   const mt = mitteilungenModul({ db, all, get, tx });
   const af = aufgabenModul({ db, all, get, tx, PERSON_NAME, wl });
   const pf = pflichtenModul({ db, all, get, tx, PERSON_NAME });
@@ -1081,6 +1081,40 @@ function api(db) {
     vorschlagVerwerfen: (id) => db.prepare(`UPDATE vorschlaege SET status = 'verworfen', erledigt = ${UTC_JETZT} WHERE id = ? AND status = 'offen'`).run(id),
   };
 
+  // The booked invoices by sender, newest first: read once for all papers that are compared with them (F-169).
+  function gebuchteRechnungen() {
+    const je = new Map();
+    for (const x of all(`SELECT x.id, x.typ, x.objekt_id, x.person_id, x.absender, json_extract(x.steller, '$.ust_id') AS ust, b.soll_id, b.haben_id
+        FROM dokumente x JOIN buchungen b ON b.id = x.buchung_id WHERE x.status <> 'papierkorb' AND x.typ IN ('Rechnung', 'Gutschrift') ORDER BY x.id DESC`))
+      for (const s of absenderVon(x.typ, x.person_id, x.ust, x.absender)) { if (!je.has(s)) je.set(s, []); je.get(s).push(x); }
+    return je;
+  }
+  const absenderVon = (typ, person, ust, name) => Object.entries({ person, ust, name }).filter(([, wert]) => wert != null).map(([art, wert]) => JSON.stringify([typ, art, wert]));
+  function wieBisher(d, gebucht) {
+    if (!d || d.buchung_id || !['Rechnung', 'Gutschrift'].includes(d.typ) || !d.betrag_ct) return null;
+    const frueher = new Map();
+    for (const s of absenderVon(d.typ, d.person_id, d.steller?.ust_id, d.absender)) {
+      let n = 0;
+      for (const x of gebucht.get(s) ?? []) {
+        if (d.objekt_id != null && x.objekt_id !== d.objekt_id) continue;
+        frueher.set(x.id, x);
+        if (++n === 12) break;
+      }
+    }
+    // Expense and money account of a credit note are the other way round.
+    const paare = [...frueher.values()].sort((a, b) => b.id - a.id).slice(0, 12)
+      .map((f) => ({ objekt_id: f.objekt_id, kosten: d.typ === 'Gutschrift' ? f.haben_id : f.soll_id, geld: d.typ === 'Gutschrift' ? f.soll_id : f.haben_id }));
+    const zaehl = new Map();
+    for (const p of paare) { const k = `${p.objekt_id}:${p.kosten}:${p.geld}`; zaehl.set(k, { ...p, n: (zaehl.get(k)?.n ?? 0) + 1 }); }
+    const best = [...zaehl.values()].sort((a, b) => b.n - a.n)[0];
+    if (!best || best.n < 2) return null;
+    const k = get('SELECT nr, bezeichnung FROM konten WHERE id = ?', best.kosten);
+    const g = get('SELECT nr, bezeichnung FROM konten WHERE id = ?', best.geld);
+    if (!k || !g) return null;
+    return { objekt_id: best.objekt_id, kosten_konto_id: best.kosten, geld_konto_id: best.geld, anzahl: best.n,
+      kosten: `${k.nr} ${k.bezeichnung}`, geld: `${g.nr} ${g.bezeichnung}` };
+  }
+
   const alles = {
     ...bh, ...za, ...mo, ...en, ...bekannt, ...ab, ...vw, ...ar, ...bl, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...sch, ...nv, ...wj, ...vj, ...dp, ...lf, ...pr, ...kz, ...basis, ...vorschlaege,
     protokollRueckgaengig: rueckgaengig,
@@ -1266,31 +1300,16 @@ function api(db) {
     }),
     // A sender whose invoices were booked at least twice the same way (same expense and money account, same house):
     // the proposal to book the next one alike. The sender is the contact, else the VAT id, else the sender's name.
-    rechnungWieBisher: (dokId) => {
-      const d = ar.dokument(dokId);
-      if (!d || d.buchung_id || !['Rechnung', 'Gutschrift'].includes(d.typ) || !d.betrag_ct) return null;
-      const ust = d.steller?.ust_id ?? null;
-      const frueher = all(`SELECT x.objekt_id, b.soll_id, b.haben_id, x.typ FROM dokumente x JOIN buchungen b ON b.id = x.buchung_id
-        WHERE x.id <> ? AND x.status <> 'papierkorb' AND x.typ = ? AND (?3 IS NULL OR x.objekt_id = ?3)
-          AND ((?4 IS NOT NULL AND x.person_id = ?4) OR (?5 IS NOT NULL AND json_extract(x.steller, '$.ust_id') = ?5) OR (?6 IS NOT NULL AND x.absender = ?6))
-        ORDER BY x.id DESC LIMIT 12`, dokId, d.typ, d.objekt_id ?? null, d.person_id ?? null, ust, d.absender ?? null);
-      // Expense and money account of a credit note are the other way round.
-      const paare = frueher.map((f) => ({ objekt_id: f.objekt_id, kosten: d.typ === 'Gutschrift' ? f.haben_id : f.soll_id, geld: d.typ === 'Gutschrift' ? f.soll_id : f.haben_id }));
-      const zaehl = new Map();
-      for (const p of paare) { const k = `${p.objekt_id}:${p.kosten}:${p.geld}`; zaehl.set(k, { ...p, n: (zaehl.get(k)?.n ?? 0) + 1 }); }
-      const best = [...zaehl.values()].sort((a, b) => b.n - a.n)[0];
-      if (!best || best.n < 2) return null;
-      const k = get('SELECT nr, bezeichnung FROM konten WHERE id = ?', best.kosten);
-      const g = get('SELECT nr, bezeichnung FROM konten WHERE id = ?', best.geld);
-      if (!k || !g) return null;
-      return { objekt_id: best.objekt_id, kosten_konto_id: best.kosten, geld_konto_id: best.geld, anzahl: best.n,
-        kosten: `${k.nr} ${k.bezeichnung}`, geld: `${g.nr} ${g.bezeichnung}` };
-    },
+    rechnungWieBisher: (dokId) => wieBisher(ar.dokument(dokId), gebuchteRechnungen()),
     // Invoices in the inbox that can be booked like before (not copies of filed ones).
-    bekannteRechnungen: () => all(`SELECT id FROM dokumente WHERE status = 'postfach' AND typ IN ('Rechnung', 'Gutschrift') AND buchung_id IS NULL AND betrag_ct > 0 AND analyse = 'fertig'`)
-      .map((x) => ({ id: x.id, vorschlag: alles.rechnungWieBisher(x.id) }))
-      .filter((x) => x.vorschlag && !ar.dokumentDuplikat(x.id, { abgelegt: true }))
-      .map((x) => { const d = ar.dokument(x.id); return { id: x.id, titel: d.titel, absender: d.absender, betrag_ct: d.betrag_ct, datum: d.datum, ...x.vorschlag }; }),
+    bekannteRechnungen: () => {
+      const gebucht = gebuchteRechnungen();
+      return all(`SELECT d.id FROM dokumente d WHERE d.status = 'postfach' AND d.typ IN ('Rechnung', 'Gutschrift') AND d.buchung_id IS NULL AND d.betrag_ct > 0 AND d.analyse = 'fertig'
+          AND ${weltModul.zeileSql('d', weltModul.dokumentOhne('d'))} ORDER BY d.id`)
+        .map((x) => { const d = ar.dokument(x.id); return { d, vorschlag: wieBisher(d, gebucht) }; })
+        .filter((x) => x.vorschlag && !ar.dokumentDuplikat(x.d.id, { abgelegt: true }))
+        .map(({ d, vorschlag }) => ({ id: d.id, titel: d.titel, absender: d.absender, betrag_ct: d.betrag_ct, datum: d.datum, ...vorschlag }));
+    },
     // Books them all as proposed (each with its VAT and labour share, refusing copies); returns how many and which failed.
     bekannteBuchen: (ids) => {
       let n = 0;

@@ -211,6 +211,16 @@ pruefe('Selbstprüfung an den eigenen Ablagen', q?.anzahl === 150 && q.gelernt.t
   const wegBank = k(weg, "klasse = 'geld'"), wegKosten = k(weg, "klasse = 'kosten'");
   const wb = u.buchen({ objekt_id: weg, datum: '2025-03-28', text: 'Hausmeister', positionen: [{ soll_id: wegKosten, haben_id: wegBank, betrag_ct: 100 }] });
   pruefe('Ohne Beleg: je Haus', !liste().has(wb) && u.buchungenOhneBeleg?.(weg, jahr).length === 1);
+  // All houses at once (E-52): each booking with its house; a paper without a house is offered to one booking only.
+  const hb = k(h2, "klasse = 'geld'"), hk = k(h2, "klasse = 'kosten'");
+  const zwei = u.buchen({ objekt_id: h2, datum: '2025-08-20', text: 'Gerüstbau Turm', positionen: [{ soll_id: hk, haben_id: hb, betrag_ct: 90900 }] });
+  const eins = buche('2025-08-10', 'Gerüstbau Turm', 90900), frei = papier2({ absender: 'Gerüstbau Turm', betrag_ct: 90900, datum: '2025-08-09' });
+  const alle = u.buchungenOhneBelegAlle?.('miete', jahr) ?? [], je = new Map(alle.map((x) => [x.id, x]));
+  pruefe('Ohne Beleg, alle Häuser: jede Lücke mit ihrem Haus, ohne die WEG', je.get(eins)?.objekt === 'Ahornweg 7' && je.get(zwei)?.objekt_id === h2 && !je.has(wb)
+    && alle.length === u.buchungenOhneBeleg(h1, jahr).length + u.buchungenOhneBeleg(h2, jahr).length, JSON.stringify(alle.map((x) => [x.objekt, x.text])));
+  pruefe('Ohne Beleg, alle Häuser: Unterlage ohne Haus nur einer Buchung', je.get(eins)?.vorschlag?.id === frei && je.get(zwei)?.vorschlag == null, JSON.stringify([je.get(eins)?.vorschlag, je.get(zwei)?.vorschlag]));
+  pruefe('Ohne Beleg, alle Häuser: Unterlage eines Hauses nie beim anderen', alle.every((x) => !x.vorschlag || [null, x.objekt_id].includes(u.dokument(x.vorschlag.id).objekt_id)));
+  pruefe('Ohne Beleg, alle Häuser: die WEG für sich', u.buchungenOhneBelegAlle?.('weg', jahr).map((x) => x.id).join() === String(wb));
   raw2.close();
 }
 console.log(`Ordnungstest: ${gut} Prüfungen richtig, ${schlecht} falsch.`);

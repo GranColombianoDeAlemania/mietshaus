@@ -4528,6 +4528,53 @@ Die Nettokaltmiete beträgt monatlich 550,00 EUR`;
   gleich('F-159 Beginn in der Zukunft geht', t.save('mietverhaeltnisse', { einheit_id: e, person_id: p, beginn: '2031-03-01' }) > 0, true);
 }
 
+{
+  // F-169/F-170: a large inbox is counted and shown in full, and its pages stay quick; open invoices show in every year.
+  const r = open(':memory:'), t = api(r), N = 1500;
+  const o = t.neuesObjekt({ bezeichnung: 'Großer Hof 1', art: 'miete' });
+  const geld = r.prepare("SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'geld' LIMIT 1").get(o).id, kosten = r.prepare("SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'kosten' LIMIT 1").get(o).id;
+  r.exec('BEGIN');
+  const neu = r.prepare(`INSERT INTO dokumente (titel, name, datei, groesse, status, analyse, typ, datum, erfasst, betrag_ct, absender, rechnungsnr, objekt_id, buchung_id)
+    VALUES (?, ?, ?, 1, ?, 'fertig', 'Rechnung', ?, '2026-05-01', ?, ?, ?, ?, ?)`);
+  const buche = r.prepare("INSERT INTO buchungen (objekt_id, datum, betrag_ct, soll_id, haben_id, text, art) VALUES (?, '2025-02-01', ?, ?, ?, 'Rechnung', 'manuell')");
+  for (let i = 0; i < 2 * N; i++) {
+    const alt = i < N, b = alt ? Number(buche.run(o, 1000 + i, kosten, geld).lastInsertRowid) : null;
+    neu.run(`R${i}`, `r${i}.pdf`, `r${i}.pdf`, alt ? 'abgelegt' : 'postfach', alt ? '2025-01-15' : '2026-04-01', 1000 + i, `Firma ${i % 40}`, `RE ${i}`, o, b);
+  }
+  r.exec('COMMIT');
+  const dauer = (f) => { const a = performance.now(); f(); return performance.now() - a; };
+  const wartend = t.dokumentListe({ status: 'postfach', limit: 100000 });
+  gleich('F-169 Postfach vollständig, Anzahl stimmt auch mit Filter', [wartend.length, t.dokumentAnzahl?.({ status: 'postfach' }), t.dokumentAnzahl?.({}), t.dokumentAnzahl?.({ jahr: 2025 }), t.dokumentAnzahl?.({ typ: 'Mahnung' })], [N, N, 2 * N, N, 0]);
+  const id = wartend[0].id;
+  t.dokumentSpeichern({ id, titel: 'Sonderfall Zisterne' });
+  gleich('F-169 Anzahl bei Volltextsuche', [t.dokumentListe({ q: 'Zisterne' }).length, t.dokumentAnzahl?.({ q: 'Zisterne' })], [1, 1]);
+  gleich('F-169 bekannte Rechnungen: jede wartende mit dem Vorschlag von bisher', (() => { const b = t.bekannteRechnungen(); return [b.length, b.every((x) => x.objekt_id === o && x.kosten_konto_id === kosten && x.geld_konto_id === geld)]; })(), [N, true]);
+  const zeiten = { liste: dauer(() => t.dokumentListe({ status: 'postfach', limit: 100000 })), bekannt: dauer(() => t.bekannteRechnungen()),
+    beleg: dauer(() => t.buchungenOhneBeleg(o)), hinweise: dauer(() => t.hinweise()), rechnungen: dauer(() => t.rechnungen({})) };
+  const ids = wartend.map((x) => x.id);
+  zeiten.ablegen = dauer(() => t.stapelAblegen(ids, {}, true));
+  gleich('F-169 mit 3.000 Unterlagen bleibt jede Abfrage unter einer Sekunde', Object.entries(zeiten).filter(([, ms]) => ms > 1000).map(([k, ms]) => `${k} ${Math.round(ms)} ms`), []);
+  // The same invoice twice in one selection is still refused, whichever stands first.
+  const paar = [1, 2].map((i) => Number(neu.run(`D${i}`, `d${i}.pdf`, `d${i}.pdf`, 'postfach', '2026-04-02', 77700, 'Doppel GmbH', 'DD-777', o, null).lastInsertRowid));
+  gleich('F-169 dieselbe Rechnung zweimal in der Auswahl wird weiter abgelehnt', [paar, [...paar].reverse()].map((x) => /Duplikat/.test(fehlerVon(() => t.stapelAblegen(x, {}, true)))), [true, true]);
+
+  // F-171: an invoice of the other world in the inbox does not stop the proposals of this one.
+  const weg = t.neuesObjekt({ bezeichnung: 'WEG Fern', art: 'weg' });
+  neu.run('Fremd', 'f.pdf', 'f.pdf', 'postfach', '2026-04-02', 123, 'Fern GmbH', 'F-1', weg, null);
+  kontextSetzen(r, { welt: 'privat' });
+  gleich('F-171 bekannte Rechnungen trotz Rechnung der anderen Welt', fehlerVon(() => t.bekannteRechnungen()), 'kein Fehler');
+  kontextSetzen(r, { welt: null });
+
+  const x = { alt: neu.run('Offen alt', 'a.pdf', 'a.pdf', 'abgelegt', '2024-11-03', 5000, 'Alt GmbH', 'A-1', o, null).lastInsertRowid };
+  const sb = t.buchen({ objekt_id: o, datum: '2025-03-01', text: 'Irrtum', positionen: [{ soll_id: kosten, haben_id: geld, betrag_ct: 6000 }] });
+  x.storniert = neu.run('Storniert', 's.pdf', 's.pdf', 'abgelegt', '2025-03-01', 6000, 'Storno GmbH', 'S-1', o, sb).lastInsertRowid;
+  t.buchungStornieren(sb);
+  const im = (a) => { const l = new Set(t.rechnungen(a).map((y) => y.id)); return [l.has(Number(x.alt)), l.has(Number(x.storniert)), l.has(ids[5]), l.has(1)]; };
+  gleich('F-170 offene Rechnungen stehen in jedem Jahr, gebuchte nur in ihrem', [im({ jahr: 2027, offene: true }), im({ jahr: 2025, offene: true })], [[true, true, true, false], [true, true, true, true]]);
+  gleich('F-170 ohne „offene“ filtert das Jahr wie bisher', im({ jahr: 2027 }), [false, false, false, false]);
+  r.close();
+}
+
 robustheit().catch((e) => { falsch++; console.log('FEHLER R2-R Robustheit:', e); })
   .then(belegeingang).catch((e) => { falsch++; console.log('FEHLER E-18 Belegeingang:', e); })
   .then(girocodeWieImBrowser).catch((e) => { falsch++; console.log('FEHLER GiroCode im Browser:', e.message); })

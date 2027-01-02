@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { betrag, call, datum, diesesJahr, euro, fehler, heute, parseCent, personName, zahl, type Row, objekteDerWelt } from '../api';
 import { Merkfeld, werteArt } from '../Merkfeld';
 import { useLoad } from '../useLoad';
+import { useStueckweise } from '../stueckweise';
 import { Dialog, Fenster, FensterTitel, KontoSelect, Leer } from '../ui';
 import { L, useNavi } from '../navi';
 import { WELT_NAME, type Welt } from '../welt';
@@ -347,7 +348,7 @@ export function Belegbuchung(props: { dok: Row; kategorie?: string; onFertig: (b
 
 export function Postfach() {
   const navi = useNavi();
-  const [liste, reload] = useLoad<Row[]>(() => call('dokumentListe', { status: 'postfach' }), []);
+  const [liste, reload] = useLoad<Row[]>(() => call('dokumentListe', { status: 'postfach', limit: 100000 }), []);
   // Inbox documents of the other world (so nothing is overlooked), and sorting a document without house to a world.
   const [anderswo] = useLoad<number>(() => call('postfachAnderswo'), [liste]);
   const andereWelt: Welt = navi.ort.welt === 'weg' ? 'privat' : 'weg';
@@ -383,7 +384,7 @@ export function Postfach() {
     <section className="postfach">
       <div className="toolbar">
         <h1>Postfach</h1>
-        <span className="hinweis">{liste?.length ?? 0} Dokumente warten</span>
+        <span className="hinweis">{zahl(liste?.length ?? 0)} Dokumente warten</span>
         <span className="spacer" />
         {!!bekannt?.length && <button onClick={bekannteBuchen} title="Rechnungen von Absendern, die schon mindestens zweimal gleich gebucht wurden">{bekannt.length} bekannte Rechnung{bekannt.length === 1 ? '' : 'en'} buchen</button>}
         {(liste?.length ?? 0) > 1 && <button onClick={() => setSichere(true)} title="Unterlagen, bei denen Art und Haus eindeutig sind, zusammen ablegen">Sichere ablegen…</button>}
@@ -571,8 +572,12 @@ export function Archiv(props: { objekte: Row[] }) {
   const [typ, setTyp] = useState('');
   const [jahr, setJahr] = useState('');
   const [typen] = useLoad<string[]>(() => call('dokumentTypen'), []);
-  const [liste, reload] = useLoad<Row[]>(() => call('dokumentListe', { q, typ: typ || null, jahr: jahr || null, objekt_id: haus || null }),
-    [q, typ, jahr, haus]);
+  const [anzahl, ladeAnzahl] = useLoad<number>(() => call('dokumentAnzahl', { q, typ: typ || null, jahr: jahr || null, objekt_id: haus || null }), [q, typ, jahr, haus]);
+  // The archive comes from the server piece by piece as well: only as many rows as are drawn.
+  const { grenze, marke } = useStueckweise(anzahl ?? 0, [q, typ, jahr, haus]);
+  const [liste, ladeListe] = useLoad<Row[]>(() => call('dokumentListe', { q, typ: typ || null, jahr: jahr || null, objekt_id: haus || null, limit: grenze }),
+    [q, typ, jahr, haus, grenze]);
+  const reload = () => { ladeAnzahl(); ladeListe(); };
   const [offen, setOffen] = useState<Row | null>(null);
   const [pruefen, setPruefen] = useState(false);
   const [neuLesen, setNeuLesen] = useState(false);
@@ -589,7 +594,7 @@ export function Archiv(props: { objekte: Row[] }) {
         <select aria-label="Dokumenttyp" value={typ} onChange={(e) => setTyp(e.target.value)}><option value="">alle Typen</option>{typen?.map((t) => <option key={t}>{t}</option>)}</select>
         <select aria-label="Jahr" value={jahr} onChange={(e) => setJahr(e.target.value)}><option value="">alle Jahre</option>{Array.from({ length: 12 }, (_, i) => diesesJahr() - i).map((j) => <option key={j}>{j}</option>)}</select>
         <span className="spacer" />
-        <span className="hinweis klein">{liste?.length ?? 0} Treffer</span>
+        <span className="hinweis klein">{zahl(anzahl ?? 0)} Treffer</span>
         <button onClick={() => setNeuLesen(true)}>Alles neu lesen…</button>
         <button onClick={() => setPruefen(true)}>Ablage prüfen…</button>
         <button onClick={() => window.hv.dateienImportieren({ status: 'abgelegt', objekt_id: hausId }, { dokument: true }).then(reload, fehler)}>Direkt ablegen…</button>
@@ -597,8 +602,8 @@ export function Archiv(props: { objekte: Row[] }) {
       <table>
         <thead><tr><th>Datum</th><th>Titel</th><th>Typ</th><th>Objekt / Person</th><th className="num">Betrag</th><th /></tr></thead>
         <tbody>
-          {liste?.map((d) => (
-            <tr key={d.id} onClick={() => setOffen(d)} className={`klickbar${d.status === 'postfach' ? ' inaktiv' : ''}`} data-ziel={`dokument:${d.id}`} draggable
+          {liste?.map((d, i) => (
+            <tr key={d.id} ref={marke(i)} onClick={() => setOffen(d)} className={`klickbar${d.status === 'postfach' ? ' inaktiv' : ''}`} data-ziel={`dokument:${d.id}`} draggable
               onDragStart={(e) => { e.dataTransfer.setData('application/x-hv-dokument', String(d.id)); e.dataTransfer.effectAllowed = 'link'; }}>
               <td>{datum(d.datum ?? d.erfasst)}</td>
               <td><b>{d.titel}</b>{d.status === 'postfach' && <span className="tag">Postfach</span>}{d.buchung_id && <span className="tag art-weg">gebucht</span>}
@@ -705,7 +710,8 @@ export function Rechnungen(props: { objekte: Row[] }) {
   const [haus, setHaus] = useState<number | ''>('');
   // Transfers go out from one house's account: the chosen one (or the only one).
   const objekt = props.objekte.find((o) => o.id === (haus || (props.objekte.length === 1 ? props.objekte[0].id : 0)));
-  const [liste, reload] = useLoad<Row[]>(() => call('rechnungen', { objekt_id: haus || null, jahr: jahr || null }), [jahr, haus]);
+  const [liste, reload] = useLoad<Row[]>(() => call('rechnungen', { objekt_id: haus || null, jahr: jahr || null, offene: true }), [jahr, haus]);
+  const { grenze, marke } = useStueckweise(liste?.length ?? 0, [jahr, haus]);
   const [offen, setOffen] = useState<Row | null>(null);
   const [auswahl, setAuswahl] = useState<Record<number, boolean>>({});
   const status = (r: Row) => (istGebucht(r) ? (r.gegen_klasse === 'geld' ? 'bezahlt' : 'gebucht') : r.faellig && r.faellig < heute() ? 'überfällig' : 'offen');
@@ -729,15 +735,16 @@ export function Rechnungen(props: { objekte: Row[] }) {
       <div className="kacheln">
         <div className="kachel"><div className="wert">{euro(summe('überfällig'))}</div><div className="label">überfällig</div></div>
         <div className="kachel"><div className="wert">{euro(summe('offen'))}</div><div className="label">offen, nicht gebucht</div></div>
-        <div className="kachel"><div className="wert">{euro(summe('bezahlt') + summe('gebucht'))}</div><div className="label">gebucht</div></div>
+        <div className="kachel"><div className="wert">{euro(summe('bezahlt') + summe('gebucht'))}</div><div className="label">gebucht{jahr ? ` ${jahr}` : ''}</div></div>
       </div>
+      {jahr && <p className="hinweis klein">Offene Rechnungen stehen hier immer, auch aus anderen Jahren. Das Jahr oben gilt für die gebuchten.</p>}
       <table>
         <thead><tr><th /><th>Datum</th><th>Absender</th><th>Titel / Nr.</th><th>Objekt</th><th>Fällig</th><th className="num">Betrag</th><th>Status</th><th /></tr></thead>
         <tbody>
-          {liste?.map((r) => {
+          {liste?.slice(0, grenze).map((r, i) => {
             const s = status(r);
             return (
-              <tr key={r.id} onDoubleClick={() => setOffen(r)}>
+              <tr key={r.id} ref={marke(i)} onDoubleClick={() => setOffen(r)}>
                 <td>{!istGebucht(r) && !!r.ueberweisbar && <input type="checkbox" aria-label={`${r.titel} überweisen`} checked={!!auswahl[r.id]} onChange={(e) => setAuswahl({ ...auswahl, [r.id]: e.target.checked })} />}</td>
                 <td>{datum(r.datum)}</td><td>{r.absender}</td>
                 <td>{r.titel}{r.typ !== 'Rechnung' && <span className="tag">{r.typ}</span>}{r.duplikat_von && <span className="tag fehlertext" title="Gleiche Rechnungsnummer, gleicher Betrag und Absender wie ein anderes Dokument">Duplikat?</span>}

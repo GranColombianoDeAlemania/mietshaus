@@ -1654,3 +1654,36 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Nach dem Beenden nimmt kein Leser mehr eine Unterlage an und keiner speichert mehr.
 - **Beleg:** `scripts/lesetest.cjs`, vorher rot.
 - **Status:** behoben, veröffentlicht mit 0.46.0.
+
+## F-169 · Großes Postfach: nur 300 sichtbar, und jede Abfrage las alles
+- **Schwere:** hoch (Unterlagen wirkten verschwunden, der Server stand für alle still) · **Typ:** Fehler und Leistung.
+- **Ort:** electron/archiv.cjs (`dokumentListe`, `stapelAblegen`), db.cjs (`bekannteRechnungen`), belegluecken.cjs, einordnung.cjs, src/views/Archiv.tsx, src/Arbeitskorb.tsx.
+- **Ablauf:** Mit 1.500 erfundenen Unterlagen im Postfach stand oben „300 Dokumente warten“, im Menü 1500. „Alle auswählen“ nahm 300. Das Postfach brauchte auf dem Mac rund 14 s, weil die Duplikatsuche je Zeile alle Unterlagen las. Das gesammelte Ablegen verglich jede mit jeder davor: 150 Unterlagen 13 s, 1.500 über 6 Minuten.
+- **Fix:** zwei Indizes (Schema 74), `dokumentAnzahl`, Listen wachsen beim Scrollen (`src/stueckweise.ts`), gebuchte Rechnungen und Belege werden je Liste einmal gelesen, lange Antworten gehen komprimiert über das Netz.
+- **Beleg:** `scripts/testlauf.cjs`, vorher rot. Gemessen mit 5.000 Unterlagen, alt → neu: Postfach-Liste 7.445 → 7 ms (neu alle 1.500), bekannte Rechnungen 10.068 → 322 ms, 50 sichere 1.568 → 475 ms. Ergebnisse alt und neu an einem Bestand mit Duplikaten verglichen: gleich.
+- **Gegenprobe:** Ein erster Index auf (Typ, Betrag) hätte die Hinweise im Cockpit von 0,5 auf 5,4 s verlangsamt. Er liegt jetzt nur auf dem Betrag, und die Hinweise stehen im Zeittest.
+- **Status:** behoben, noch nicht veröffentlicht.
+
+## F-170 · Offene Rechnungen aus dem Vorjahr fehlten
+- **Schwere:** hoch (unbezahlte Rechnungen konnten übersehen werden) · **Typ:** Fehler.
+- **Ort:** src/views/Archiv.tsx (`Rechnungen`), electron/archiv.cjs (`rechnungen`).
+- **Ablauf:** Die Seite öffnet mit dem laufenden Jahr. Seit dem 01.01.2027 fehlten offene Rechnungen aus 2026, „überfällig“ und „offen“ zeigten zu wenig.
+- **Fix:** Nicht gebuchte (oder stornierte) Rechnungen stehen in jedem Jahr da. Das Jahr filtert nur die gebuchten.
+- **Beleg:** `scripts/testlauf.cjs` und `scripts/klicktest.cjs`, vorher rot.
+- **Status:** behoben, noch nicht veröffentlicht.
+
+## F-171 · Rechnung der anderen Welt verhinderte „bekannte Rechnungen buchen“
+- **Schwere:** mittel · **Typ:** Fehler.
+- **Ort:** electron/db.cjs (`bekannteRechnungen`).
+- **Ablauf:** Liegt im Postfach eine gelesene Rechnung eines WEG-Hauses und man arbeitet in Privat (oder umgekehrt), brach die Abfrage an der Weltsperre ab. Auch am Stand 0.46.0 nachgestellt.
+- **Fix:** Es werden nur Unterlagen der eigenen Welt betrachtet.
+- **Beleg:** `scripts/testlauf.cjs`; am alten Stand nachgestellt.
+- **Status:** behoben, noch nicht veröffentlicht.
+
+## F-172 · Zweiter Rollbalken schob die App ins Leere
+- **Schwere:** niedrig · **Typ:** Fehler, Darstellung.
+- **Ort:** src/styles.css (`main`).
+- **Ablauf:** Die unsichtbaren Texte für Vorleseprogramme (`.sr-only`) waren am Dokument statt am Seiteninhalt verankert. Im Cockpit mit 84 Hinweisen war das Dokument 15.578 px hoch statt 800, das Fenster ließ sich neben dem Inhalt weiterrollen.
+- **Fix:** `main` ist ihr Bezugsrahmen.
+- **Beleg:** im Browser gemessen, 15.578 px vorher, 800 px nachher. Feste Prüfung in `scripts/klicktest.cjs`.
+- **Status:** behoben, noch nicht veröffentlicht.

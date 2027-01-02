@@ -49,6 +49,7 @@ const vKonten = () => import('./views/Konten');
 const Konten = ansicht(vKonten, 'Konten');
 const vBuchen = () => import('./views/Buchen');
 const Buchen = ansicht(vBuchen, 'Buchen');
+const BuchenAlle = ansicht(vBuchen, 'BuchenAlle');
 const vSollstellung = () => import('./views/Sollstellung');
 const Sollstellung = ansicht(vSollstellung, 'Sollstellung');
 const vOffenePosten = () => import('./views/OffenePosten');
@@ -202,7 +203,8 @@ const SEITEN: Seite[] = [
   { id: 'inventar', label: 'Inventar', gruppe: 'Stammdaten', objekt: true, render: (c) => <Inventar key={c.objekt.id} objekt={c.objekt} /> },
   { id: 'schluessel', label: 'Umlageschlüssel', gruppe: 'Stammdaten', objekt: true, render: (c) => <Schluessel key={c.objekt.id} objekt={c.objekt} /> },
   { id: 'personen', label: 'Adressbuch', gruppe: 'Stammdaten', alle: true, render: () => <Personen /> },
-  { id: 'buchen', label: 'Buchungen', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Buchen key={c.objekt.id} objekt={c.objekt} /> },
+  { id: 'buchen', label: 'Buchungen', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Buchen key={c.objekt.id} objekt={c.objekt} />,
+    alleHaeuser: (c) => <BuchenAlle key={`alle${c.modus}`} modus={c.modus} jeHaus={<AlleHaeuser haeuser={c.objekte} seite={(o) => <Buchen key={o.id} objekt={o} imVerbund />} />} /> },
   { id: 'konten', label: 'Konten', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Konten key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} /> },
   { id: 'soll', label: 'Sollstellung', gruppe: 'Buchhaltung', objekt: true, render: (c) => <Sollstellung key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} /> },
   { id: 'op', label: 'Offene Posten', gruppe: 'Buchhaltung', objekt: true, render: (c) => <OffenePosten key={c.objekt.id + c.modus} objekt={c.objekt} modus={c.modus} />,
@@ -294,10 +296,10 @@ const gleich = (a: Ort, b: Ort) => a.welt === b.welt && a.modus === b.modus && a
 const JE_HAUS = new Set(['neue-buchung', 'neuer-vorgang', 'zaehler-ablesen', 'neue-uebergabe']);
 
 // A page made for one house, for all of them: one below the other, each under its name (E-35).
-function AlleHaeuser(props: { titel: string; haeuser: Row[]; seite: (haus: Row) => ReactNode }) {
+function AlleHaeuser(props: { titel?: string; haeuser: Row[]; seite: (haus: Row) => ReactNode }) {
   return (
     <div className="alle-haeuser">
-      <h1>{props.titel}</h1>
+      {props.titel && <h1>{props.titel}</h1>}
       {props.haeuser.map((o) => (
         <section key={o.id} className="hausblock" aria-label={o.bezeichnung}>
           <h2 className="hausblock-name"><I.Building2 size={17} aria-hidden="true" /> {o.bezeichnung}</h2>

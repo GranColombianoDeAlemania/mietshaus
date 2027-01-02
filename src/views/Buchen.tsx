@@ -1,7 +1,7 @@
 import { Check, Lock } from 'lucide-react';
 import { Tabelle } from '../Tabelle';
-import { useState } from 'react';
-import { betrag, call, datum, diesesJahr, euro, fehler, fehlerText, heute, parseCent, type Row } from '../api';
+import { useState, type ReactNode } from 'react';
+import { betrag, call, datum, diesesJahr, euro, fehler, fehlerText, heute, parseCent, type Modus, type Row } from '../api';
 import { useLoad } from '../useLoad';
 import { Dialog, KontoSelect, Tabs, Zeitraum } from '../ui';
 import { useAktion } from '../aktion';
@@ -9,7 +9,7 @@ import { L } from '../navi';
 import { bestaetigen } from '../frage';
 import { verteilen, zeitraumText } from '../buchungsvorlagen';
 import { leerePos, VorlagenWahl, type Art, type Pos, type Vorlagenwerte } from './Buchungsvorlage';
-import { OhneBeleg } from './OhneBeleg';
+import { OhneBeleg, useOhneBeleg } from './OhneBeleg';
 import { Pruefliste } from './Pruefliste';
 
 // Input tax contained in a gross amount and the deductible part of it (mixed houses: only the commercial share).
@@ -18,7 +18,21 @@ export const vorsteuerAnteil = (brutto: number, satz: number, quote: number) => 
   return Math.round(ust * quote / 100);
 };
 
-export function Buchen(props: { objekt: Row }) {
+// All houses: their bookings one below the other, or what has no paper, in one list (E-52).
+export function BuchenAlle(props: { modus: Modus; jeHaus: ReactNode }) {
+  const [ansicht, setAnsicht] = useState<'haus' | 'ohne'>('haus');
+  const ohne = useOhneBeleg({ modus: props.modus });
+  return (
+    <>
+      <div className="toolbar"><h1>Buchungen</h1></div>
+      <div className="toolbar"><Tabs tabs={[['haus', 'Nach Haus'], ['ohne', ohne.titel]]} value={ansicht} onChange={setAnsicht} /></div>
+      {ansicht === 'ohne' ? <OhneBeleg daten={ohne} /> : props.jeHaus}
+    </>
+  );
+}
+
+// imVerbund: one of several houses on the page; what has no paper is then listed for all of them together.
+export function Buchen(props: { objekt: Row; imVerbund?: boolean }) {
   const [konten, ladeKonten] = useLoad<Row[]>(() => call('konten', props.objekt.id), [props.objekt.id]);
   const [von, setVon] = useState(`${diesesJahr()}-01-01`);
   const [bis, setBis] = useState(`${diesesJahr()}-12-31`);
@@ -32,6 +46,7 @@ export function Buchen(props: { objekt: Row }) {
   const [ungeprueft, ladeUngeprueft] = useLoad<Row[]>(() => call('buchungenPruefliste', props.objekt.id), [props.objekt.id]);
   const reload = () => { ladeBuchungen(); ladeUngeprueft(); };
   const [einheiten] = useLoad<Row[]>(() => call('einheiten', props.objekt.id), [props.objekt.id]);
+  const ohne = useOhneBeleg(props.imVerbund ? null : { objektId: props.objekt.id });
   const [offen, setOffen] = useState(false);
   const [zuordnen, setZuordnen] = useState<Row | null>(null);
   useAktion('neue-buchung', () => setOffen(true));
@@ -46,9 +61,9 @@ export function Buchen(props: { objekt: Row }) {
       {offen && konten && (
         <Buchungsmaske objekt={props.objekt} konten={konten} einheiten={einheiten ?? []} onDone={() => { reload(); ladeKonten(); }} onClose={() => setOffen(false)} />
       )}
-      <div className="toolbar"><Tabs tabs={[['alle', 'Alle Buchungen'], ['pruefen', `Zu prüfen (${ungeprueft?.length ?? 0})`], ['ohne', 'Ohne Beleg']]} value={ansicht} onChange={setAnsicht} /></div>
+      <div className="toolbar"><Tabs tabs={[['alle', 'Alle Buchungen'], ['pruefen', `Zu prüfen (${ungeprueft?.length ?? 0})`], ...(props.imVerbund ? [] : [['ohne', ohne.titel] as ['ohne', string]])]} value={ansicht} onChange={setAnsicht} /></div>
       {ansicht === 'pruefen' && ungeprueft && <Pruefliste rows={ungeprueft} onChange={() => { reload(); ladeKonten(); }} />}
-      {ansicht === 'ohne' && <OhneBeleg objekt={props.objekt} onChange={reload} />}
+      {ansicht === 'ohne' && <OhneBeleg daten={ohne} onChange={reload} />}
       {ansicht === 'alle' && <>
       <div className="toolbar">
         <Zeitraum von={von} bis={bis} onChange={(a, b) => { setVon(a); setBis(b); }} />

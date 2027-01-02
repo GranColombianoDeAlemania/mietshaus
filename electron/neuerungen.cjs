@@ -3,6 +3,18 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.47.0',
+    punkte: [
+      'Das Postfach öffnet bei vielen Unterlagen viel schneller, und auch das gesammelte Ablegen geht deutlich zügiger. Andere Seiten müssen nicht mehr darauf warten.',
+      'Behoben: Postfach und Archiv zeigten höchstens 300 Unterlagen. Jetzt siehst du alle und die richtige Anzahl; beim Scrollen kommen weitere dazu. „Alle auswählen“ nimmt wirklich alle.',
+      'Behoben: Unter „Rechnungen“ fehlten seit Jahresbeginn die offenen Rechnungen aus dem Vorjahr. Offene stehen dort jetzt immer, das Jahr gilt nur noch für die gebuchten.',
+      'Buchungen „Ohne Beleg“ für alle Häuser: Bei „Alle Häuser“ gibt es eine gemeinsame Liste, nach Haus sortiert. Am Reiter steht, wie viele Belege fehlen, und passende verknüpfst du auf einmal.',
+      'Jago macht Platz: Liegt ein Knopf oder Feld unter ihm, rückt er an den Rand und kommt danach zurück.',
+      'Behoben: Im Cockpit gab es mit vielen Hinweisen einen zweiten Rollbalken, der die ganze Seite ins Leere schob.',
+      'Behoben: Lag im Postfach eine Rechnung der anderen Welt (Privat oder WEG), fehlte das Angebot, bekannte Rechnungen auf einmal zu buchen.',
+    ],
+  },
+  {
     version: '0.46.0',
     punkte: [
       '„Sichere ablegen…“ im Postfach: Mietshaus sammelt alle Unterlagen, bei denen Art und Haus eindeutig sind, sortiert nach Haus und mit Grund. Du nimmst Häkchen weg, wo etwas nicht stimmt, und legst den Rest mit einem Klick ab. Unsicheres und Duplikate bleiben im Postfach.',

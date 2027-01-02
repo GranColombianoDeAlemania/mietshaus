@@ -34,10 +34,14 @@ function nummern(text) {
 
 module.exports = function einordnung({ all }) {
   const merk = new Map(); // id → { stand, w, nr, typ, objekt_id, einheit_id }
-  let index = null, signatur = null;
+  let index = null, signatur = null, geprueft = null;
 
   // The index is only built anew when something was filed or changed, and then only changed papers are read again.
   function aufbauen() {
+    // Nothing written since the last look, by this connection or another one: the next paper of a batch needs no new one.
+    const stand = `${all('SELECT total_changes() AS n')[0].n}|${all('PRAGMA data_version')[0].data_version}`;
+    if (index && stand === geprueft) return index;
+    geprueft = stand;
     const liste = all(`SELECT id, coalesce(geaendert_am, '') || '|' || length(coalesce(text, '')) AS stand, typ, objekt_id, einheit_id FROM dokumente
       WHERE status = 'abgelegt' AND typ IS NOT NULL AND typ <> 'Foto' AND length(coalesce(text, '')) >= 40`);
     const neu = JSON.stringify(liste);

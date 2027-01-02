@@ -3,6 +3,7 @@
 // On a phone the list and the item take turns, with a back button.
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { ChevronLeft } from 'lucide-react';
+import { useStueckweise } from './stueckweise';
 
 const schmal = () => typeof matchMedia === 'function' && matchMedia('(max-width: 800px)').matches;
 
@@ -25,6 +26,7 @@ export function Arbeitskorb<T>(props: {
   const [handyDetail, setHandyDetail] = useState(false);
   const letzterIndex = useRef(0);
   const listeRef = useRef<HTMLUListElement>(null);
+  const { grenze, marke } = useStueckweise(liste?.length ?? 0);
 
   // Keep a valid item selected: the same one, else the one now at its old place.
   useEffect(() => {
@@ -62,10 +64,10 @@ export function Arbeitskorb<T>(props: {
       <div className="korb-liste">
         {props.kopf}
         <ul ref={listeRef} onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); blaettern(1); } if (e.key === 'ArrowUp') { e.preventDefault(); blaettern(-1); } }}>
-          {liste?.map((y) => {
+          {liste?.slice(0, grenze).map((y, i) => {
             const id = props.id(y);
             return (
-              <li key={id} {...props.liProps?.(y)} className={`eintrag${id === aktiv ? ' aktiv' : ''} ${props.zeilenKlasse?.(y) ?? ''}`}>
+              <li key={id} ref={marke(i)} {...props.liProps?.(y)} className={`eintrag${id === aktiv ? ' aktiv' : ''} ${props.zeilenKlasse?.(y) ?? ''}`}>
                 {props.vor?.(y)}
                 <button className="korb-zeile" aria-current={id === aktiv ? 'true' : undefined} onClick={() => waehlen(y)}>{props.zeile(y)}</button>
                 {props.nach?.(y)}

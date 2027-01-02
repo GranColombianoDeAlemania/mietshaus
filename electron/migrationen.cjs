@@ -1497,6 +1497,10 @@ const MIGRATIONS = [
   // Proposals of Claude's can build on one another (E-40): the numbers of the records a proposal created, as JSON
   // { "": 12, "1": 34 } (electron/claudeBezuege.cjs).
   'ALTER TABLE vorschlaege ADD COLUMN ergebnis_ids TEXT;',
+  // The same invoice and probable copies are looked up for every row of the lists (archiv.cjs: GLEICHE_RECHNUNG,
+  // AEHNLICHE_RECHNUNG); without these each look-up read every document (F-169).
+  `CREATE INDEX dokumente_rechnungsnr ON dokumente (lower(replace(rechnungsnr, ' ', '')));
+   CREATE INDEX dokumente_betrag ON dokumente (betrag_ct);`,
 ];
 
 module.exports = { MIGRATIONS };

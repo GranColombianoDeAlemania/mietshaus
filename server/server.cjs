@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { gzip } = require('node:zlib');
 const { open, api, datenStand, sicherungsOrdner, kontextSetzen } = require('../electron/db.cjs');
 const analyse = require('../electron/analyse.cjs');
 const eingang = require('../electron/eingang.cjs');
@@ -282,8 +283,10 @@ async function starten(o) {
 
   // ---------- helpers ----------
   const json = (res, status, wert, kopf = {}) => {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...SICHERHEIT, ...kopf });
-    res.end(JSON.stringify(wert ?? null));
+    const text = JSON.stringify(wert ?? null), alle = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...SICHERHEIT, ...kopf };
+    // Long lists travel compressed: over the mobile network they are the larger part of the wait.
+    if (text.length < 16_384 || !/\bgzip\b/.test(res.req.headers['accept-encoding'] ?? '')) { res.writeHead(status, alle); res.end(text); return; }
+    gzip(text, { level: 4 }, (e, b) => { if (res.destroyed) return; res.writeHead(status, e ? alle : { ...alle, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }); res.end(e ? text : b); });
   };
   const lesen = (req, max = MAX_UPLOAD) => new Promise((ok, nein) => {
     let teile = [];
