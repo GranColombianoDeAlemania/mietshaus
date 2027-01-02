@@ -1646,3 +1646,11 @@ Format: ID · Titel · Schwere · Typ · Ort · Reproduktion · erwartet/tatsäc
 - **Fix:** Vor dem Speichern wird geprüft, ob die Nummer noch zu derselben Datei gehört. Sonst wird das Ergebnis verworfen.
 - **Beleg:** `scripts/lesetest.cjs`, vorher rot.
 - **Status:** behoben, noch nicht veröffentlicht.
+
+## F-168 · Beenden während des Lesens griff auf die geschlossene Datenbank zu
+- **Schwere:** niedrig · **Typ:** BUG.
+- **Ort:** electron/analyse.cjs (`leseWeiter`, `beenden`).
+- **Ablauf:** App oder Server beenden, während eine Unterlage gelesen wird. War das Lesen fertig, bevor der Prozess endete, wollte es noch speichern und brach mit „database is not open“ ab. Aufgefallen im Servertest zu E-50. Daten gingen nicht verloren; die Unterlage steht wie bisher mit „Analyse abgebrochen“ zum erneuten Lesen bereit (F-062).
+- **Fix:** Nach dem Beenden nimmt kein Leser mehr eine Unterlage an und keiner speichert mehr.
+- **Beleg:** `scripts/lesetest.cjs`, vorher rot.
+- **Status:** behoben, noch nicht veröffentlicht.

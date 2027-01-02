@@ -182,7 +182,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
   }
 
   // Works through all documents waiting for analysis in the background, as many at once as there are places.
-  let leser = 0;
+  let leser = 0, beendet = false; // beendet: the database is about to be closed, no reader may touch it any more (F-168)
   const liste = [];
   // Deleted for good while it was being read, its number may belong to the next paper already, which must not get this
   // text (F-167). A paper whose file was exchanged meanwhile is read again.
@@ -194,7 +194,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
   async function leseWeiter() {
     leser++;
     try {
-      for (;;) {
+      while (!beendet) {
         // Taking a document and marking it as being read happen without a pause, so no two readers get the same one.
         if (!liste.length) liste.push(...db.zuAnalysieren());
         const neu = liste.shift();
@@ -204,9 +204,11 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
         try {
           if (neu) db.analyseBeginnen?.(d.id);
           const r = await lesen(d.datei);
+          if (beendet) return;
           if (!gleicheDatei(d)) { verwerfen(d, neu); continue; }
           db[neu ? 'analyseSpeichern' : 'neuLesenErgebnis'](d.id, r.text, r.seiten, r.ocr, r.erechnung ?? null, r.layout ?? null, r.foto ?? null, r.stellen ?? null, r.zweifel ?? []);
         } catch (e) {
+          if (beendet) return;
           if (!gleicheDatei(d)) { verwerfen(d, neu); continue; }
           db[neu ? 'analyseFehler' : 'neuLesenFehler'](d.id, String(e?.message ?? e));
         }
@@ -219,7 +221,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
   }
   async function warteschlange() {
     await Promise.all(Array.from({ length: gleichzeitig - leser }, leseWeiter));
-    if (!leser) await aufraeumen();
+    if (!leser && !beendet) await aufraeumen();
   }
 
   // Copies files into the archive; identical files (same SHA-256) are only stored once. alsBenutzer: the data access of a
@@ -306,6 +308,7 @@ module.exports = function analyse({ db, dokumentOrdner, vorschauOrdner, onFertig
       setImmediate(warteschlange);
     },
     beenden: async () => {
+      beendet = true;
       zweiter?.beenden();
       for (const p of erkenner) await p.w.then((w) => w.terminate(), () => {});
       if (ziffernWorker) await ziffernWorker.terminate();

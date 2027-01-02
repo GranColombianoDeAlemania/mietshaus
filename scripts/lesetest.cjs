@@ -107,6 +107,27 @@ process.on('exit', (c) => { if (!zuEnde && !c) { console.error('Lesetest: vorzei
   pruefe('Excel: Prozent, Zahl, Zählerstand', [geld(9, 0.19), geld(0, 98.5), geld('0.000', 123.4)], ['19 %', '98,5', '123,4']);
   pruefe('LibreOffice Tabelle', lies('liste.ods'), 'Zähler\nWasser\t123,4');
   pruefe('RTF', lies('notiz.rtf'), 'Kündigung\nzum 31.03.2027 € 5');
+  // The old binary formats: real files with invented contents, saved by LibreOffice and by macOS.
+  const alt = (n) => fs.readFileSync(path.join(__dirname, 'testdaten', n));
+  const ALT_BRIEF = 'Malerbetrieb Pinsel GmbH\nRechnung\nRechnungsnummer: ALT-7\nDatum: 14.03.2025\nAnstrich Flur\t\t1.000,00 €\nUmsatzsteuer 19 %\t\t190,00 €\nRechnungsbetrag 1.190,00 €\nMehr unter unserer Seite. Žluťoučký Gruß';
+  for (const n of ['alt-libreoffice.doc', 'alt-mac.doc']) pruefe(`Altes Word (${n})`, lies(n, alt(n)).replace(/[ \t]*\t+[ \t]*/g, '\t\t').replace(/\n+/g, '\n'), ALT_BRIEF);
+  // LibreOffice leaves out what a text formula gives; Excel writes it in a record behind the formula. It fits in its place.
+  const mappe = alt('alt.xls'), f = mappe.indexOf(Buffer.from('06002400020002000f00', 'hex'));
+  const satz = (art, d) => Buffer.concat([Buffer.from([art & 255, art >> 8, d.length, 0]), d]);
+  Buffer.concat([satz(0x06, Buffer.concat([mappe.subarray(f + 4, f + 10), Buffer.from('000000000000ffff00000000000000000000', 'hex').subarray(0, 16)])),
+    satz(0x207, Buffer.concat([Buffer.from([7, 0, 0]), Buffer.from('geprüft', 'latin1')]))]).copy(mappe, f);
+  const tab = lies('a.xls', mappe).split('\n');
+  pruefe('Altes Excel', tab.slice(0, 4), ['Kosten 2025', 'Grundsteuer\t1190,00 €\t14.03.2025', 'Müllabfuhr Žižkov\t98,5\t19 %', 'Summe\t1288,50 €\tgeprüft']);
+  pruefe('Altes Excel: lange Textliste', [tab.length, tab[6], tab.at(-1)], [306, 'Posten 1 ä x lang genug für mehrere Blöcke\t1', 'Posten 300 äää Ж lang genug für mehrere Blöcke\t300']);
+  pruefe('RTF mit Endung .doc', lies('x.doc', OFFICE['notiz.rtf']), 'Kündigung\nzum 31.03.2027 € 5');
+  // Damaged at any place: a clear message or the rest of the text, never a hang or a foreign error.
+  let fremd = 0;
+  for (const n of ['alt-libreoffice.doc', 'alt.xls']) for (let i = 0; i < 1500; i++) {
+    const k = Buffer.from(alt(n));
+    for (let j = 0; j < 6; j++) k[(i * 7919 + j * 104729) % (j < 3 ? 2048 : k.length)] = (i * 31 + j * 97) & 255;
+    try { officeText(i % 3 ? k : k.subarray(0, (i * 53) % k.length), path.extname(n)); } catch (e) { if (!/beschädigt|Kennwort|Office 97/.test(e.message)) { fremd++; if (fremd < 4) console.error(n, i, e.message); } }
+  }
+  pruefe('Alte Dateien, beschädigt: klare Meldung', fremd, 0);
   pruefe('Alle Endungen bekannt', ['.docx', '.xlsx', '.odt', '.ott', '.ods', '.sxw', '.rtf'].every((e) => ENDUNGEN.has(e)));
   const wirft = (f) => { try { f(); return null; } catch (e) { return e.message; } };
   pruefe('Kaputte Datei: klare Meldung', wirft(() => lies('kaputt.docx', Buffer.from('kein Archiv'))), 'Die Datei ist beschädigt oder mit einem Kennwort geschützt.');
@@ -146,6 +167,14 @@ process.on('exit', (c) => { if (!zuEnde && !c) { console.error('Lesetest: vorzei
     pruefe('… und die Suche findet ihn', db.dokumentListe({ q: 'Zauberwort' }).length, 1);
     db.analyseSpeichern(ids[0], 'Rechnung Nr. 5 vom 01.03.2026\nGesamtbetrag 119,00 €', 1, false);
     pruefe('Von Hand „Neu lesen“ füllt wie bisher', db.dokument(ids[0]).betrag_ct, 11900);
+    // Third round (E-51): after the update only the old .doc and .xls without text, by themselves and once.
+    {
+      const raw5 = open(':memory:'), d5 = api(raw5), da = (datei, text, status) => { const { id } = d5.dokumentNeu({ titel: datei, name: datei, datei, groesse: 1 }); raw5.prepare(`UPDATE dokumente SET analyse = 'fertig', text = ?, status = ? WHERE id = ?`).run(text, status, id); return id; };
+      const offen = [da('a.doc', '', 'postfach'), da('b.xls', '', 'abgelegt')]; da('c.docx', '', 'postfach'); da('d.doc', 'schon gelesen', 'postfach'); da('e.xls', '', 'papierkorb');
+      d5.setzeEinstellungen({ lesestand: '2' });
+      pruefe('Drittes Nachlesen: nur alte Word- und Excel-Dateien ohne Text', [d5.nachlesen(), d5.zuAnalysieren().map((x) => x.id), d5.nachlesen()], [2, offen, 0]);
+      raw5.close();
+    }
     // „Alles neu lesen“ through the real queue: newly added papers go first.
     db.neuLesenStarten?.({ postfach: true, abgelegt: true });
     const alle = db.neuLesenStand?.().gesamt;
@@ -195,6 +224,11 @@ process.on('exit', (c) => { if (!zuEnde && !c) { console.error('Lesetest: vorzei
       await a3.beenden(); d3.dokumentLoeschen([ersatz]); d3.dokumentEndgueltig([ersatz]);
     }
     raw3.close();
+    // The app is closed while a paper is being read: the reader ends quietly and leaves the database alone (F-168).
+    const raw4 = open(':memory:'), d4 = api(raw4), id4 = d4.dokumentNeu({ titel: 'n', name: 'n.txt', datei: 'n.txt', groesse: 1 }).id;
+    const a4 = lese({ db: d4, dokumentOrdner: () => o2, vorschauOrdner: () => o2, gleichzeitig: 1, cacheOrdner: path.join(o2, 'cache') }), lauf4 = a4.warteschlange();
+    const ende4 = a4.beenden(), stand4 = d4.dokument(id4).analyse; raw4.close(); await ende4;
+    pruefe('Beenden während des Lesens: kein Zugriff auf die geschlossene Datenbank', [await lauf4.then(() => 'ruhig', (e) => e.message), stand4], ['ruhig', 'läuft']);
   } finally { fs.rmSync(o2, { recursive: true, force: true }); }
   // A photo taken askew in the shade, sideways in the camera: read all the same, and each value marked where it stands (E-44).
   const o3 = fs.mkdtempSync(path.join(os.tmpdir(), 'mietshaus-lesetest-'));

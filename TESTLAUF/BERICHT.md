@@ -381,3 +381,9 @@ Im ersten Durchgang waren nur Sicherheit und Fachlogik wirklich mit geladenem Sk
 - **Gebaut:** Knopf „Alles neu lesen…“ in Postfach und Archiv mit Fortschritt, Ergebnisliste und Mitteilung am Ende. Gehört zu 0.45.0.
 - **Tests:** Lesetest 49, Feldertest 47, Server 307, Testlauf 1027, Rechentest 816, Claude 89, Sicherung 43, Ordnungstest 35, FinTS 23, alle grün; Archivtest ohne Fehler. Klicktest in Auswahl (Postfach, Archiv und Rechnungen mit allen Knöpfen): 0 Fehler. Im Browser mit erfundenen Unterlagen angesehen (1024 und 375 Pixel).
 - **Nicht geprüft:** echte Unterlagen, Dauer auf dem NAS.
+
+## Sichere ablegen, Buchungen ohne Beleg, alte Dateien, Bausteine (E-49 bis E-51, F-168, 2027-01-02, nicht veröffentlicht)
+- **Gebaut:** „Sichere ablegen…“ im Postfach, Reiter „Ohne Beleg“ unter Buchungen, Lesen von .doc und .xls, nodemailer 11 und zehn kleinere Aktualisierungen. Version 0.46.0.
+- **Tests:** Testlauf 1027, Rechentest 816, Server 309, Claude 89, Lesetest 57, Ordnungstest 57, Feldertest 47, Sicherung 43, FinTS 23, alle grün; Archivtest und Öffnen einer Datenbank aus 0.43 ohne Fehler. Mailversand mit nodemailer 11 gegen den Test-Mailserver.
+- **Klicktest voll:** alle vier Teile 0 Fehler. Der Teil „rest“ wurde einzeln wiederholt, weil eine neue Prüfung selbst fehlerhaft war (Testbuchung über ein Jahr alt). Danach nur noch die Knopfleiste im Fenster „Sichere ablegen“ gestaltet, im Browser angesehen (1100 und 375 Pixel, nur helle Ansicht).
+- **Nicht geprüft:** echte Unterlagen und Buchungen, Dauer bei rund 1.500 Unterlagen auf dem NAS, Versand über ein echtes Postfach.

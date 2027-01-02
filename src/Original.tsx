@@ -13,7 +13,7 @@ const klemme = (z: number) => Math.min(MAX, Math.max(MIN, z));
 
 export const istBild = (datei: string) => /\.(png|jpe?g|gif|webp|bmp|tiff?)$/i.test(datei);
 export const dokUrl = (datei: string) => `/dateien/dokument/${encodeURIComponent(datei)}`;
-export const istOffice = (datei: string) => /\.(docx|docm|xlsx|xlsm|odt|ott|sxw|ods|sxc|rtf)$/i.test(datei);
+export const istOffice = (datei: string) => /\.(docx?|docm|xlsx?|xlsm|odt|ott|sxw|ods|sxc|rtf)$/i.test(datei);
 const istText = (datei: string) => /\.(txt|csv|md|eml|json|xml)$/i.test(datei);
 
 type Zeile = { s: number; t: string; x: number; y: number; b: number; h: number };

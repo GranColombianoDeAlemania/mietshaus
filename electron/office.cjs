@@ -1,8 +1,9 @@
 // Text of office files without the program that made them: Word, Excel, LibreOffice/OpenOffice and RTF. The files are ZIP
-// archives with XML inside. The old binary .doc and .xls are not read.
+// archives with XML inside; the old binary .doc and .xls are read by electron/altoffice.cjs.
 const { unzip } = require('./zip.cjs');
+const { ALT, istAlt, altWord, altExcel } = require('./altoffice.cjs');
 
-const OFFICE = new Set(['.docx', '.docm', '.xlsx', '.xlsm', '.odt', '.ott', '.sxw', '.ods', '.sxc', '.rtf']);
+const OFFICE = new Set(['.docx', '.docm', '.xlsx', '.xlsm', '.odt', '.ott', '.sxw', '.ods', '.sxc', '.rtf', ...ALT]);
 const MAX_TEXT = 2_000_000;
 
 const ZEICHEN = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -39,6 +40,11 @@ const zahlWie = (v, art) => (!art || !Number.isFinite(Number(v)) ? zahlDe(v) : a
 
 // Excel stores days as numbers; whether a cell shows a date is a matter of its format.
 const DATUM_FEST = (n) => (n >= 14 && n <= 17) || n === 22;
+const zellArt = (n, code) => (DATUM_FEST(n) || /[dyj]/i.test((code ?? '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '')) ? 'datum' : zahlArt(n, code));
+const tag = (n, ab1904) => new Date(Date.UTC(ab1904 ? 1904 : 1899, ab1904 ? 0 : 11, ab1904 ? 1 : 30) + Math.floor(n) * 864e5).toISOString().slice(0, 10).split('-').reverse().join('.');
+const zelle = (v, art, ab1904) => (art !== 'datum' ? zahlWie(v, art) : Number(v) > 0 && Number(v) < 2_900_000 ? tag(Number(v), ab1904) : zahlDe(v));
+const blattText = (name, reihen) => { const r = reihen.map((z) => z.filter((x) => x.trim()).join('\t')).filter(Boolean); return r.length ? [name, ...r].join('\n') : ''; };
+const blaetterText = (b) => b.map(([name, reihen]) => blattText(name, reihen)).filter(Boolean).join('\n\n');
 function excel(datei) {
   const texte = [...(datei('xl/sharedStrings.xml') ?? '').matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)]
     .map((m) => [...m[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => klar(t[1])).join(''));
@@ -46,12 +52,11 @@ function excel(datei) {
   const eigene = new Map([...stil.matchAll(/<numFmt\s[^>]*>/g)].map((m) => [Number(attribut(m[0], 'numFmtId')), attribut(m[0], 'formatCode') ?? '']));
   const formate = [...(/<cellXfs\b[\s\S]*?<\/cellXfs>/.exec(stil)?.[0] ?? '').matchAll(/<xf\s[^>]*>/g)].map((m) => {
     const n = Number(attribut(m[0], 'numFmtId'));
-    return DATUM_FEST(n) || /[dyj]/i.test((eigene.get(n) ?? '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '')) ? 'datum' : zahlArt(n, eigene.get(n));
+    return zellArt(n, eigene.get(n));
   });
   const buch = datei('xl/workbook.xml') ?? '', ab1904 = /date1904="(1|true)"/.test(buch);
   const ziele = new Map([...(datei('xl/_rels/workbook.xml.rels') ?? '').matchAll(/<Relationship\s[^>]*>/g)].map((m) => [attribut(m[0], 'Id'), attribut(m[0], 'Target')]));
-  const tag = (n) => new Date(Date.UTC(ab1904 ? 1904 : 1899, ab1904 ? 0 : 11, ab1904 ? 1 : 30) + Math.floor(n) * 864e5).toISOString().slice(0, 10).split('-').reverse().join('.');
-  return [...buch.matchAll(/<sheet\s[^>]*>/g)].map((m) => {
+  return blaetterText([...buch.matchAll(/<sheet\s[^>]*>/g)].map((m) => {
     const ziel = ziele.get(attribut(m[0], 'r:id')) ?? '';
     const blatt = datei(ziel.startsWith('/') ? ziel.slice(1) : `xl/${ziel}`) ?? '';
     const reihen = [...blatt.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map((r) => [...r[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)].map(([, a, z = '']) => {
@@ -60,11 +65,10 @@ function excel(datei) {
       if (art === 'inlineStr') return ohneTags(z);
       if (art === 'b') return v === '1' ? 'ja' : 'nein';
       if (!v || art === 'str' || art === 'e' || art === 'd') return v;
-      const wie = formate[Number(attribut(a, 's') ?? 0)];
-      return wie !== 'datum' ? zahlWie(v, wie) : Number(v) > 0 && Number(v) < 2_900_000 ? tag(Number(v)) : zahlDe(v);
-    }).filter((x) => x.trim()).join('\t')).filter(Boolean);
-    return reihen.length ? [attribut(m[0], 'name'), ...reihen].join('\n') : '';
-  }).filter(Boolean).join('\n\n');
+      return zelle(v, formate[Number(attribut(a, 's') ?? 0)], ab1904);
+    }));
+    return [attribut(m[0], 'name'), reihen];
+  }));
 }
 
 function rtf(daten) {
@@ -90,7 +94,11 @@ function rtf(daten) {
 
 function officeText(daten, ext) {
   let text;
-  if (ext === '.rtf') text = rtf(daten);
+  // What is inside counts, not the name: programs also save RTF as .doc.
+  if (istAlt(daten)) {
+    if (!ALT.has(ext)) throw new Error('Die Datei ist mit einem Kennwort geschützt.');
+    text = ext === '.doc' ? altWord(daten) : blaetterText(altExcel(daten, (v, n, code, ab1904) => zelle(String(v), zellArt(n, code), ab1904)));
+  } else if (ext === '.rtf' || daten.subarray(0, 5).toString('latin1') === '{\\rtf') text = rtf(daten);
   else {
     const datei = unzip(daten);
     text = /^\.doc/.test(ext) ? word(datei) : /^\.xls/.test(ext) ? excel(datei) : libre(datei);

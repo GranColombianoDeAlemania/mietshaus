@@ -102,6 +102,7 @@ module.exports = [
   // ---------- bookkeeping ----------
   T('Buchung erfassen', 'buchen buchung neu ausgabe einnahme erfassen', 'buchen', 'Unter Buchungen → „Neue Buchung“: Datum, Konten, Betrag, Text; aus dem Postfach bucht „Beleg buchen“ eine Rechnung mit Beleg.'),
   T('Rechnung buchen', 'rechnung buchen beleg bezahlen handwerker', 'postfach', 'Im Postfach das Dokument öffnen, Kostenart und Geldkonto wählen und „Buchen“. Der Beleg hängt an der Buchung.'),
+  T('Sichere Unterlagen ablegen', 'viele unterlagen auf einmal ablegen postfach leeren sammeln sichere', 'postfach', '„Sichere ablegen…“ im Postfach zeigt alle Unterlagen, bei denen Art und Haus eindeutig sind, nach Häusern. Häkchen prüfen, dann mit einem Klick ablegen.'),
   T('Bekannte Rechnungen auf einmal buchen', 'wie bisher bekannte rechnungen mehrere buchen automatisch', 'postfach', 'Rechnungen von Absendern, die schon zweimal gleich gebucht wurden, bucht „n bekannte Rechnungen buchen“ auf einmal.'),
   T('Buchungsvorlagen', 'buchungsvorlage vorlage buchen fertig muster konto welches', 'buchen', 'Buchungen → „Neue Buchung“ → „Vorlage“: Fall wählen, z. B. Grundsteuer oder Miete eingegangen, dann nur noch Betrag und Datum. „Als Vorlage speichern…“ merkt eigene Fälle samt Aufteilung.'),
   T('Buchungen prüfen', 'prüfen geprüft ungeprüft kontrolle kontrollieren vier augen', 'buchen', 'Buchungen zählen sofort und stehen bis zur Kontrolle unter Buchungen → „Zu prüfen“. Am besten bestätigt sie eine andere Person; bei eigenen steht danach „selbst geprüft“.'),
@@ -109,6 +110,7 @@ module.exports = [
   T('Buchung ändern', 'buchung ändern korrigieren betrag falsch', 'buchen', 'Nicht festgeschriebene Buchungen lassen sich öffnen und ändern; festgeschriebene nur über Storno.'),
   T('Festschreibung', 'festschreiben gobd unveränderbar sperren', 'einstellungen', 'Unter Einstellungen → Festschreibung schreibst du Buchungen bis zu einem Datum fest (GoBD); danach nur noch Storno.'),
   T('Beleg an Buchung hängen', 'beleg zuordnen buchung dokument anhängen', 'buchen', 'Ein Dokument auf die Buchung ziehen oder Rechtsklick → „Beleg zuordnen…“.'),
+  T('Buchungen ohne Beleg', 'beleg fehlt fehlende belege ohne beleg rechnung fehlt steuer', 'buchen', 'Unter Buchungen → „Ohne Beleg“ stehen bezahlte Kosten ohne Unterlage. Passt eine aus Archiv oder Postfach, schlägt Mietshaus sie vor; „Verknüpfen“ hängt sie an.'),
   T('Aufgeteilte Buchung', 'aufteilen mehrere konten splitten positionen', 'buchen', 'Eine Buchung kann mehrere Positionen haben, z. B. eine Rechnung auf zwei Kostenarten.'),
   T('Vorsteuer', 'vorsteuer mehrwertsteuer abziehen netto brutto', 'buchen', 'Bei Objekten mit Umsatzsteuer wird die Vorsteuer beim Buchen abgetrennt, nach der abziehbaren Quote des Objekts.'),
   T('Handwerkerleistung 35a', '35a handwerker haushaltsnah arbeitskosten lohn', 'buchen', 'Lohn- und Fahrtkosten einer Rechnung (§ 35a EStG) übernimmt Mietshaus beim Buchen; sie erscheinen in der Nebenkostenabrechnung.'),

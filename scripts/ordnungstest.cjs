@@ -110,6 +110,40 @@ pruefe('Selbstprüfung an den eigenen Ablagen', q?.anzahl === 150 && q.gelernt.t
   if (eine) t.dokumentSpeichern({ id: eine, objekt_id: haus.find((h) => ![treffer[0].richtig, treffer[0].daneben].includes(h.id)).id });
   pruefe('Ablage: nach einer Änderung wird neu geprüft', !!eine && pruefen().some((z) => z.id === eine));
 }
+// Filing the sure ones together (E-49): only what is beyond doubt is offered, each with its reason; nothing is filed by itself.
+{
+  const sichere = () => { const alle = []; let nach = 0; for (;;) { const r = t.sichereAblagen?.(nach, 25); if (!r) break; alle.push(...r.zeilen); if (!r.weiter) break; nach = r.weiter; } return alle; };
+  const neue = Array.from({ length: 64 }, (_, i) => { const p = papier(i); return { ...p, id: lies(p).id }; });
+  const t1 = Date.now(), da = sichere(), je = Math.round((Date.now() - t1) / 64), von = new Map(neue.map((p) => [p.id, p])), meine = da.filter((x) => von.has(x.id));
+  const daneben = meine.filter((x) => x.typ !== von.get(x.id).typ || x.objekt_id !== von.get(x.id).objekt_id);
+  console.log(`Sicher: ${meine.length} von 64, davon falsch: ${daneben.length} (${je} ms je Unterlage)`);
+  pruefe('Sammeln: keine falsche darunter', meine.length > 0 && daneben.length === 0, JSON.stringify(daneben.map((x) => [x.typ, x.objekt, x.grund])));
+  pruefe('Sammeln: die meisten sind dabei', meine.length >= 40, meine.length);
+  pruefe('Sammeln: jede mit Grund', meine.every((x) => x.grund?.length > 10));
+  pruefe('Sammeln: nichts von selbst abgelegt', neue.every((p) => t.dokument(p.id).status === 'postfach'));
+  // Not sure: no house, a house against the evidence, a copy, a paper Claude has a proposal for, an unread one, a photo.
+  const rechnung = (nr, h = haus[1], x = '') => `Kesselbau Nord GmbH\nRechnung Nr. ${nr}\nRechnungsdatum 14.03.2025\nLeistungsort: ${h.s}\nWartung der Gastherme${x}\nGesamtbetrag 119,00 €`;
+  const ok = lies({ text: rechnung('S-1') }).id, kopie = lies({ text: rechnung('S-1') }).id, nurEigene = lies({ text: `Muster GmbH\n${an}\nRechnung Nr. S-3\nGesamtbetrag 50,00 €` }).id;
+  const gegen = lies({ text: rechnung('S-4') }).id; t.dokumentSpeichern({ id: gegen, objekt_id: haus[2].id });
+  const claude = lies({ text: rechnung('S-5') }).id; raw.prepare(`INSERT INTO vorschlaege (werkzeug, argumente, beschreibung, status) VALUES ('dokument_ablegen', ?, 'x', 'offen')`).run(JSON.stringify({ id: claude }));
+  const ungelesen = t.dokumentNeu({ titel: 'u', name: 'u.pdf', datei: 'u.pdf', groesse: 1, typ: 'Rechnung', objekt_id: haus[1].id }).id;
+  const foto = t.dokumentNeu({ titel: 'f', name: 'f.jpg', datei: 'f.jpg', groesse: 1, typ: 'Foto', objekt_id: haus[1].id }).id; t.analyseSpeichern(foto, '', 1, true);
+  const ohneBetrag = lies({ text: rechnung('S-6').replace('\nGesamtbetrag 119,00 €', '') }).id;
+  const r = new Map(sichere().map((x) => [x.id, x]));
+  pruefe('Sammeln: eindeutige Rechnung dabei', r.get(ok)?.objekt_id === haus[1].id && !r.get(ok).pruefen.length, JSON.stringify(r.get(ok)));
+  pruefe('Sammeln: Kopie, eigene Anschrift, Widerspruch, Vorschlag, Ungelesenes, Foto nicht', r.size > 0 && ![kopie, nurEigene, gegen, claude, ungelesen, foto].some((x) => r.has(x)), JSON.stringify([kopie, nurEigene, gegen, claude, ungelesen, foto].map((x) => r.has(x))));
+  pruefe('Sammeln: fehlender Betrag wird gesagt', /Betrag/.test(r.get(ohneBetrag)?.pruefen.join() ?? ''), JSON.stringify(r.get(ohneBetrag)));
+  // Filed by the click: only as shown. What was changed or filed meanwhile stays as it is.
+  const wie = (id) => ({ id, typ: r.get(id)?.typ, objekt_id: r.get(id)?.objekt_id }), anders = meine[0].id;
+  const auftrag = [wie(ok), { ...wie(anders) }, ...meine.slice(1, 11).map((x) => wie(x.id))];
+  t.dokumentSpeichern({ id: anders, objekt_id: haus.find((h) => h.id !== meine[0].objekt_id).id });
+  const e = t.sichereAblegen?.(auftrag);
+  pruefe('Sammeln: abgelegt wie gezeigt', e?.abgelegt.length === 11 && t.dokument(ok).status === 'abgelegt' && t.dokument(ok).objekt_id === haus[1].id, JSON.stringify(e));
+  pruefe('Sammeln: inzwischen Geändertes bleibt liegen', e?.uebersprungen.length === 1 && e.uebersprungen[0].id === anders && t.dokument(anders).status === 'postfach', JSON.stringify(e?.uebersprungen));
+  t.dokumentSpeichern({ id: kopie, typ: 'Rechnung', objekt_id: haus[1].id });
+  const k = t.sichereAblegen?.([{ id: kopie, typ: 'Rechnung', objekt_id: haus[1].id }]);
+  pruefe('Sammeln: eine Kopie hält die anderen nicht auf', k?.abgelegt.length === 0 && /Duplikat/.test(k.uebersprungen[0]?.grund ?? ''), JSON.stringify(k));
+}
 // Titles that say what it is (E-45).
 {
   const titelVon = (name, x = {}) => { const { id } = t.dokumentNeu({ titel: name.replace(/\.[^.]+$/, ''), name, datei: `${zahl(9)}.pdf`, groesse: 1, ...x }); t.analyseSpeichern(id, 'Kesselbau Nord GmbH\nWerkstraße 1, 10999 Berlin\n\nRechnung Nr. K-9\nRechnungsdatum 14.03.2025\nGesamtbetrag 416,50 €', 1, true); return id; };
@@ -131,6 +165,53 @@ pruefe('Selbstprüfung an den eigenen Ablagen', q?.anzahl === 150 && q.gelernt.t
   pruefe('Titel: Gerätenamen von sprechenden unterschieden', geraet.every((x) => vomGeraet(x, `${x}.pdf`)) && !mensch.some((x) => vomGeraet(x, `${x}.pdf`)));
   const unklar = (() => { const { id } = t.dokumentNeu({ titel: 'Scan_0049', name: 'Scan_0049.pdf', datei: `${zahl(9)}.pdf`, groesse: 1 }); t.analyseSpeichern(id, 'Sommerfest mit Kuchen und Musik auf der Wiese', 1, true); return t.dokument(id).titel; })();
   pruefe('Titel: nichts erkannt, nichts erfunden', unklar === 'Scan_0049', unklar);
+}
+// Paid costs without a paper (E-50): found, with the paper that fits by amount, day and firm; linked only by the click.
+{
+  const raw2 = open(':memory:'), u = api(raw2);
+  const neuesHaus = (s, art = 'miete') => { const o = u.neuesObjekt({ bezeichnung: s, art, strasse: s, plz: '10100', ort: 'Musterstadt' }); return o?.id ?? o; };
+  const h1 = neuesHaus('Ahornweg 7'), h2 = neuesHaus('Birkenstraße 11'), weg = neuesHaus('Seeweg 3', 'weg');
+  const k = (h, wo) => raw2.prepare(`SELECT id FROM konten WHERE objekt_id = ? AND ${wo} ORDER BY id LIMIT 1`).get(h).id;
+  const bank = k(h1, "klasse = 'geld'"), kosten = k(h1, "klasse = 'kosten'"), kosten2 = raw2.prepare("SELECT id FROM konten WHERE objekt_id = ? AND klasse = 'kosten' ORDER BY id LIMIT 1 OFFSET 1").get(h1).id, miete = k(h1, "klasse = 'einnahme'");
+  const buche = (datum, text, ct, x = {}) => u.buchen({ objekt_id: h1, datum, text, beleg: x.beleg, positionen: x.pos ?? [{ soll_id: kosten, haben_id: bank, betrag_ct: ct }] });
+  let n = 0;
+  const papier2 = (x) => { const { id } = u.dokumentNeu({ titel: `P${++n}`, name: `p${n}.pdf`, datei: `p${n}.pdf`, groesse: 1 }); raw2.prepare("UPDATE dokumente SET analyse = 'fertig' WHERE id = ?").run(id); u.dokumentSpeichern({ id, typ: 'Rechnung', ...x }); return id; };
+  const b = {
+    firma: buche('2025-03-28', 'KESSELBAU NORD GMBH Wartung', 11900), nummer: buche('2025-04-10', 'Überweisung RE 2025/4711', 25000), betrag: buche('2025-05-05', 'Reparatur Dach', 33300),
+    geteilt: buche('2025-06-10', 'Malerbetrieb Pinsel', null, { pos: [{ soll_id: kosten, haben_id: bank, betrag_ct: 10000 }, { soll_id: kosten2, haben_id: bank, betrag_ct: 5000 }] }),
+    gebuehr: buche('2025-06-30', 'Kontoführung', 590), abschlagMai: buche('2025-05-15', 'Stadtwerke Musterstadt Abschlag', 8000), abschlagJuni: buche('2025-06-15', 'Stadtwerke Musterstadt Abschlag', 8000),
+    storno: buche('2025-07-01', 'Irrtum', 700), belegt: buche('2025-07-02', 'Mit Beleg', 4400), miete: buche('2025-07-03', 'Miete Juli', 60000, { pos: [{ soll_id: bank, haben_id: miete, betrag_ct: 60000 }] }),
+  };
+  u.buchungStornieren(b.storno); papier2({ objekt_id: h1, betrag_ct: 4400, buchung_id: b.belegt, status: 'abgelegt' });
+  const d = {
+    firma: papier2({ objekt_id: h1, absender: 'Kesselbau Nord GmbH', betrag_ct: 11900, datum: '2025-03-14', status: 'abgelegt' }), fremd: papier2({ objekt_id: h2, absender: 'Kesselbau Nord GmbH', betrag_ct: 11900, datum: '2025-03-27', status: 'abgelegt' }),
+    nummer: papier2({ absender: 'Holz & Co', rechnungsnr: '2025-4711', betrag_ct: 25000, datum: '2025-04-01' }), betrag: papier2({ objekt_id: h1, absender: 'First GmbH', betrag_ct: 33300, datum: '2025-04-20' }),
+    alt: papier2({ objekt_id: h1, absender: 'First GmbH', betrag_ct: 33300, datum: '2023-04-20' }), geteilt: papier2({ objekt_id: h1, absender: 'Malerbetrieb Pinsel', betrag_ct: 15000, datum: '2025-06-01' }),
+    angebot: papier2({ objekt_id: h1, absender: 'Malerbetrieb Pinsel', betrag_ct: 15000, datum: '2025-06-09', typ: 'Angebot' }),
+    mai: papier2({ objekt_id: h1, absender: 'Stadtwerke Musterstadt', betrag_ct: 8000, datum: '2025-05-10' }), juni: papier2({ objekt_id: h1, absender: 'Stadtwerke Musterstadt', betrag_ct: 8000, datum: '2025-06-10' }),
+  };
+  const jahr = { von: '2025-01-01', bis: '2025-12-31' }, liste = () => new Map((u.buchungenOhneBeleg?.(h1, jahr) ?? []).map((x) => [x.id, x]));
+  let l = liste();
+  const v = (id) => l.get(id)?.vorschlag;
+  pruefe('Ohne Beleg: genau die bezahlten Kosten ohne Unterlage', [...l.keys()].sort((x, y) => x - y).join() === [b.firma, b.nummer, b.betrag, b.geteilt, b.gebuehr, b.abschlagMai, b.abschlagJuni].sort((x, y) => x - y).join(), [...l.values()].map((x) => x.text).join());
+  pruefe('Ohne Beleg: aufgeteilte Buchung als eine, mit ganzem Betrag', l.get(b.geteilt)?.betrag_ct === 15000);
+  pruefe('Ohne Beleg: nach Firma und Nummer, aus dem eigenen Haus', v(b.firma)?.id === d.firma && v(b.firma).sicher && v(b.nummer)?.id === d.nummer && v(b.nummer).sicher, JSON.stringify([v(b.firma), v(b.nummer)]));
+  pruefe('Ohne Beleg: Abschläge je Monat die nähere Rechnung', v(b.abschlagMai)?.id === d.mai && v(b.abschlagJuni)?.id === d.juni, JSON.stringify([v(b.abschlagMai), v(b.abschlagJuni)]));
+  pruefe('Ohne Beleg: nur der Betrag passt, kein sicherer Vorschlag', v(b.betrag)?.id === d.betrag && v(b.betrag).sicher === false && /Nur Betrag/.test(v(b.betrag).grund), JSON.stringify(v(b.betrag)));
+  pruefe('Ohne Beleg: Rechnung statt Angebot', v(b.geteilt)?.id === d.geteilt, JSON.stringify(v(b.geteilt)));
+  pruefe('Ohne Beleg: nichts von selbst verknüpft', Object.values(d).every((id) => u.dokument(id).buchung_id == null));
+  const wirft = (f) => { try { f(); return null; } catch (e) { return e.message; } };
+  pruefe('Ohne Beleg: falsches Haus, schon vergebene Unterlage abgelehnt', /anderen Haus/.test(wirft(() => u.belegVerknuepfen?.(b.firma, d.fremd)) ?? ''));
+  u.belegVerknuepfen?.(b.firma, d.firma); u.belegVerknuepfen?.(b.nummer, d.nummer); u.belegNichtNoetig?.(b.gebuehr);
+  pruefe('Ohne Beleg: vergeben ist vergeben', /anderen Buchung/.test(wirft(() => u.belegVerknuepfen?.(b.betrag, d.firma)) ?? ''));
+  const dn = u.dokument(d.nummer); l = liste();
+  pruefe('Ohne Beleg: verknüpft und abgelegt', dn.buchung_id === b.nummer && dn.objekt_id === h1 && dn.status === 'abgelegt' && !l.has(b.firma) && !l.has(b.nummer), JSON.stringify([dn.buchung_id, dn.objekt_id, dn.status]));
+  pruefe('Ohne Beleg: „kein Beleg nötig“ bleibt gemerkt und lässt sich zurücknehmen', l.get(b.gebuehr)?.nicht_noetig === true && (u.belegNichtNoetig?.(b.gebuehr, false), liste().get(b.gebuehr)?.nicht_noetig === false));
+  // Only the own world.
+  const wegBank = k(weg, "klasse = 'geld'"), wegKosten = k(weg, "klasse = 'kosten'");
+  const wb = u.buchen({ objekt_id: weg, datum: '2025-03-28', text: 'Hausmeister', positionen: [{ soll_id: wegKosten, haben_id: wegBank, betrag_ct: 100 }] });
+  pruefe('Ohne Beleg: je Haus', !liste().has(wb) && u.buchungenOhneBeleg?.(weg, jahr).length === 1);
+  raw2.close();
 }
 console.log(`Ordnungstest: ${gut} Prüfungen richtig, ${schlecht} falsch.`);
 process.exit(schlecht ? 1 : 0);

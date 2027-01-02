@@ -9,6 +9,7 @@ import { L } from '../navi';
 import { bestaetigen } from '../frage';
 import { verteilen, zeitraumText } from '../buchungsvorlagen';
 import { leerePos, VorlagenWahl, type Art, type Pos, type Vorlagenwerte } from './Buchungsvorlage';
+import { OhneBeleg } from './OhneBeleg';
 import { Pruefliste } from './Pruefliste';
 
 // Input tax contained in a gross amount and the deductible part of it (mixed houses: only the commercial share).
@@ -26,7 +27,7 @@ export function Buchen(props: { objekt: Row }) {
     sessionStorage.removeItem('buchungSuche');
     return s;
   });
-  const [ansicht, setAnsicht] = useState<'alle' | 'pruefen'>('alle');
+  const [ansicht, setAnsicht] = useState<'alle' | 'pruefen' | 'ohne'>('alle');
   const [rows, ladeBuchungen] = useLoad<Row[]>(() => call('buchungen', props.objekt.id, { von, bis, suche }), [props.objekt.id, von, bis, suche]);
   const [ungeprueft, ladeUngeprueft] = useLoad<Row[]>(() => call('buchungenPruefliste', props.objekt.id), [props.objekt.id]);
   const reload = () => { ladeBuchungen(); ladeUngeprueft(); };
@@ -45,8 +46,9 @@ export function Buchen(props: { objekt: Row }) {
       {offen && konten && (
         <Buchungsmaske objekt={props.objekt} konten={konten} einheiten={einheiten ?? []} onDone={() => { reload(); ladeKonten(); }} onClose={() => setOffen(false)} />
       )}
-      <div className="toolbar"><Tabs tabs={[['alle', 'Alle Buchungen'], ['pruefen', `Zu prüfen (${ungeprueft?.length ?? 0})`]]} value={ansicht} onChange={setAnsicht} /></div>
+      <div className="toolbar"><Tabs tabs={[['alle', 'Alle Buchungen'], ['pruefen', `Zu prüfen (${ungeprueft?.length ?? 0})`], ['ohne', 'Ohne Beleg']]} value={ansicht} onChange={setAnsicht} /></div>
       {ansicht === 'pruefen' && ungeprueft && <Pruefliste rows={ungeprueft} onChange={() => { reload(); ladeKonten(); }} />}
+      {ansicht === 'ohne' && <OhneBeleg objekt={props.objekt} onChange={reload} />}
       {ansicht === 'alle' && <>
       <div className="toolbar">
         <Zeitraum von={von} bis={bis} onChange={(a, b) => { setVon(a); setBis(b); }} />

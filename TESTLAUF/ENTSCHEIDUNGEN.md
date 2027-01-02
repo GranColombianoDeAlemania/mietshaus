@@ -468,3 +468,19 @@ Von mir festgelegt:
 - **Ablauf** (`electron/neulesen.cjs`): eigene Warteschlange in den Einstellungen (Schema bleibt 73), neue Post hat Vorrang, übersteht einen Neustart, anhaltbar. Findet ein Lauf keinen Text, bleibt der alte. Nur die Welt, in der man arbeitet; Fotos und selbst erzeugte Schreiben bleiben außen vor.
 - **Gemessen:** Übernahme 13 ms je Unterlage bei 1.500 abgelegten (ohne die Texterkennung selbst). **Nicht gemessen:** Dauer auf dem NAS, echte Unterlagen.
 - **Alte Dateien** (.doc, .xls) werden weiterhin nicht gelesen.
+
+## E-49 · „Sichere ablegen“ (2027-01-02, Auftrag des Eigentümers)
+- **Sicher heißt:** Das Haus ist von Hand gewählt, steht als Objekt im Text, ist über eine hinterlegte Nummer oder über dieselbe Nummer wie mindestens zwei abgelegte Unterlagen bekannt, oder Anschrift und ähnliche Unterlagen nennen dasselbe Haus. Widerspricht ein Hinweis, ist es nicht sicher. Die Art muss eindeutig erkannt oder von Hand gewählt sein.
+- **Nicht dabei:** Fotos, Ungelesenes, Duplikate, Unterlagen mit offenem Vorschlag von Claude, die andere Welt. Von mehreren Kopien im Postfach wird die erste angeboten.
+- **Ablauf:** Liste nach Häusern mit Grund; fehlt ein Betrag oder ist ein Wert zweifelhaft, steht die Zeile ohne Häkchen da. Abgelegt wird nur auf Klick und nur, was noch so ist wie gezeigt. Gebucht wird nichts.
+- **Gemessen** (Ordnungstest, erfundene Unterlagen nach 160 Ablagen): 50 von 64 als sicher angeboten, davon 0 falsch. **Nicht gemessen:** echte Unterlagen.
+
+## E-50 · Buchungen ohne Beleg (2027-01-02, Auftrag des Eigentümers)
+- **Umfang:** bezahlte Kosten (Kostenkonto gegen Geldkonto), ohne Miete, Sollstellungen und Stornos; eine aufgeteilte Buchung ist eine Zeile.
+- **Vorschlag:** gleicher Betrag, Unterlage desselben Hauses oder ohne Haus, Datum 150 Tage vor bis 21 Tage nach der Zahlung. Stimmt auch Firma oder Rechnungsnummer, gilt er als passend; sonst steht „bitte ansehen“ dabei. Angebote, Mahnungen, Verträge und Kontoauszüge werden nicht vorgeschlagen.
+- **Verknüpft wird nur auf Klick.** „Kein Beleg nötig“ wird je Buchung gemerkt und lässt sich zurücknehmen. Schema bleibt 73.
+
+## E-51 · Alte Word- und Excel-Dateien, Bausteine (2027-01-02, Auftrag des Eigentümers)
+- **.doc und .xls** liest `electron/altoffice.cjs` selbst (ab Office 97), keine neue Abhängigkeit. Mit Kennwort geschützte und ältere Dateien melden das verständlich. Schon hochgeladene werden nach dem Update einmal von selbst gelesen. Ersetzt den letzten Punkt in E-48.
+- **Bausteine:** nodemailer 11 und zehn kleinere Aktualisierungen aus den beiden wartenden Dependabot-Anfragen.
+- **Offen gelassen:** `npm audit` meldet drei mittlere Hinweise im Packwerkzeug (`@electron/packager`). Sie betreffen nur den Bau, nicht die App; die Behebung wäre ein größerer Versionssprung.

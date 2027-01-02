@@ -3,6 +3,15 @@
 // GitHub release (.github/workflows/bauen.yml). Every release adds its entry here; the build refuses a tag without one.
 const NEUERUNGEN = [
   {
+    version: '0.46.0',
+    punkte: [
+      '„Sichere ablegen…“ im Postfach: Mietshaus sammelt alle Unterlagen, bei denen Art und Haus eindeutig sind, sortiert nach Haus und mit Grund. Du nimmst Häkchen weg, wo etwas nicht stimmt, und legst den Rest mit einem Klick ab. Unsicheres und Duplikate bleiben im Postfach.',
+      'Buchungen ohne Beleg: Unter Buchungen zeigt der Reiter „Ohne Beleg“ bezahlte Kosten, zu denen keine Unterlage hinterlegt ist. Passt eine aus Archiv oder Postfach nach Betrag, Datum und Firma, steht sie als Vorschlag dabei, und „Verknüpfen“ hängt sie an. Bei Bankgebühren und Ähnlichem genügt „Kein Beleg nötig“.',
+      'Alte Word- und Excel-Dateien (.doc und .xls) liest Mietshaus jetzt direkt. Die schon hochgeladenen werden nach dem Update einmal von selbst gelesen.',
+      'Der E-Mail-Versand und weitere Bausteine sind auf dem neuesten Stand.',
+    ],
+  },
+  {
     version: '0.45.0',
     punkte: [
       'Betrag, Datum, Fälligkeit und Rechnungsnummer werden viel öfter richtig eingesetzt: Mietshaus achtet darauf, was neben einer Zahl steht. Bei einer Abrechnung nimmt es die Nachzahlung statt der Gesamtkosten, bei Skonto die Frist ohne Abzug, und „14 Tage netto“ rechnet es in ein Datum um.',

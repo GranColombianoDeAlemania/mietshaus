@@ -41,7 +41,7 @@ export function NeuLesen(props: { onClose: () => void }) {
   };
   return (
     <Dialog titel="Alles neu lesen" onClose={props.onClose} breit>
-      <p className="klein hinweis">Mietshaus liest deine Unterlagen noch einmal mit der aktuellen Erkennung, auch Word und Excel. Im Postfach frischt es auf, was es selbst eingetragen hatte. Bei abgelegten zeigt es dir hier, was fehlt oder anders gelesen wurde. Was du selbst eingetragen hast, bleibt.</p>
+      <p className="klein hinweis">Mietshaus liest deine Unterlagen noch einmal mit der aktuellen Erkennung, auch Word und Excel (neue und alte Dateien). Im Postfach frischt es auf, was es selbst eingetragen hatte. Bei abgelegten zeigt es dir hier, was fehlt oder anders gelesen wurde. Was du selbst eingetragen hast, bleibt.</p>
       {s && !laeuft && (
         <div className="neulesen-start">
           <label className="check"><input type="checkbox" checked={was.postfach} onChange={(e) => setWas({ ...was, postfach: e.target.checked })} /> Postfach ({zahl(s.postfach)})</label>

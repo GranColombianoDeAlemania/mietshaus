@@ -2102,3 +2102,15 @@ details.block > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 /* „Alles neu lesen“: choice and progress in one line */
 .neulesen-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0; }
 .neulesen-start progress { flex: 1 1 160px; max-width: 320px; accent-color: var(--accent-fill); }
+
+/* „Sichere ablegen“: one block per house (E-49). */
+/* A long list: the button stays in sight, at the very bottom (bottom: minus the padding of .overlay). */
+.sicher-fenster .buttons { position: sticky; bottom: -44px; z-index: 1; margin: 12px -26px -22px; padding: 12px 26px; background: var(--panel); border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; }
+@media (max-width: 760px) { .sicher-fenster .buttons { bottom: -96px; margin: 12px -14px -16px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); } }
+.sicher-haus { border-top: 1px solid var(--line); padding: 10px 0; }
+.sicher-haus summary { cursor: pointer; padding: 4px 0; }
+.sicher-liste { list-style: none; margin: 6px 0 0; padding: 0; }
+.sicher-liste li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; }
+.sicher-liste li > input { margin-top: 4px; flex: none; }
+.sicher-liste li > div { min-width: 0; overflow-wrap: anywhere; }
+.ohne-beleg .knoepfe { flex-wrap: wrap; }

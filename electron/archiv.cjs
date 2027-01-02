@@ -8,9 +8,11 @@ const { vomGeraet, titelVorschlag } = require('./titel.cjs');
 const einordnung = require('./einordnung.cjs');
 const ablauf = require('./ablauf.cjs');
 const neulesen = require('./neulesen.cjs');
+const sammelablage = require('./sammelablage.cjs');
 const { fundstellen } = require('./fundstellen.cjs');
 const { OFFICE } = require('./office.cjs');
-const LESESTAND = 2;
+const { ALT } = require('./altoffice.cjs');
+const LESESTAND = 3;
 const { stammdatenLesen } = require('./stammdatenlesen.cjs');
 const { ZAHLWEG, AUSZUG_AM, UEBERWEISUNG_AM } = require('./zahlweg.cjs');
 const { textAusLayout, wirr } = require('./textlage.cjs');
@@ -728,8 +730,9 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       const leer = (t) => (t.match(/\p{L}/gu) ?? []).length < 10;
       const ids = all(`SELECT id, datei, text, status FROM dokumente WHERE status IN ('postfach', 'abgelegt') AND analyse = 'fertig'`).filter((d) => {
         const ext = extname(d.datei ?? '').toLowerCase();
+        if (stand >= 2) return ALT.has(ext) && !d.text; // the old .doc and .xls are new in round 3
         if (ext === '.pdf' && (d.text ?? '').split('\f').some(wirr)) return true;
-        if (d.status === 'postfach' && stand >= 1) return false; // done by the first round
+        if (d.status === 'postfach' && stand >= 1) return ALT.has(ext) && !d.text; // done by the first round
         return ext === '.pdf' ? (d.text ?? '').split('\f').some(leer) : OFFICE.has(ext) && !d.text;
       });
       // Papers already filed get their text only: what the user confirmed is not added to by guesses.
@@ -979,7 +982,8 @@ module.exports = function archiv({ db, all, get, tx, PERSON_NAME, wl }) {
       for (const { id } of all('SELECT id FROM dokumente')) indexieren(id);
     }),
   };
-  return Object.assign(ar, neulesen({ db, all, get, tx, wl, ar, merken, indexieren, selbstErkannt, IN_WELT }));
+  return Object.assign(ar, neulesen({ db, all, get, tx, wl, ar, merken, indexieren, selbstErkannt, IN_WELT }),
+    sammelablage({ all, get, tx, wl, ar, ordnung, zuordnungVorschlagen, stammnummer, erlaubtIn, duplikat, aehnlich, IN_WELT }));
 };
 
 module.exports.norm = norm;

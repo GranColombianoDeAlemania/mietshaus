@@ -10,6 +10,7 @@ const { selbstSql } = buchhaltung;
 const abrechnung = require('./abrechnung.cjs');
 const verwaltung = require('./verwaltung.cjs');
 const archiv = require('./archiv.cjs');
+const belegluecken = require('./belegluecken.cjs');
 const automatik = require('./automatik.cjs');
 const projekte = require('./projekte.cjs');
 const auswertung = require('./auswertung.cjs');
@@ -396,7 +397,7 @@ function api(db) {
   // Functions whose first number is a record of this table, whatever the parameter is called (F-127).
   const BEGRENZT_TABELLE = Object.fromEntries(Object.entries({
     konten: 'kontoLoeschen', ratenplaene: 'ratenplanSetzen ratenplanStand', zaehlerstaende: '',
-    buchungen: 'doppelteStornieren buchungStornieren buchungenPruefen buchungLoeschen zahlungZuordnen zahlungZuordnung rechnungGebucht kautionZuBuchung',
+    buchungen: 'doppelteStornieren buchungStornieren buchungenPruefen buchungLoeschen zahlungZuordnen zahlungZuordnung rechnungGebucht belegVerknuepfen belegNichtNoetig kautionZuBuchung',
     zaehler: 'verbrauch zaehlerstaende', kautionen: 'kautionsbewegungen kautionZinsVorschlag', schluessel: 'schluesselausgabenListe',
     dokumente: 'ablageStimmt bildStichworteSetzen dokumenteZusammenfuegbar dokumenteZusammengefuegt kontaktAusSteller kontaktSicherstellen dokumentDuplikat dokumentAehnlich analyseSpeichern analyseFehler analyseZuruecksetzen analyseBeginnen neuLesenErgebnis neuLesenFehler neuLesenVerworfen neuLesenBleibt dokumentZuordnen belegAufteilung belegBuchen rechnungWieBisher bekannteBuchen',
     pflichten: 'pflichtErledigen pflichtVerlauf', vorgaenge: 'ablaufSchritte', begehungen: 'begehung begehungMangel',
@@ -499,6 +500,7 @@ function api(db) {
   const ab = abrechnung({ db, all, get, tx, PERSON_NAME, bh, rueckfrage });
   const vw = verwaltung({ db, all, get, tx, PERSON_NAME, bh, wl });
   const ar = archiv({ db, all, get, tx, PERSON_NAME, wl });
+  const bl = belegluecken({ db, all, get, tx, bh, ar, wl, IN_WELT: (a) => weltModul.zeileSql(a, weltModul.dokumentOhne(a)) });
   const mt = mitteilungenModul({ db, all, get, tx });
   const af = aufgabenModul({ db, all, get, tx, PERSON_NAME, wl });
   const pf = pflichtenModul({ db, all, get, tx, PERSON_NAME });
@@ -1080,7 +1082,7 @@ function api(db) {
   };
 
   const alles = {
-    ...bh, ...za, ...mo, ...en, ...bekannt, ...ab, ...vw, ...ar, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...sch, ...nv, ...wj, ...vj, ...dp, ...lf, ...pr, ...kz, ...basis, ...vorschlaege,
+    ...bh, ...za, ...mo, ...en, ...bekannt, ...ab, ...vw, ...ar, ...bl, ...mt, ...af, ...pf, ...da, ...iv, ...fi, ...al, ...bg, ...dk, ...jg, ...au, ...pj, ...aw, ...ak, ...dl, ...mw, ...ka, ...sch, ...nv, ...wj, ...vj, ...dp, ...lf, ...pr, ...kz, ...basis, ...vorschlaege,
     protokollRueckgaengig: rueckgaengig,
     // The notice letter and the hand-over protocol (with the meters and keys of its lists) only from the unit's world (F-060).
     kuendigungDokument: (vertragId, dokumentId) => {

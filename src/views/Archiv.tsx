@@ -18,6 +18,7 @@ import { Bild } from '../Symbol';
 import { dokUrl, istBild, Original } from '../Original';
 import type { Fundstelle } from '../fundstelle';
 import { NeuLesen } from './NeuLesen';
+import { SichereAblegen } from './SichereAblegen';
 import { Schritte } from './Schritte';
 import { belegDaten, belegWerte, BetraegeUndPositionen, Rechnungssteller, type BelegWerte } from './Beleg';
 import { Kette, postKette } from '../Ablauf';
@@ -376,6 +377,7 @@ export function Postfach() {
   const [korb, ladeKorb] = useLoad<number>(() => call('papierkorbAnzahl'), [liste]);
   const [korbOffen, setKorbOffen] = useState(false);
   const [neuLesen, setNeuLesen] = useState(false);
+  const [sichere, setSichere] = useState(false);
   const loeschen = async (docs: Row[]) => { if (await inPapierkorb(docs)) { setAuswahl({}); reload(); } };
   return (
     <section className="postfach">
@@ -384,6 +386,7 @@ export function Postfach() {
         <span className="hinweis">{liste?.length ?? 0} Dokumente warten</span>
         <span className="spacer" />
         {!!bekannt?.length && <button onClick={bekannteBuchen} title="Rechnungen von Absendern, die schon mindestens zweimal gleich gebucht wurden">{bekannt.length} bekannte Rechnung{bekannt.length === 1 ? '' : 'en'} buchen</button>}
+        {(liste?.length ?? 0) > 1 && <button onClick={() => setSichere(true)} title="Unterlagen, bei denen Art und Haus eindeutig sind, zusammen ablegen">Sichere ablegen…</button>}
         <button className="link" onClick={() => setNeuLesen(true)} title="Alle Unterlagen noch einmal lesen">Alles neu lesen…</button>
         <button className="link" onClick={() => setKorbOffen(true)} title="Gelöschte Dokumente, 30 Tage wiederherstellbar">Papierkorb{korb ? ` (${korb})` : ''}</button>
         <BelegFoto onFertig={reload} />
@@ -440,6 +443,7 @@ export function Postfach() {
         </>
       )}
       {neuLesen && <NeuLesen onClose={() => { setNeuLesen(false); reload(); }} />}
+      {sichere && <SichereAblegen onClose={() => { setSichere(false); reload(); }} />}
       {korbOffen && <Papierkorb onClose={() => { setKorbOffen(false); reload(); ladeKorb(); }} />}
     </section>
   );

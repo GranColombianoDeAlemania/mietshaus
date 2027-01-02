@@ -486,6 +486,34 @@ app.whenReady().then(async () => {
       if (!neu || db.dokument(fund).betrag_ct !== 7710) meldeFehler('Archiv: Alles neu lesen', JSON.stringify([neu, db.dokument(fund).betrag_ct]));
       await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await wait(300);
     }
+    // „Sichere ablegen“ (E-49) and „Ohne Beleg“ (E-50): offered with a reason, done only by the click.
+    {
+      const klick = (t, wo = '') => js(`(() => { const b = [...document.querySelectorAll('${wo} button')].find((x) => x.textContent.trim().startsWith(${JSON.stringify(t)})); b?.click(); return !!b; })()`);
+      const neu = (n, text, x = {}) => { const { id } = db.dokumentNeu({ titel: n, name: `${n}.pdf`, datei: `${n}.pdf`, groesse: 1, sha256: n }); db.analyseSpeichern(id, text, 1, true); if (Object.keys(x).length) db.dokumentSpeichern({ id, ...x }); return id; };
+      const kessel = (nr, ort) => `Kesselbau Nord GmbH\nRechnung Nr. ${nr}\nRechnungsdatum 14.03.2025\nLeistungsort: ${ort}\nWartung der Gastherme\nGesamtbetrag 119,00 €`;
+      const sicher = neu('Sammel 1', kessel('S-1', 'Birkenweg 2, 10115 Berlin')), anderes = neu('Sammel 2', kessel('S-2', 'Birkenweg 2, 10115 Berlin')), unsicher = neu('Sammel 3', 'Einladung zum Sommerfest');
+      await zu({ seite: 'postfach', welt: 'privat' }); await wait(600);
+      await klick('Sichere ablegen', 'main'); await wait(1500);
+      const st = await js(`({ text: document.querySelector('[role=dialog]')?.innerText ?? '', da: [...document.querySelectorAll('[role=dialog] .sicher-liste li')].length })`);
+      const haken = await js(`(() => { const li = [...document.querySelectorAll('[role=dialog] .sicher-liste li')].find((x) => x.textContent.includes('S-2') || x.querySelector('input')?.getAttribute('aria-label')?.includes(${JSON.stringify(db.dokument(anderes).titel)})); if (!li) return false; li.querySelector('input').click(); return true; })()`);
+      await wait(200);
+      const vorher = [sicher, anderes, unsicher].map((id) => db.dokument(id).status).join();
+      await js(`document.querySelector('[role=dialog] button.primary')?.click()`); await wait(900);
+      const nachher = [sicher, anderes].filter((id) => db.dokument(id).status === 'abgelegt' && db.dokument(id).objekt_id === h2).length;
+      if (!haken || vorher !== 'postfach,postfach,postfach' || nachher !== 1 || db.dokument(unsicher).status !== 'postfach') meldeFehler('Postfach: Sichere ablegen', JSON.stringify([haken, vorher, nachher, st]).slice(0, 500));
+      await js(`(() => { const d = [...document.querySelectorAll('[role=dialog], [role=alertdialog]')].at(-1); [...(d?.querySelectorAll('button') ?? [])].find((x) => /^(OK|Ok|Schließen|Verstanden)$/.test(x.textContent.trim()))?.click(); })()`); await wait(300);
+      await js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await wait(300);
+      const konto = (k) => db.konten(h2).find((x) => x.klasse === k).id, vor = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+      const b = db.buchen({ objekt_id: h2, datum: vor(20), text: 'KESSELBAU NORD GMBH Klicktest', positionen: [{ soll_id: konto('kosten'), haben_id: konto('geld'), betrag_ct: 45600 }] });
+      const beleg = neu('Belegluecke', 'Kesselbau Nord GmbH', { typ: 'Rechnung', objekt_id: h2, absender: 'Kesselbau Nord GmbH', betrag_ct: 45600, datum: vor(34), status: 'abgelegt' });
+      await zu({ seite: 'buchen', modus: 'miete', welt: 'privat', objektId: h2 }); await wait(700);
+      await klick('Ohne Beleg', 'main'); await wait(700);
+      const zeile = await js(`[...document.querySelectorAll('.ohne-beleg li')].map((x) => x.innerText).find((x) => x.includes('Klicktest')) ?? ''`);
+      const frei = db.dokument(beleg).buchung_id;
+      await js(`[...([...document.querySelectorAll('.ohne-beleg li')].find((x) => x.innerText.includes('Klicktest'))?.querySelectorAll('button') ?? [])].find((x) => x.textContent === 'Verknüpfen')?.click()`); await wait(700);
+      const weg = await js(`![...document.querySelectorAll('.ohne-beleg li')].some((x) => x.innerText.includes('Klicktest'))`);
+      if (!/Passt dazu/.test(zeile) || frei != null || db.dokument(beleg).buchung_id !== b || !weg) meldeFehler('Buchungen: Ohne Beleg', JSON.stringify([zeile, frei, db.dokument(beleg).buchung_id, b, weg]).slice(0, 500));
+    }
     const v1 = db.save('vorgaenge', { titel: 'Licht im ersten Haus', objekt_id: o, status: 'offen', prioritaet: 2 });
     const v2 = db.save('vorgaenge', { titel: 'Licht im zweiten Haus', objekt_id: h2, status: 'offen', prioritaet: 2 });
     void v1;

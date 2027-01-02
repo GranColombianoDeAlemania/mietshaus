@@ -1079,6 +1079,13 @@ function client(adresse) {
     const wegVertrag = await mit(anna, 'weg', 'save', 'eigentum', { einheit_id: wegEinheit, person_id: await mit(anna, 'weg', 'save', 'personen', { nachname: 'Testeigner' }), beginn: '2026-01-01' });
     const nummer = await Promise.all([['get', 'objekte', wegHaus], ['get', 'konten', wegKonto], ['kontoLoeschen', wegKonto], ['protokollDatensatz', 'objekte', wegHaus], ['kontoVon', 'weg', wegVertrag], ['notizSpeichern', 'einheit', wegEinheit, 'x'], ['notizSpeichern', 'weg', wegVertrag, 'x']].map(([fn, ...args]) => mit(ben, 'privat', fn, ...args).then(() => fn, () => null)));
     pruefe('F-127 Nur Privat: WEG-Datensätze auch über ihre Nummer gesperrt', nummer.every((x) => x === null), JSON.stringify(nummer));
+    // The collective filing and the bookings without a paper (E-49, E-50).
+    const wk = await mit(anna, 'weg', 'konten', wegHaus), wkVon = (k) => wk.find((x) => x.klasse === k).id;
+    const wegBuchung = await mit(anna, 'weg', 'buchen', { objekt_id: wegHaus, datum: '2026-05-02', text: 'Hausmeister', positionen: [{ soll_id: wkVon('kosten'), haben_id: wkVon('geld'), betrag_ct: 100 }] });
+    const wegPapier = await mit(anna, 'weg', 'dokumentNeu', { titel: 'WEG-Papier', name: 'w.pdf', datei: 'w.pdf', groesse: 1, objekt_id: wegHaus, typ: 'Rechnung' }).then((r) => r.id);
+    const neuere = await Promise.all([['buchungenOhneBeleg', wegHaus], ['belegNichtNoetig', wegBuchung], ['belegVerknuepfen', wegBuchung, wegPapier], ['sichereAblegen', [{ id: wegPapier, typ: 'Rechnung', objekt_id: wegHaus }]]].map(([fn, ...args]) => mit(ben, 'privat', fn, ...args).then(() => fn, () => null)));
+    pruefe('E-49/E-50 Nur Privat: WEG-Unterlagen und -Buchungen gesperrt', wegBuchung > 0 && wegPapier > 0 && neuere.every((x) => x === null), JSON.stringify(neuere));
+    pruefe('E-50 … für Anna erlaubt', (await mit(anna, 'weg', 'buchungenOhneBeleg', wegHaus)).length === 1);
     pruefe('F-127 Nur Privat: Listen ohne WEG-Einträge', !(await mit(ben, 'privat', 'liste', 'konten')).some((k) => k.objekt_id === wegHaus));
     pruefe('E-14 … mit eigener Hausnummer erlaubt', await mit(ben, 'privat', 'einheiten', o).then(() => true, (e) => e.message));
     pruefe('E-14 Der Verwalter sieht weiter beide Welten', (await mit(anna, 'weg', 'objekte', 'weg')).some((x) => x.id === wegHaus));
