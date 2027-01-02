@@ -42,5 +42,5 @@
 ## Stand 0.46.0 (2027-01-02, veröffentlicht mit 0.46.0)
 - E-49 („Sichere ablegen“), E-50 (Buchungen ohne Beleg), E-51 (alte Word- und Excel-Dateien, Bausteine) und F-168. Enthält 0.45.0.
 
-## Stand 0.47.0 (2027-01-02, noch nicht veröffentlicht)
+## Stand 0.47.0 (2027-01-02, veröffentlicht mit 0.47.0)
 - E-52 mit F-169 bis F-172. Schema 73 auf 74 (nur zwei Indizes). Klicktest nur in Auswahl (Teil „rest“ mit den geänderten Seiten), der nächste Release bekommt wieder den vollen.
